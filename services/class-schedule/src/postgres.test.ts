@@ -162,6 +162,7 @@ describe("Class/hold acceptance with real IAM, Org, Catalog, Gateway and Postgre
     await classes.query(await readFile(`${root}/services/class-schedule/migrations/0002_teacher_time.sql`, "utf8"));
     await classes.query(messagingSchema);
     await classes.query(await readFile(`${root}/services/class-schedule/migrations/0004_lifecycle.sql`, "utf8"));
+    await classes.query(await readFile(`${root}/services/class-schedule/migrations/0007_changes.sql`, "utf8"));
     const catalogUrl = new URL(databaseUrl!);
     catalogUrl.pathname = `/${names[2]}`;
     process.env.DATABASE_URL = catalogUrl.toString();
