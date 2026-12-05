@@ -213,7 +213,8 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
   }
   try {
     let pythonEvidence;
-    const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const desktop = await desktopContext.newPage();
     const mobile = await browser.newPage({ ...devices["Pixel 7"], defaultBrowserType: "chromium" });
     const exceptions = [];
     for (const page of [desktop, mobile]) {
