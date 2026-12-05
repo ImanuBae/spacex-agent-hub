@@ -102,9 +102,12 @@ export async function pythonLmsBrowser({ h, browser, page, other, granted, stude
   assert.equal((await other.request.get(endpoint)).status(), 403);
   assert.equal((await patch(other, legacy.version, { kind: "open", lessonId: published.id })).status(), 403);
   assert.equal((await patch(page, legacy.version, { kind: "open", lessonId: published.id }, "https://other.example.test")).status(), 403);
-  await page.goto(origin + coursePath + "/" + draft.id);
-  await page.getByText("Không tìm thấy bài học", { exact: true }).waitFor();
-  await screen(page, "lms-draft-denied");
+  const draftPage = await page.context().newPage();
+  try {
+    await draftPage.goto(origin + coursePath + "/" + draft.id);
+    await draftPage.getByText("Không tìm thấy bài học", { exact: true }).waitFor();
+    await screen(draftPage, "lms-draft-denied");
+  } finally { await draftPage.close(); }
 
   const fixture = await readFile(path.join(h.root, "scripts/fixtures/python-demo-video.webm"));
   const playback = client => client.route(videoUrl, route => {
