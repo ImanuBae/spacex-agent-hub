@@ -141,7 +141,14 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
   if (restore) assert.equal(sha(encryptionKey), restore.hashes["n8n-encryption-key-private"], "Backup key digest mismatch");
   await writeFile(envFile, [`N8N_POSTGRES_ADMIN_PASSWORD=${secret()}`, `N8N_DB_PASSWORD=${secret()}`, `N8N_ENCRYPTION_KEY=${encryptionKey}`, `N8N_LOCAL_PORT=${ports.n8n}`, `AUTOMATION_TEST_ADMIN_PASSWORD=${secret()}`, `AUTOMATION_TEST_BROKER_PASSWORD=${brokerPassword}`, ""].join("\n"), { mode: 0o600 });
   const overlay = path.join(directory, "compose.acceptance.json");
-  await writeFile(overlay, JSON.stringify(acceptanceOverlay));
+  await writeFile(overlay, JSON.stringify({
+    ...acceptanceOverlay,
+    services: {
+      ...acceptanceOverlay.services,
+      // Starting the isolated CLI task runner on Docker Desktop can exceed the default 30 seconds.
+      n8n: { ...acceptanceOverlay.services.n8n, environment: { N8N_RUNNERS_GRANT_TOKEN_TTL: "90" } },
+    },
+  }));
   const composeArgs = ["compose", "--env-file", envFile, "-p", project, "-f", "infra/n8n/compose.yml", "-f", "infra/automation/compose.test.yml", "-f", overlay];
   let dockerFailure = 0;
   function compose(...args) {

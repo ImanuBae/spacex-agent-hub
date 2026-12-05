@@ -65,7 +65,7 @@ export async function runN8n06Cases(t) {
   }
   async function publish(wf) { await save(wf+"-publish-"+(++sequence)+"-private.log", h.cli("publish:workflow", "--id="+records.get(wf).id)); }
   async function start() {
-    h.compose("up", "-d", "--no-deps", "--pull", "never", "n8n");
+    h.compose("up", "-d", "--no-deps", "--pull", "never", "--wait", "--wait-timeout", "180", "n8n");
     await h.eventually(async () => { try { return (await fetch("http://127.0.0.1:"+h.n8nPort+"/healthz/readiness", { signal: AbortSignal.timeout(1000) })).ok; } catch { return false; } }, "owned n8n restarted");
   }
   const stop = () => h.compose("stop", "--timeout", "5", "n8n");
