@@ -36,14 +36,18 @@ export function createIdentityApp(pool: Pool, config: AuthConfig, orgUrl: string
     app.get("/ready", async (_req, res) => { await pool.query("SELECT 1 FROM accounts LIMIT 1"); res.json({ status: "ok" }); });
     app.post("/api/v1/auth/login", async (req, res) => {
       const input = LoginInput.parse(req.body);
+      const { rows: [candidate] } = await pool.query<{ password_hash: string }>("SELECT password_hash FROM accounts WHERE email=$1", [input.email]);
+      // Hash outside the transaction so concurrent logins do not occupy the pool while waiting for one account lock.
+      const fallback = "scrypt$00000000000000000000000000000000$" + "00".repeat(64);
+      const verified = await verifyPassword(input.password, candidate?.password_hash ?? fallback);
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         const { rows } = await client.query("SELECT * FROM accounts WHERE email=$1 FOR UPDATE", [input.email]);
         const account = rows[0] as Account | undefined;
-        // Use a fixed-cost hash even for an unknown email to reduce timing disclosure.
-        const fallback = "scrypt$00000000000000000000000000000000$" + "00".repeat(64);
-        const valid = await verifyPassword(input.password, account?.password_hash ?? fallback);
+        const valid = account?.password_hash === candidate?.password_hash
+          ? verified
+          : await verifyPassword(input.password, account?.password_hash ?? fallback);
         if (!account || account.role === "student" || !account.active || (account.role !== "center_director" && account.branch_ids.length === 0) || (account.locked_until && account.locked_until > new Date()) || !valid) {
           if (account) await client.query("UPDATE accounts SET failed_attempts=CASE WHEN locked_until>now() THEN failed_attempts WHEN locked_until IS NOT NULL THEN 1 ELSE failed_attempts+1 END, locked_until=CASE WHEN locked_until>now() THEN locked_until WHEN (CASE WHEN locked_until IS NOT NULL THEN 0 ELSE failed_attempts END)>=4 THEN now()+interval '15 minutes' ELSE NULL END WHERE id=$1", [account.id]);
           await audit(client, null, "login.failed", account?.id ?? null);
