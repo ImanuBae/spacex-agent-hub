@@ -10,6 +10,7 @@ import path from "node:path";
 import pg from "pg";
 import { generateKeyPair, exportPKCS8, exportSPKI } from "jose";
 import { acceptanceOverlay } from "./n8n04-isolation.mjs";
+import { fixtureSessions } from "./n8n06-sessions.mjs";
 
 const hostEnv = Object.fromEntries(["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "COMSPEC", "PATHEXT", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"].filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]]));
 const secret = () => randomBytes(32).toString("hex");
@@ -98,7 +99,7 @@ function verifyIsolation(project, compose, running = false) {
   return { status: "PASS", project, stage: running ? "actual-mounts-before-import" : "resolved-config-and-resource-absence", volumes: Object.values(config.volumes).map(v => v.name), networks: Object.values(config.networks).map(n => n.name) };
 }
 
-export async function withN8n06Runtime(run, record, bindings, { provenanceFile, args, reporting = false, operations = false, erasure = false, restore, selfRegistration = false }) {
+export async function withN8n06Runtime(run, record, bindings, { provenanceFile, args, reporting = false, operations = false, erasure = false, restore, selfRegistration = false, learning = false }) {
   assert(Array.isArray(bindings) && bindings.length && bindings.every(b => /^WF-0[4-9]$|^WF-10$/.test(b.workflowId) || reporting && b.workflowId === "WF-11"), "Explicit reviewed workflow bindings required");
   assert(!process.env.DOCKER_HOST || /^(npipe:\/\/|unix:\/\/)/.test(process.env.DOCKER_HOST), "Local Docker Engine required");
   const endpoint = execFileSync("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], { env: hostEnv, encoding: "utf8" }).trim();
@@ -109,7 +110,7 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
   const evidence = record;
   Object.assign(evidence, { project, startedAt: new Date().toISOString(), sourceCommit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), status: "FAIL", runtimeChecks: [], artifacts: { ...record.artifacts }, services: [], acl });
   const paths = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { encoding: "utf8" }).split("\0").filter(f =>
-    existsSync(f) && (["package.json", "package-lock.json", "turbo.json"].includes(f) || /^(services|packages|scripts|workflows|infra|apps)\//.test(f) && /\.(ts|tsx|sql|mjs|cjs|json|yml|css)$/.test(f)));
+    existsSync(f) && (["package.json", "package-lock.json", "turbo.json"].includes(f) || /^(services|packages|scripts|workflows|infra|apps)\//.test(f) && /\.(ts|tsx|sql|mjs|cjs|json|yml|css|woff2|webm)$/.test(f)));
   const sourceHashes = Object.fromEntries(await Promise.all([...new Set(paths)].map(async file => [file, sha(await readFile(file))])));
   const provenance = {
     authorization: record.authorization,
@@ -230,6 +231,7 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
     const { privateKey, publicKey } = await generateKeyPair("RS256", { extractable: true });
     const keyFile = path.join(directory, "authority-private.pem"), publicFile = path.join(directory, "authority-public.pem");
     await writeFile(keyFile, await exportPKCS8(privateKey), { mode: 0o600 }); await writeFile(publicFile, await exportSPKI(publicKey));
+    const portalEnvironment = learning ? { CATALOG_URL: urls.catalog, CATALOG_LEARNING_SECRET: secret() } : {};
     const runtime = {
       DATABASE_URL: domainUrls["automation-bridge"], RABBITMQ_URL: `amqp://automation_test:${brokerPassword}@127.0.0.1:${rabbitPort}`, NODE_ENV: "test", HOST: "0.0.0.0",
       AUTOMATION_MACHINE_PUBLIC_KEY_FILE: publicFile, AUTOMATION_MACHINE_ISSUER: "n8n06-test-authority", AUTOMATION_BRIDGE_URL: urls["automation-bridge"],
@@ -255,7 +257,8 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
         enrollment: { ENROLLMENT_CRM_SECRET: checkout.crm, ENROLLMENT_IAM_SECRET: checkout.iam, ENROLLMENT_PAYMENT_SECRET: checkout.payment, PAYMENT_ADAPTER: "sepay" },
         payment: { ENROLLMENT_PAYMENT_SECRET: checkout.payment, PAYMENT_ADAPTER: "sepay", SEPAY_MB_ACCOUNT: checkout.account, SEPAY_WEBHOOK_SECRET: checkout.sePaySecret },
       }[service] : undefined;
-      const env = { ...hostEnv, ...runtime, ...registrationEnv, DATABASE_URL: domainUrls[service], PORT: String(ports[service]), ...extra };
+      const learningEnv = learning && service === "catalog" ? { CATALOG_LEARNING_SECRET: portalEnvironment.CATALOG_LEARNING_SECRET } : {};
+      const env = { ...hostEnv, ...runtime, ...registrationEnv, ...learningEnv, DATABASE_URL: domainUrls[service], PORT: String(ports[service]), ...extra };
       const ordinal = evidence.services.filter(s => s.service === service).length + 1;
       const log = `service-${service}-${ordinal}.log`, fd = openSync(path.join(directory, log), "wx");
       let child;
@@ -272,15 +275,17 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
       }, `${service} readiness`);
       return child;
     }
+    const { trackSession, resolveToken } = fixtureSessions(refreshToken => iamCall("/api/v1/auth/refresh", { refreshToken }));
     async function iamCall(route, body, token = "") {
+      token = await resolveToken(token);
       const response = await fetch(`${urls.identity}${route}`, { method: "POST", headers: { "content-type": "application/json", connection: "close", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000), redirect: "error" });
       assert(response.ok, `IAM ${route}: ${response.status}`); return (await response.json()).data;
     }
     await startService("identity", { IAM_MACHINE_PRIVATE_KEY_FILE: keyFile, IAM_MACHINE_ISSUER: runtime.AUTOMATION_MACHINE_ISSUER });
-    const operator = await iamCall("/api/v1/auth/login", { email: operatorEmail, password: adminPassword });
+    const operator = trackSession(await iamCall("/api/v1/auth/login", { email: operatorEmail, password: adminPassword }));
     if (!restore) for (const service of ["org", "catalog", "class-schedule", "automation-bridge"]) await startService(service);
     const loginFixture = email => iamCall("/api/v1/auth/login", { email, password: adminPassword });
-    await run({ root, directory, project, envFile, ports, urls, pool: pools["automation-bridge"], pools, domainUrls, identityDb: domainUrls.identity, iamCall, operator, loginFixture, startService, runtime, checkout, backendHost, bridgePort: ports["automation-bridge"], iamPort: ports.identity, orgPort: ports.org, catalogPort: ports.catalog, classesPort: ports["class-schedule"], chatPort: ports.conversation, crmPort: ports.crm, enrollmentPort: ports.enrollment, paymentPort: ports.payment, n8nPort: ports.n8n, compose, cli, sql, runNode, freePort, eventually, children, services, check, createDatabase, hostEnv });
+    await run({ root, directory, project, envFile, ports, urls, pool: pools["automation-bridge"], pools, domainUrls, identityDb: domainUrls.identity, iamCall, operator, loginFixture, trackSession, resolveToken, startService, runtime, checkout, portalEnvironment, backendHost, bridgePort: ports["automation-bridge"], iamPort: ports.identity, orgPort: ports.org, catalogPort: ports.catalog, classesPort: ports["class-schedule"], chatPort: ports.conversation, crmPort: ports.crm, enrollmentPort: ports.enrollment, paymentPort: ports.payment, n8nPort: ports.n8n, compose, cli, sql, runNode, freePort, eventually, children, services, check, createDatabase, hostEnv });
     await writeFile(path.join(directory, "database-urls-private.json"), JSON.stringify(domainUrls, null, 2), { mode: 0o600 });
     completed = true; evidence.status = "PASS";
     for(const [file,expected] of Object.entries({...sourceHashes,[provenanceFile]:provenance.provenanceSha256}))assert.equal(sha(await readFile(file)),expected,`Source changed during acceptance: ${file}`);

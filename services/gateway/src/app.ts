@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { authenticate, type AuthConfig } from "@spacex/auth";
 import { createApp, HttpError } from "@spacex/http";
 
 export function createGatewayApp(config: AuthConfig, targets: { catalog: string; org: string; classes?: string; crm?: string; conversation?: string; enrollment?: string; payment?: string; notification?: string; reporting?: string; automation?: string }) {
-  // Single-instance limit, keyed by verified actor or socket IP. Never trust
-  // client-supplied forwarding headers. Multi-replica hosting needs shared storage.
+  // Single-instance limits. Portal requests share one socket address, so OTP
+  // has per-target buckets plus a separate aggregate ceiling for each route.
   const windows = new Map<string, { start: number; count: number }>();
   function limit(key: string, maximum: number) {
     const now = Date.now(), previous = windows.get(key);
@@ -23,9 +24,20 @@ export function createGatewayApp(config: AuthConfig, targets: { catalog: string;
   return createApp("gateway", app => {
     app.use("/api/v1", async (req, res, next) => {
       const path = req.originalUrl.split("?")[0];
-      const publicAuth = req.method === "POST" && /^\/api\/v1\/auth\/(login|refresh|logout|otp\/(request|verify)|checkout-otp\/(request|verify))$/.test(path);
+      const publicAuth = req.method === "POST" && /^\/api\/v1\/auth\/(login|refresh|logout)$/.test(path);
+      const otp = req.method === "POST" && /^\/api\/v1\/auth\/(otp|checkout-otp)\/(request|verify)$/.exec(path);
       if (/^\/api\/v1\/chat\/(session|messages|history|revoke)$/.test(path)) { limit(`chat:${req.socket.remoteAddress}`, 300); next(); return; }
       if (publicAuth) { limit(`auth:${req.socket.remoteAddress}`, 60); next(); return; }
+      if (otp) {
+        limit(`${path}:socket:${req.socket.remoteAddress}`, 300);
+        const field = otp[2] === "verify" ? "challengeId" : otp[1] === "checkout-otp" ? "checkoutId" : "email";
+        const target = req.body?.[field];
+        if (typeof target === "string" && target.length > 0 && target.length <= 254) {
+          const key = createHash("sha256").update(target.toLowerCase()).digest("hex");
+          limit(`${path}:target:${key}`, 10);
+        }
+        next(); return;
+      }
       if (catalogRoute(req.method, path) || checkoutRoute(req.method, path)) {
         limit(`checkout:${req.method}:${req.socket.remoteAddress}`, req.method === "GET" ? 600 : 60); next(); return;
       }
@@ -70,7 +82,7 @@ export function createGatewayApp(config: AuthConfig, targets: { catalog: string;
       } catch { throw new HttpError(502, "UPSTREAM_UNAVAILABLE", "Service unavailable"); }
       res.status(response.status);
       res.set("content-type", response.headers.get("content-type") ?? "application/json");
-      for (const name of ["content-disposition", "cache-control", "x-content-type-options"]) {
+      for (const name of ["content-disposition", "cache-control", "x-content-type-options", "retry-after"]) {
         const value = response.headers.get(name); if (value) res.set(name, value);
       }
       res.send(Buffer.from(await response.arrayBuffer()));

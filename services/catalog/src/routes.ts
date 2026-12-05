@@ -6,6 +6,7 @@ import { CourseInput, CoursePackageInput, ListQuery } from "@spacex/contracts";
 import { HttpError } from "./app.js";
 import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
+import { registerLearningRoutes } from "./learning.js";
 
 const IdParam = z.string().uuid();
 const CatalogQuery = ListQuery.extend({
@@ -92,6 +93,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         if (["GET", "HEAD"].includes(req.method)) { next(); return; }
         allowRoles("center_director")(req, res, next);
     });
+    registerLearningRoutes(app, pool);
     app.post("/api/v1/courses", async (req, res) => {
         const input = CourseInput.parse(req.body);
         try {

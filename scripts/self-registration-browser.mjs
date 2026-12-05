@@ -6,6 +6,7 @@ import { chromium, devices } from "playwright-core";
 import QRCode from "qrcode";
 import { staffLogin, studentLogin } from "./n8n06-portal.mjs";
 import { parseN8nOutput } from "./n8n-output.mjs";
+import { fixtureLearner, pythonLmsBrowser } from "./python-lms-browser.mjs";
 
 const wait = async (probe, label, timeout = 35000) => {
   const until = Date.now() + timeout;
@@ -71,14 +72,32 @@ async function workflows(h, registrationWorker, notificationWorker) {
   };
 }
 
-export async function selfRegistrationAcceptance({ h, api, offer, customer, staff, password, worker, adjustmentWorker, edgesOnly }) {
+export async function selfRegistrationAcceptance({ h, api, offer, customer, staff, branch, password, worker, adjustmentWorker, edgesOnly, headed, lmsAdmin }) {
   const selections = await Promise.all([offer(), offer(), offer(), offer(), offer({ status: "PLANNED" })]);
+  if (!edgesOnly) {
+    await h.runNode([path.join(h.root, "node_modules/tsx/dist/cli.mjs"), "src/db/seed.ts"],
+      { ...h.hostEnv, DATABASE_URL: h.domainUrls.catalog }, path.join(h.root, "services/catalog"), "checkout-catalog-seed.log");
+    const python = (await api("catalog", "/api/v1/public-offers")).find(row => row.packageCode === "DEMO-PYTHON-8");
+    assert(python?.sellable);
+    selections[0] = await offer({ seededOffer: python });
+    await offer({ seededOffer: python });
+  }
+  const granted = lmsAdmin && await fixtureLearner(api, branch, staff, "DEMO quyền học liệu", "quyen-hoc-lieu@automation.test");
+  if (granted) h.portalEnvironment.STUDENT_COURSE_GRANTS = JSON.stringify({ [granted.id]: ["DEMO-PYTHON"] });
   const staffPeople = await customer();
   const origin = await h.startPortal();
   const execute = await workflows(h, worker, adjustmentWorker);
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: "msedge", headless: !headed, slowMo: headed ? 650 : 0 });
   const checks = [];
-  const screen = (page, name) => page.screenshot({ path: path.join(h.directory, `checkout-${name}.png`) });
+  const screenshots = [];
+  const screen = async (page, name) => {
+    const file = "checkout-" + name + ".png";
+    const bytes = await page.screenshot({
+      path: path.join(h.directory, file), animations: "disabled",
+      mask: [page.locator(".checkout-summary code, .checkout-qr, .student-course-heading .muted"), page.getByText(/^[^@\s]+@automation\.test$/i)],
+    });
+    screenshots.push({ file, sha256: createHash("sha256").update(bytes).digest("hex") });
+  };
   const fit = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   const email = "nguoi-hoc-moi@automation.test";
   const learnerRow = async id => (await h.pools.enrollment.query("SELECT * FROM enrollments WHERE confirmation_id=$1", [id])).rows[0];
@@ -110,7 +129,9 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { success: true });
     }
-    assert.equal((await h.pools.payment.query("SELECT count(*)::int AS n FROM payment_ledger WHERE transaction_id=$1", [String(transactionId)])).rows[0].n, 1);
+    const { rows: [{ n }] } = await h.pools.payment.query("SELECT count(*)::int AS n FROM payment_ledger WHERE transaction_id=$1", [String(transactionId)]);
+    assert.equal(n, 1);
+    return { deliveries: replay ? 2 : 1, status: 200, ledgerCount: n };
   }
   async function otpCode(address) {
     return wait(async () => {
@@ -130,12 +151,17 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
     const route = "/khoa-hoc/" + selection.packageId;
     if (pathFromList) {
       await page.getByRole("banner").getByRole("link", { name: "Xem khóa học", exact: true }).click();
-      await page.getByRole("link", { name: "Xem chi tiết " + selection.package.name, exact: true }).click();
+      await page.locator('a.course-detail-link[href="' + route + '"]').click();
       await page.waitForURL(origin + route);
     } else await page.goto(origin + route);
-    await checkoutHeading(page, selection.package.name);
-    await checkoutHeading(page, "Mục tiêu học");
-    await page.getByText("DEMO local acceptance", { exact: true }).waitFor();
+    await checkoutHeading(page, selection.course.name);
+    await checkoutHeading(page, "Bạn sẽ đạt được gì?");
+    await page.getByText(selection.course.goal, { exact: true }).waitFor();
+    await page.locator('input[name="class"][value="' + selection.classId + '"]').check();
+    if (pathFromList) {
+      assert.equal(await page.getByRole("radio").count(), 2);
+      await screen(page, "python-class-selected");
+    }
     await page.getByRole("button", { name: "Đăng ký học", exact: true }).click();
     await page.getByLabel("Họ và tên").fill("Học viên kiểm thử");
     const emailInput = page.getByRole("textbox", { name: /^Email\b/ });
@@ -165,6 +191,9 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
     const { enrollment_id: enrollmentId } = (await h.pools.enrollment.query("SELECT enrollment_id FROM self_registrations WHERE id=$1", [id])).rows[0];
     await execute("WF-05", enrollmentId);
     await checkoutHeading(page, "Chờ thanh toán");
+    assert.equal((await learnerRow(id)).status, "HELD");
+    assert.deepEqual((await h.pools["class-schedule"].query("SELECT class_id, status FROM holds WHERE enrollment_id=$1", [enrollmentId])).rows,
+      [{ class_id: selection.classId, status: "HELD" }]);
     const qr = page.getByRole("img", { name: "VietQR thanh toán qua SePay" });
     await qr.waitFor();
     const src = new URL(await qr.getAttribute("src"));
@@ -183,6 +212,7 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
     return { id, enrollmentId, reference, amount };
   }
   try {
+    let pythonEvidence;
     const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const mobile = await browser.newPage({ ...devices["Pixel 7"], defaultBrowserType: "chromium" });
     const exceptions = [];
@@ -196,9 +226,12 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
       if (edgesOnly) continue;
       await page.goto(origin);
       const open = page.getByRole("button", { name: "Tư vấn", exact: true });
-      await open.press("Enter");
       const dialog = page.getByRole("dialog", { name: "Tư vấn khóa học" });
-      await dialog.waitFor();
+      await wait(async () => {
+        if (await dialog.isVisible()) return true;
+        await open.press("Enter");
+        return false;
+      }, "Consultation dialog");
       await dialog.getByRole("button", { name: "Bắt đầu tư vấn" }).click();
       const editor = dialog.getByRole("textbox", { name: "Tin nhắn" });
       await editor.fill("Tôi muốn hỏi lịch học.");
@@ -229,7 +262,7 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
       for (const [index, page] of [desktop, mobile].entries()) {
         const order = await paymentPage(page, selections[index], email, index === 0);
         await screen(page, index === 0 ? "desktop-payment" : "mobile-payment");
-        await receipt(order.reference, order.amount, true);
+        const replay = await receipt(order.reference, order.amount, true);
         await checkoutHeading(page, "Đang xác nhận chỗ");
         assert.equal(await page.getByRole("button", { name: "Gửi mã xác minh email" }).count(), 0);
         await execute("WF-06", order.enrollmentId);
@@ -266,10 +299,67 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
         await screen(page, index === 0 ? "desktop-student" : "mobile-student");
         await page.goto(origin + "/student/yeu-cau");
         const card = page.locator(`[data-enrollment-id="${order.enrollmentId}"]`);
-        await card.getByText(selections[index].package.name, { exact: true }).waitFor();
+        await card.getByRole("heading", { name: selections[index].className, exact: true }).waitFor();
         await card.getByRole("button", { name: "Xem lịch và link lớp" }).click();
-        await card.getByRole("heading", { name: selections[index].package.name, exact: true }).waitFor();
+        await card.locator(".student-calendar time").first().waitFor();
         await openClass(page);
+        if (index === 0) {
+          const schedule = await page.request.get(origin + "/api/v1/student/class-schedule/" + order.enrollmentId);
+          assert.equal(schedule.status(), 200);
+          const { data: cls } = await schedule.json();
+          assert.equal(cls.classId, selections[index].classId);
+          assert.equal(cls.sessions.length, selections[index].package.sessionCount);
+          await screen(page, "python-schedule");
+          const library = origin + "/api/student-library?course=DEMO-PYTHON";
+          const learning = await page.request.get(library);
+          assert.equal(learning.status(), 200);
+          const { data } = await learning.json();
+          assert.equal(data.courseCode, "DEMO-PYTHON");
+          assert(data.lessons.some(lesson => lesson.id === "lists"));
+          const student = lmsAdmin && (await h.pools.identity.query("SELECT id,email FROM accounts WHERE email=$1", [email])).rows[0];
+          if (student) await page.evaluate(id => {
+            localStorage.setItem("spacex-student-learning:" + id, JSON.stringify({
+              "DEMO-PYTHON": { last: "lists", at: 1700000000000, lessons: { loops: { completed: true, completedAt: 1700000000000 } } },
+            }));
+          }, student.id);
+          await page.goto(origin + "/student/hoc-lieu");
+          await page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Python cơ bản", exact: true }) })
+            .getByRole("link", { name: student ? "Tiếp tục học" : "Mở học liệu" }).click();
+          await page.getByRole("heading", { name: "Biến, kiểu dữ liệu và danh sách" }).waitFor();
+          await page.getByRole("button", { name: "Tài nguyên", exact: true }).click();
+          await page.getByRole("link", { name: /Tài liệu Python · Kiểu dữ liệu/ }).waitFor();
+          await screen(page, "python-library");
+          await page.goto(origin + "/student/yeu-cau");
+
+          const other = await browser.newPage();
+          await studentLogin(other, origin, h, await fixtureLearner(api, branch, staff, "DEMO học viên khác", "hoc-vien-khac@automation.test"));
+          const orderEndpoint = origin + "/api/v1/student/order-payments/" + order.enrollmentId;
+          const deniedOrder = await other.request.get(orderEndpoint);
+          assert([403, 404].includes(deniedOrder.status()));
+          const deniedLibrary = await other.request.get(library);
+          assert.equal(deniedLibrary.status(), 403);
+          await other.goto(origin + "/student/hoc-lieu/DEMO-PYTHON/lists");
+          await other.getByRole("alert").filter({ hasText: "Bạn chưa được cấp quyền vào học liệu này." }).waitFor();
+          await screen(other, "python-library-denied");
+          const registration = (await h.pools.enrollment.query("SELECT count(*)::int AS n FROM enrollments WHERE learner_id=$1 AND class_id=$2 AND status='CONFIRMED'",
+            [enrollment.learner_id, cls.classId])).rows[0].n;
+          assert.equal(registration, 1);
+          assert.deepEqual((await h.pools["class-schedule"].query("SELECT status FROM holds WHERE enrollment_id=$1", [order.enrollmentId])).rows, [{ status: "COMMITTED" }]);
+          const payment = await page.request.get(orderEndpoint);
+          assert.equal(payment.status(), 200);
+          const { data: settled } = await payment.json();
+          assert.equal(settled.status, "SETTLED");
+          assert.equal(settled.transactions.length, 1);
+          pythonEvidence = { course: data.courseCode, scheduleSessions: cls.sessions.length, held: "HELD", seat: "COMMITTED",
+            payment: settled.status, enrollment: enrollment.status, confirmedEnrollments: registration, replay, deniedOrder: deniedOrder.status(), deniedLibrary: deniedLibrary.status() };
+          if (student) {
+            const lms = await pythonLmsBrowser({ h, browser, page, other, granted, student, courseId: selections[0].courseId,
+              lmsAdmin, password, origin, screen });
+            assert.deepEqual(exceptions, []);
+            return { python: pythonEvidence, lms, screenshots, moneyMoved: false };
+          }
+          await other.close();
+        }
         await wait(async () => (await h.pools.notification.query("SELECT due_at<=clock_timestamp() AS due FROM notification_intents WHERE id=$1", [intentId])).rows[0].due, "deferred notification due");
         await deadline("notification", "WF-10", adjustmentWorker, "/internal/notification/deadlines");
         await execute("WF-10", intentId);
@@ -316,6 +406,11 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
     await deadline("enrollment", "WF-07", worker, "/internal/enrollment/deadlines");
     await execute("WF-07", expired.enrollmentId);
     assert.equal((await learnerRow(expired.id)).status, "EXPIRED");
+    const expiredHolds = (await h.pools["class-schedule"].query("SELECT status FROM holds WHERE enrollment_id=$1", [expired.enrollmentId])).rows;
+    assert.equal(expiredHolds.length, 1);
+    assert(["EXPIRED", "CANCELLED"].includes(expiredHolds[0].status));
+    const expiredClass = await api("class-schedule", "/api/v1/classes/" + selections[2].classId);
+    assert.equal(expiredClass.available, 3);
     await receipt(expired.reference, expired.amount - 1);
     await checkoutHeading(desktop, "Cần đối soát");
     await screen(desktop, "desktop-review");
@@ -323,8 +418,11 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
 
     await mobile.goto(origin + "/khoa-hoc/" + selections[4].packageId);
     await mobile.getByText("Hiện chưa có lớp đang mở phù hợp với gói này.").waitFor();
-    await mobile.getByRole("button", { name: "Hỏi tư vấn" }).click();
-    await mobile.getByRole("dialog", { name: "Tư vấn khóa học" }).waitFor();
+    await wait(async () => {
+      if (await mobile.getByRole("dialog", { name: "Tư vấn khóa học" }).isVisible()) return true;
+      await mobile.getByRole("button", { name: "Hỏi tư vấn" }).click();
+      return false;
+    }, "Unavailable-class consultation dialog");
     checks.push("Unavailable class explains the reason and opens Sandbox in place");
 
     const staffPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -349,6 +447,8 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
     await staffPage.locator(".enrollment-result").getByRole("definition").filter({ hasText: "Đã xác nhận chỗ học" }).waitFor();
     checks.push("Staff Portal purchase and confirmed seat through the same SePay workflow");
     assert.deepEqual(exceptions, []);
-    return { checks, desktop: true, mobile: true, externalQrImage: "intercepted for fictitious account", moneyMoved: false };
+    return { checks, screenshots, ...(pythonEvidence && { python: pythonEvidence }),
+      expired: { enrollment: "EXPIRED", hold: expiredHolds[0].status, seatsAvailable: expiredClass.available, qrVisible: false, lateTransfer: "REVIEW" },
+      desktop: true, mobile: true, externalQrImage: "intercepted for fictitious account", moneyMoved: false };
   } finally { await browser.close(); }
 }

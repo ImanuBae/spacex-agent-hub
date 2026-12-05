@@ -65,7 +65,7 @@ export default function StudentDashboard() {
       {[
         ["Đang tham gia", enrollments.data ? active.length : "—", "/student/khoa-hoc", "courses"],
         ["Đã hoàn thành", complete.length || "—", "/student/tien-do", "progress"],
-        ["Tiến độ trên thiết bị", total ? Math.round(done / total * 100) + "%" : "—", "/student/tien-do", "grid"],
+        ["Tiến độ tự học", total ? Math.round(done / total * 100) + "%" : "—", "/student/tien-do", "grid"],
         ["Thời gian học", "—", "/student/tien-do", "schedule"],
         ["Chứng chỉ", "—", "/student/chung-chi", "certificate"],
       ].map(([label, value, href, icon]) => <Link className="sp-stat" href={String(href)} key={label}>

@@ -11,7 +11,7 @@ import type { StudyCourse } from "./StudentLearning";
 
 export function learningRows(courses: StudyCourse[], data: ReturnType<typeof useDeviceLearning>["data"]) {
   return courses.filter(course => course.lessonIds.length).map(course => {
-    const record = data[course.courseCode];
+    const record = course.progress?.version ? course.progress : data[course.courseCode];
     const completed = course.lessonIds.map(id => record?.lessons[id]).filter(lesson => lesson?.completed);
     return { course, record, completed };
   });
@@ -33,7 +33,7 @@ export function LearningActivity({ rows, days = 7 }: { rows: ReturnType<typeof l
   });
   const max = Math.max(1, ...chart.map(item => item.count));
   return <>
-    <p className="sp-muted">Số bài đánh dấu đã học xong trên thiết bị</p>
+    <p className="sp-muted">Số bài đã đánh dấu học xong</p>
     <div className="sp-week" data-days={days} aria-label="Hoạt động tự học">
       {chart.map(({ day, count }, index) => <div key={day} className="sp-week-day" title={`${day}: ${count} bài`} aria-label={`Ngày ${day}, ${count} bài`}>
         {days < 10 && <strong>{count}</strong>}
@@ -53,7 +53,7 @@ export default function StudentProgress() {
   const total = rows.reduce((count, row) => count + row.course.lessonIds.length, 0);
   const done = rows.reduce((count, row) => count + row.completed.length, 0);
   return <>
-    <StudentHeading title="Tiến độ học tập" subtitle="Theo dõi các bài tự học đã đánh dấu trên trình duyệt này." />
+    <StudentHeading title="Tiến độ học tập" subtitle="Theo dõi các bài tự học đã đánh dấu học xong." />
     <ResourceState error={library.error} retry={library.reload} loading={!library.data} />
     {library.data && !rows.length && <StudentEmpty title="Chưa có bài tự học được cấp cho bạn" icon="progress"><Link className="sp-text-link" href="/student/hoc-lieu">Xem học liệu →</Link></StudentEmpty>}
     {rows.length > 0 && <>

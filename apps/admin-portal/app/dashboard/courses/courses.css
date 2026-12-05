@@ -30,3 +30,12 @@
   .catalog-price { justify-content: start; }
   .catalog-course .ops-actions { justify-content: start; }
 }
+.curriculum-fields { border: 0; margin: 0; min-inline-size: 0; padding: 0; }
+.curriculum-toolbar { border-bottom: 1px solid var(--hub-line); margin-bottom: 12px; padding-bottom: 8px; }
+.curriculum-toolbar .ops-actions { flex-wrap: wrap; }
+.curriculum-toolbar [role="status"]:empty { display: none; }
+.curriculum-row { border: 1px solid var(--hub-line); border-radius: 8px; margin: 0 0 12px; min-inline-size: 0; padding: 12px; }
+.curriculum-row summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; margin-bottom: 10px; }
+.curriculum-row .ops-field { margin: 8px 0; }
+.curriculum-row .curriculum-check { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 12px 0; }
+.curriculum-row .curriculum-check input { width: auto; min-height: auto; }

@@ -26,17 +26,25 @@ Các hợp đồng nền tảng ở [packages/contracts](../packages/contracts/s
 | Tài khoản | Đăng nhập OTP, đăng xuất, hồ sơ đọc từ Identity, chế độ sáng/tối lưu trên trình duyệt, đăng ký và xác minh theo quy trình checkout. |
 | Tổng quan và khóa học | Lời chào theo phiên, khóa đang tham gia, khóa gần đây, lịch tới, thông báo chưa đọc, học liệu tiếp tục và gợi ý từ Catalog. Có tìm kiếm, lọc danh mục theo tên, lọc trạng thái, grid/list và phân trang trong tập đăng ký trả về. |
 | Lịch | Lịch tháng và danh sách, lọc theo lớp, tên phòng hoặc link học online, giờ Việt Nam và tải ICS. Tệp ICS giữ lịch và phòng, còn link online lấy qua portal đã xác thực. |
-| Học liệu | Bài đọc Python và SQL, video tham khảo CS50P, tệp thực hành, ghi chú, bookmark và tiến độ tự học trên thiết bị. Python có quiz tự luyện chấm trên máy chủ và trả kết quả sau khi nộp. Quyền học liệu đọc từ quyền đăng ký đang hoạt động hoặc `STUDENT_COURSE_GRANTS` theo ID tài khoản. |
+| Học liệu | Bài đọc Python và SQL, video tham khảo CS50P, tệp thực hành, ghi chú và bookmark. Giáo trình và tiến độ Python có hỗ trợ lưu trên máy chủ. Python có quiz tự luyện chấm trên máy chủ. Quyền học liệu đọc từ quyền đăng ký đang hoạt động hoặc `STUDENT_COURSE_GRANTS` theo ID tài khoản. |
 | Đơn hàng | Lịch sử đăng ký được backend cấp quyền, chi tiết yêu cầu và giao dịch, VietQR, polling, chuyển lại checkout lưu trên tab khi phù hợp, và hóa đơn mô phỏng do Payment cấp. |
 | Hộp thư và hỗ trợ | Đã đọc/chưa đọc, lọc loại, dấu số chưa đọc, đọc tất cả, link đến khóa học, FAQ, tư vấn, phản hồi yêu cầu điều chỉnh và lời mời vào lớp. |
 | Trạng thái hệ thống | Trang lỗi 404 và error boundary ở cấp portal. Có trạng thái 403, phiên hết hạn, mất mạng và trang bảo trì. Hệ thống triển khai có thể điều hướng người dùng sang trang bảo trì khi cần. |
+
+## Giáo trình và tiến độ Python
+
+**Giám đốc trung tâm** tạo và sắp xếp module, bài học, liên kết học liệu và video trực tiếp trong Catalog. Admin giữ bản nháp riêng, xuất bản theo phiên bản và dùng chung quyền sửa Catalog. Khi xuất bản, Catalog chụp các module, bài và học liệu được đánh dấu. Lưu bản nháp về sau giữ nội dung đã xuất bản cho đến lần xuất bản kế tiếp. Migration [0003](../services/catalog/drizzle/0003_learning.sql) bổ sung bảng giáo trình và tiến độ theo khóa, tài khoản.
+
+Portal xác minh phiên và quyền trước khi đọc hoặc ghi qua API nội bộ Catalog. Khi mở khóa, Portal ưu tiên trạng thái máy chủ. Tiến độ Python từng lưu ở trình duyệt được nhập ở lần mở đầu tiên nếu tài khoản chưa có tiến độ máy chủ. Lần cập nhật dùng phiên bản hiện hành. Gửi lại yêu cầu gần nhất giữ nguyên phiên bản và dữ liệu. Một yêu cầu cũ hơn nhận 409 để tải lại. Ghi chú và bookmark vẫn nằm ở trình duyệt.
+
+Video MP4/WebM dùng trình phát HTML của máy và lưu vị trí mỗi khi tua, tạm dừng hoặc qua khoảng xem. Iframe CS50P tiếp tục phát ở tab tham khảo. Xem [runbook chạy lại](runbook-demo-python.md#chạy-lát-cắt-lms-python) để dựng Catalog, Portal và kiểm trên hai phiên trình duyệt.
 
 ## Phụ thuộc để hoàn tất LMS
 
 | Phần còn thiếu | Phương án triển khai |
 | --- | --- |
-| Giáo trình, video, phụ đề, tài liệu riêng và quyền theo giao dịch | Tạo mô hình Course Content với phiên bản xuất bản, module, lesson và quyền theo enrollment. Kiểm tra quyền hiện hành ở server khi cấp URL file ngắn hạn. Metadata video cần cung cấp nguồn media và track caption, cùng API đọc/lưu vị trí xem. |
-| Tiến độ chính thức, thời lượng, giảng viên và hoàn thành khóa | Đồng bộ sự kiện lesson/session vào backend. Tách thời gian mở trang khỏi thời gian học có xác minh. Thêm mục tiêu tự học, dữ liệu tham gia, quy tắc hoàn thành và thông tin giảng viên phù hợp quyền xem. |
+| Kho tệp riêng và phụ đề | Bổ sung tải lên có kiểm tra, cấp URL tệp ngắn hạn theo quyền hiện hành và track phụ đề cho nguồn video phù hợp. |
+| Tiến độ chính thức, thời lượng, giảng viên và hoàn thành khóa | Mở rộng tiến độ ngoài lát cắt Python và đồng bộ sự kiện buổi học. Tách thời gian mở trang khỏi thời gian học có xác minh. Thêm mục tiêu tự học, dữ liệu tham gia, quy tắc hoàn thành và thông tin giảng viên phù hợp quyền xem. |
 | Nộp và chấm bài | Thêm Assignment/Submission theo phiên bản và giới hạn nộp lại. Storage kiểm tra kích thước, loại tệp và chữ ký tệp khi nhận, giới hạn tải xuống theo learner. Giảng viên chấm và trả phản hồi qua API. |
 | Quiz, bài thi và kết quả | Thêm Exam Attempt trên server với thời hạn, số lần thi, autosave có phiên bản và nộp idempotent. DTO làm bài chỉ chứa đề và lựa chọn. Chính sách công bố của server quyết quyền xem điểm, đáp án và nhận xét. |
 | Chứng chỉ | Xác nhận điều kiện hoàn thành từ backend, cấp mã duy nhất và PDF. Thêm đường dẫn xác thực có trạng thái thu hồi. |

@@ -1,0 +1,30 @@
+.course-cover {
+  display: block;
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 68% 97%, #2a6983, #101c3d 35%, #0a1024 68%);
+  border-bottom: 1px solid var(--line);
+}
+.course-cover:not([data-cover])::after {
+  content: "";
+  position: absolute;
+  inset: 25% 12%;
+  border: 1px solid #7dd9d979;
+  outline: 1px solid #7dd9d936;
+  outline-offset: 14px;
+  border-radius: 50%;
+  transform: rotate(-26deg);
+}
+.course-cover[data-cover]::before {
+  content: "";
+  position: absolute;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--bg-2) url("/course-covers.webp") no-repeat var(--cover-position, 0 0) / 200% 200%;
+}
+.course-cover[data-cover="DEMO-SQL"] { --cover-position: 100% 0; }
+.course-cover[data-cover="DEMO-POWER-BI"] { --cover-position: 0 100%; }
+.course-cover[data-cover="DEMO-FIGMA"] { --cover-position: 100% 100%; }

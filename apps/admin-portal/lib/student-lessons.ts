@@ -1,7 +1,7 @@
 export type Lesson = {
   id: string; title: string; body: string;
-  practice: string; resources?: { title: string; href: string }[];
-  video?: { title: string; embed: string; source: string };
+  practice: string; module?: string; resources?: { id?: string; title: string; href: string }[];
+  video?: { title: string; source: string } & ({ embed: string } | { mediaId: string });
   example?: string; download?: { name: string; content: string };
 };
 export type LessonCourse = { lessons: Lesson[] };

@@ -42,7 +42,7 @@ export async function startPortal(h) {
   await h.startService("gateway",{ PORT:String(gatewayPort), HOST:"127.0.0.1" });
   const log = await open(path.join(h.directory,"portal-start-private.log"),"wx",0o600);
   const child = spawn(process.execPath,[next,"start",portal,"--hostname","127.0.0.1","--port",String(port)],{
-    cwd:portal,env:{...env, GATEWAY_URL:"http://127.0.0.1:"+gatewayPort,PORTAL_ORIGIN:origin},stdio:["ignore",log.fd,log.fd],windowsHide:true,
+    cwd:portal,env:{...env, ...h.portalEnvironment, GATEWAY_URL:"http://127.0.0.1:"+gatewayPort,PORTAL_ORIGIN:origin},stdio:["ignore",log.fd,log.fd],windowsHide:true,
   });
   h.children.push(child);
   await log.close();

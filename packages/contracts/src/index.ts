@@ -14,3 +14,4 @@ export * from "./self-registration.js";
 export * from "./adjustments.js";
 export * from "./reporting.js";
 export * from "./erasure.js";
+export * from "./learning.js";
