@@ -41,6 +41,8 @@ Lệnh demo yêu cầu RabbitMQ đang chạy; điều chỉnh `RABBITMQ_URL` tro
 
 ## Tài liệu đội
 
+- [Runbook dựng lại demo tuyển sinh Python và LMS](docs/runbook-demo-python.md).
+
 - **Kế hoạch hiện hành (04/11/2026):** [Product Plan v3 — n8n điều phối nghiệp vụ](docs/product-plan-v3.md),
   [phân công một người chính và hai người hỗ trợ](docs/phan-cong-task-v3.md),
   [đặc tả 12 workflow n8n và runbook nghiệm thu](docs/n8n-workflows.md).

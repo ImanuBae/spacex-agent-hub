@@ -26,12 +26,14 @@ const bindings=[
   {eventType:"notification.requested",workflowId:"WF-10"},
 ].map(b=>({...b,workflowVersion:1,inputSchemaVersion:1}));
 const args=process.argv.slice(2);
-assert(args.every(arg=>["--n8n06-only","--regression-only"].includes(arg)||/^--case=[A-Z0-9_-]+$/.test(arg)), "Use --case=ID for each selected N8N06 case");
+assert(args.every(arg=>["--n8n06-only","--regression-only","--headed"].includes(arg)||/^--case=[A-Z0-9_-]+$/.test(arg)), "Use --case=ID for each selected N8N06 case");
 const selected=new Set(args.filter(arg=>arg.startsWith("--case=")).map(arg=>arg.slice("--case=".length)));
 const targeted=selected.size>0, regressionOnly=args.includes("--regression-only"), n8n06Only=args.includes("--n8n06-only");
-const checkoutCase = [...selected].find(id => ["SELF-REGISTRATION", "SELF-REGISTRATION-EDGES"].includes(id));
+const checkoutCase = [...selected].find(id => ["SELF-REGISTRATION", "SELF-REGISTRATION-EDGES", "PYTHON-LMS"].includes(id));
 const selfRegistration = !!checkoutCase;
+const learning = checkoutCase === "PYTHON-LMS";
 assert(!selfRegistration || selected.size === 1, "Run the self-registration case alone so the runtime can use the isolated SePay adapter");
+assert(!args.includes("--headed") || selfRegistration, "--headed applies to the self-registration browser cases");
 assert(!regressionOnly||(!targeted&&!n8n06Only),"--regression-only cannot be combined with N8N06 selection");
 const erasure = selected.has("WF12-ERASURE");
 const reporting = erasure || [...selected].some(id => id.startsWith("REPORTING-"));
@@ -49,6 +51,7 @@ await withN8n06Runtime(async h=>{
   const secret=()=>randomBytes(32).toString("hex"),password=secret();
   let sequence=0;
   async function request(service,route,method="GET",body,token=h.operator.accessToken,expected=200,key,headers={}){
+    token = await h.resolveToken(token);
     const response=await fetch(`${h.urls[service]}${route}`,{method,headers:{"content-type":"application/json",connection:"close",...(token?{authorization:`Bearer ${token}`} :{}),...(key?{"idempotency-key":key}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000),redirect:"error"});
     const json=await response.json();
     if(expected!==null)assert.equal(response.status,expected,`${service} ${method} ${route}: ${json.error?.code??"unexpected status"}`);
@@ -67,7 +70,7 @@ await withN8n06Runtime(async h=>{
     const email=`n8n05-${role}-${++sequence}@automation.test`;
     const row=await api("identity","/api/v1/accounts","POST",{email,password,name:`DEMO ${role}`,role},undefined,201);
     await api("identity",`/api/v1/accounts/${row.id}/access`,"PUT",{role,branchIds:branches},undefined,200,randomUUID());
-    const login=await h.iamCall("/api/v1/auth/login",{email,password});return {...login,email,id:row.id};
+    const login=h.trackSession(await h.iamCall("/api/v1/auth/login",{email,password}));return {...login,email,id:row.id};
   }
   const staff=await account("admissions"),second=await account("admissions"),director=await account("branch_director"),accountant=await account("accountant"),outsider=await account("admissions",[otherBranch]),otherDirector=await account("branch_director",[otherBranch]);
   const provision=(id,grants,workflows)=>h.iamCall("/internal/iam/principals",{id,grants,workflows},h.operator.accessToken);
@@ -95,14 +98,15 @@ await withN8n06Runtime(async h=>{
   await h.startService("notification",{SOURCE_CLIENT_ID:notificationSource.id,SOURCE_CLIENT_SECRET:notificationSource.clientSecret,NOTIFICATION_OWNER_ID:staff.id});
   await writeFile(path.join(h.directory,"fixture-credentials-private.json"),JSON.stringify({password,staff,second,director,accountant,outsider,otherDirector,worker,adjustmentWorker,notificationSource,sourceEnrollment,sourcePayment,sourceChannel}),{mode:0o600});
 
-  async function offer({capacity=3,status="OPEN",priceVnd=100000}={}){
-    const tag=`DEMO-${++sequence}`,course=await api("catalog","/api/v1/courses","POST",{code:tag,name:tag,goal:"DEMO local acceptance",level:"beginner",deliveryModes:["online"],branchIds:[branch],priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
-    const pkg=await api("catalog","/api/v1/packages","POST",{courseId:course.id,code:tag,name:tag,sessionCount:1,priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
+  async function offer({capacity=3,status="OPEN",priceVnd=100000,seededOffer}={}){
+    const tag=`DEMO-${++sequence}`;
+    const course=seededOffer ? {id:seededOffer.courseId,name:seededOffer.courseName,goal:seededOffer.goal} : await api("catalog","/api/v1/courses","POST",{code:tag,name:tag,goal:"DEMO local acceptance",level:"beginner",deliveryModes:["online"],branchIds:[branch],priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
+    const pkg=seededOffer ? {id:seededOffer.packageId,name:seededOffer.packageName,priceVnd:seededOffer.priceVnd,sessionCount:seededOffer.sessionCount} : await api("catalog","/api/v1/packages","POST",{courseId:course.id,code:tag,name:tag,sessionCount:1,priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
     const classId=randomUUID(),teacher=randomUUID();
     // Fixture is a valid, labelled Class input; every enrollment/hold/QR/commit below uses the real API.
-    await h.pools["class-schedule"].query("INSERT INTO classes(id,code,name,course_id,package_id,branch_id,teacher_id,mode,online_url,capacity,minimum_size,registration_closes_at,decision_at,status,session_count) VALUES($1,$2,$2,$3,$4,$5,$6,'online','https://example.test/demo',$7,0,clock_timestamp()+interval '10 days',clock_timestamp()+interval '11 days',$8,1)",[classId,tag,course.id,pkg.id,branch,teacher,capacity,status]);
-    await h.pools["class-schedule"].query("INSERT INTO sessions(id,class_id,teacher_id,starts_at,ends_at) VALUES($1,$2,$3,clock_timestamp()+interval '12 days',clock_timestamp()+interval '12 days 1 hour')",[randomUUID(),classId,teacher]);
-    return {classId,packageId:pkg.id,courseId:course.id,course,package:pkg};
+    await h.pools["class-schedule"].query("INSERT INTO classes(id,code,name,course_id,package_id,branch_id,teacher_id,mode,online_url,capacity,minimum_size,registration_closes_at,decision_at,status,session_count) VALUES($1,$2,$2,$3,$4,$5,$6,'online','https://example.test/demo',$7,0,clock_timestamp()+interval '10 days',clock_timestamp()+interval '11 days',$8,$9)",[classId,tag,course.id,pkg.id,branch,teacher,capacity,status,pkg.sessionCount]);
+    await h.pools["class-schedule"].query("INSERT INTO sessions(id,class_id,teacher_id,starts_at,ends_at) SELECT gen_random_uuid(),$1,$2,start_at,start_at+interval '1 hour' FROM generate_series(now()+interval '12 days',now()+interval '12 days'+($3::int-1)*interval '1 day',interval '1 day') AS start_at",[classId,teacher,pkg.sessionCount]);
+    return {classId,className:tag,packageId:pkg.id,courseId:course.id,course,package:pkg};
   }
   async function customer(){
     const people={};for(const kind of ["CONTACT","LEARNER","PAYER"]){const person=await api("crm","/api/v1/crm/people","POST",{branchId:branch,kind,fullName:`DEMO ${kind} ${++sequence}`,phone:`+8490${String(sequence).padStart(7,"0")}`},staff.accessToken,201,randomUUID());people[kind.toLowerCase()+"Id"]=person.id;}
@@ -185,8 +189,10 @@ await withN8n06Runtime(async h=>{
     return {versions,id:purchased.id,holdId:before.hold_id,paymentId:before.payment_id,status:before.status,snapshotSha256:sha(JSON.stringify(before.snapshot)),priorSchemaSha256:sha(versionOne)};
   });
   if (!regressionOnly) {
-    if (checkoutCase) await test(checkoutCase, "Browser registration in the isolated SePay runtime", () =>
-      selfRegistrationAcceptance({ h, api, offer, customer, staff, password, worker, adjustmentWorker, edgesOnly: checkoutCase === "SELF-REGISTRATION-EDGES" }));
+    if (checkoutCase) await test(checkoutCase, "Browser registration in the isolated SePay runtime", async () =>
+      selfRegistrationAcceptance({ h, api, offer, customer, staff, branch, password, worker, adjustmentWorker,
+        lmsAdmin: learning ? await account("center_director", []) : undefined,
+        edgesOnly: checkoutCase === "SELF-REGISTRATION-EDGES", headed: args.includes("--headed") }));
     if (selected.has("PORTAL-PAYMENT-DEMO")) await test("PORTAL-PAYMENT-DEMO", "Catalog seed and Portal registration, QR, scoped finance, reconciliation and learner partial failure", () => paymentDemoAcceptance({
       h, api, request, customer, offer, preparePayment, webhook, claim, step, finish, staff, accountant, director, otherDirector, otherAccountant: () => account("accountant",[otherBranch]), branch, otherBranch, password,
     }));
@@ -202,4 +208,4 @@ await withN8n06Runtime(async h=>{
   assert(!targeted||[...selected].every(id=>evidence.cases.some(row=>row.id===id)),"Selection contains unknown case IDs");
   evidence.decision="NOT_ACCEPTED";evidence.completedAt=new Date().toISOString();await save();
   evidence.sourceHashes={};for(const file of ["services/enrollment/src/app.ts","services/payment/src/app.ts","services/identity/src/machine.ts","services/class-schedule/src/app.ts","services/crm/src/app.ts","services/conversation/src/app.ts","scripts/test-n8n05.mjs"]){evidence.sourceHashes[file]=sha(await readFile(file));}
-},evidence,bindings,{provenanceFile:restoreDrill||erasure?"docs/runbook-wf12.md":operations?"docs/n8n-workflows.md":followUp?"docs/acceptance-portal-wf11.md":"docs/ban-giao-n8n-06.md",args,reporting,operations:operations||restoreDrill,erasure,selfRegistration});
+},evidence,bindings,{provenanceFile:restoreDrill||erasure?"docs/runbook-wf12.md":operations?"docs/n8n-workflows.md":followUp?"docs/acceptance-portal-wf11.md":selfRegistration?"docs/runbook-demo-python.md":"docs/ban-giao-n8n-06.md",args,reporting,operations:operations||restoreDrill,erasure,selfRegistration,learning});

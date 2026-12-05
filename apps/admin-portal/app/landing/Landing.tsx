@@ -1,75 +1,26 @@
 import type { CSSProperties } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { inter } from "../ui/fonts";
+import CourseFan from "./CourseFan";
 import Motion from "./Motion";
 import Planet from "./Planet";
+import Satellite from "./Satellite";
 import "./landing.css";
+import "./course-fan.css";
 
-const delay = (ms: number) => ({ "--rd": `${ms}ms` }) as CSSProperties;
-const features = [
-  [
-    "Khóa học & gói học",
-    "Xem tên khóa, hình thức học, học phí và số buổi của từng gói mẫu.",
-    ["Xem khóa học", "/khoa-hoc"],
-  ],
-  [
-    "Lớp học & lịch học",
-    "Theo dõi lớp, buổi học, giảng viên và phòng học trong cùng một luồng vận hành.",
-  ],
-  [
-    "Tổ chức & đội ngũ",
-    "Quản lý đơn vị, chi nhánh và hồ sơ nhân sự phục vụ phối hợp tuyển sinh.",
-  ],
-  [
-    "Giữ chỗ kỹ thuật",
-    "Thử nghiệm giữ chỗ, thời hạn và hủy chỗ bằng dữ liệu demo có nhãn; chưa phải đăng ký học hay thanh toán.",
-  ],
-  [
-    "Quyền theo vai trò",
-    "Đăng nhập bằng phiên thật; quyền truy cập được kiểm tra theo vai trò và phạm vi chi nhánh.",
-  ],
-  [
-    "Tư vấn khóa học",
-    "Hỏi về học phí, nội dung khóa học và lịch lớp qua chat.",
-    ["Thử tư vấn", "/chat"],
-  ],
-] as const;
-function Icon({ index = 6 }: { index?: number }) {
+function Arrow() {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={index === 6 ? 2 : 1.6}
+      strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {index === 0 && (
-        <>
-          <rect x="3" y="3" width="6" height="6" rx="1.5" />
-          <rect x="15" y="15" width="6" height="6" rx="1.5" />
-          <path d="M6 9v3a3 3 0 0 0 3 3h3" />
-        </>
-      )}
-      {index === 1 && <path d="M4 19V5M4 19h16M8 16v-4M13 16V8M18 16v-7" />}
-      {index === 2 && (
-        <>
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-          <circle cx="9" cy="7" r="4" />
-        </>
-      )}
-      {index === 3 && <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />}
-      {index === 4 && (
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10ZM9 12l2 2 4-4" />
-      )}
-      {index === 5 && (
-        <>
-          <circle cx="12" cy="12" r="10" />
-          <path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Z" />
-        </>
-      )}
-      {index === 6 && <path d="M5 12h14m-7-7 7 7-7 7" />}
+      <path d="M5 12h14m-7-7 7 7-7 7" />
     </svg>
   );
 }
@@ -91,7 +42,7 @@ function Login({
   return (
     <Link className="btn btn-primary" href="/login">
       {children}
-      <Icon />
+      <Arrow />
     </Link>
   );
 }
@@ -99,9 +50,8 @@ const footerColumns = [
   {
     title: "Nghiệp vụ",
     links: [
-      ["Khóa & gói học", "/khoa-hoc"],
+      ["Khóa & gói học", "#features"],
       ["Lớp & lịch", "#solutions"],
-      ["Giữ chỗ demo", "#features"],
     ],
   },
   {
@@ -118,13 +68,23 @@ const footerColumns = [
       ["Cổng học viên", "/student/login"],
       ["Liên hệ tư vấn", "/lien-he"],
       ["Đăng nhập nhân viên", "/login"],
-      ["Tính năng", "#features"],
+      ["Giới thiệu", "#gioi-thieu"],
       ["Về đầu trang", "#top"],
     ],
   },
 ];
 
-export default async function Landing() {
+export default function Landing() {
+  return (
+    <LandingLayout courseFan={
+      <Suspense key="courses" fallback={<p className="course-fan-status" role="status">Đang tải khóa học…</p>}>
+        <CourseFan />
+      </Suspense>
+    } />
+  );
+}
+
+async function LandingLayout({ courseFan }: { courseFan: ReactNode }) {
   "use cache";
   return (
     <div className={`ascend ${inter.className}`} id="top">
@@ -139,23 +99,23 @@ export default async function Landing() {
             <Brand />
             <div className="nav-links">
               <Link href="/khoa-hoc">Khóa học</Link>
+              <a href="#gioi-thieu">Giới thiệu</a>
               <Link href="/lien-he">Liên hệ</Link>
-              <a href="#solutions">Vận hành</a>
             </div>
             <Link href="/student/login" className="btn btn-ghost">
               Cổng học viên
             </Link>
           </nav>
           <div className="hero-inner">
-            <h1 className="hero-title" data-reveal style={delay(60)}>
+            <h1 className="hero-title" data-reveal={60}>
               Tìm khóa học
               <br />
               phù hợp với bạn
             </h1>
-            <p className="hero-sub" data-reveal style={delay(180)}>
+            <p className="hero-sub" data-reveal={180}>
               Xem học phí, số buổi và hỏi thêm qua chat tư vấn.
             </p>
-            <div className="hero-actions" data-reveal style={delay(300)}>
+            <div className="hero-actions" data-reveal={300}>
               <Link className="btn public-catalog-cta" href="/khoa-hoc">
                 Xem khóa học
               </Link>
@@ -164,7 +124,7 @@ export default async function Landing() {
               </Link>
             </div>
           </div>
-          <div className="logos" data-reveal style={delay(420)}>
+          <div className="logos" data-reveal={420}>
             <p className="logos-label">Phạm vi tổ chức dự kiến</p>
             <div className="logos-row">
               {[
@@ -183,41 +143,44 @@ export default async function Landing() {
           </div>
         </header>
         <main id="main-content" tabIndex={-1}>
-          <section
-            className="section features"
-            id="features"
-            aria-labelledby="features-title"
-          >
-            <div className="section-head">
-              <span className="eyebrow" data-reveal>
-                Mọi nghiệp vụ trong tầm nhìn
-              </span>
-              <h2 id="features-title" data-reveal style={delay(80)}>
-                Một không gian cho đội ngũ tuyển sinh
-              </h2>
-              <p data-reveal style={delay(160)}>
-                Từ khóa học đến lịch lớp, thông tin được tổ chức rõ ràng theo
-                vai trò và chi nhánh để đội ngũ phối hợp mỗi ngày.
-              </p>
-            </div>
-            <div className="feature-grid">
-              {features.map(([title, description, action], index) => (
-                <article
-                  className="card"
-                  key={title}
-                  data-reveal
-                  style={delay(index * 90)}
-                >
-                  <div className="card-icon">
-                    <Icon index={index} />
+          <div className="section">
+            <section className="course-feature" id="features" aria-labelledby="course-feature-title">
+              <div className="course-feature-copy">
+                <h2 id="course-feature-title" data-reveal={0}>Khóa học<br /> &amp; gói học</h2>
+                <p data-reveal={80}>Khám phá nội dung, học phí và số buổi của từng khóa học.</p>
+                <Link className="btn public-catalog-cta" href="/khoa-hoc" data-reveal={160}>
+                  Xem danh mục <Arrow />
+                </Link>
+              </div>
+              {courseFan}
+            </section>
+            <section className="about" id="gioi-thieu" aria-labelledby="about-title">
+              <div className="about-copy">
+                <h2 id="about-title" data-reveal={0}>
+                  Về SpaceX
+                  <br />
+                  Agent Hub
+                </h2>
+                <p data-reveal={80}>
+                  Dự án mô phỏng quy trình tuyển sinh và quản lý lớp học
+                  tại trung tâm tin học SpaceX Việt Nam.
+                </p>
+                <div className="about-audiences">
+                  <div data-reveal={120}>
+                    <h3>Dành cho người học</h3>
+                    <p>Tìm khóa phù hợp với mục tiêu và hỏi về nội dung, học phí hoặc lịch học.</p>
+                    <Link className="about-link" href="/chat">Chat tư vấn <Arrow /></Link>
                   </div>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                  {action && <Link className="feature-link" href={action[1]}>{action[0]}</Link>}
-                </article>
-              ))}
-            </div>
-          </section>
+                  <div data-reveal={190}>
+                    <h3>Dành cho đội ngũ tuyển sinh</h3>
+                    <p>Tra cứu lịch lớp, giảng viên và phòng học để phối hợp tư vấn theo chi nhánh.</p>
+                    <a className="about-link" href="#solutions">Xem phần vận hành <Arrow /></a>
+                  </div>
+                </div>
+              </div>
+              <Satellite />
+            </section>
+          </div>
           <section
             className="section showcase"
             id="solutions"
@@ -225,26 +188,25 @@ export default async function Landing() {
           >
             <div className="showcase-grid">
               <div className="showcase-copy">
-                <span className="eyebrow" data-reveal>
+                <span className="eyebrow" data-reveal={0}>
                   Rõ lớp, rõ lịch, rõ chỗ
                 </span>
-                <h2 id="solutions-title" data-reveal style={delay(90)}>
+                <h2 id="solutions-title" data-reveal={90}>
                   Nắm lịch lớp trước mỗi lượt tư vấn
                 </h2>
-                <p data-reveal style={delay(180)}>
+                <p data-reveal={180}>
                   Tra cứu lớp theo khóa học, chi nhánh và khung giờ. Kiểm tra
                   điều kiện mở bán và chỗ còn trước khi thực hiện giữ chỗ kỹ
                   thuật trong môi trường demo.
                 </p>
-                <div data-reveal style={delay(270)}>
+                <div data-reveal={270}>
                   <Login>Truy cập Portal</Login>
                 </div>
               </div>
               <figure
                 className="dashboard"
                 data-ui="illustrative-preview"
-                data-reveal
-                style={delay(160)}
+                data-reveal={160}
               >
                 <div className="dash-top">
                   <strong>Lịch lớp · Minh họa</strong>
@@ -254,14 +216,11 @@ export default async function Landing() {
                   </span>
                 </div>
                 <div className="dash-bars" aria-hidden="true">
-                  {[62, 88, 47, 95, 71, 80, 58].map((height, i) => (
+                  {[62, 88, 47, 95, 71, 80, 58].map((height) => (
                     <div
-                      key={i}
+                      key={height}
                       className="dash-bar"
-                      style={{
-                        height: `${height}%`,
-                        animationDelay: `${i * 90}ms`,
-                      }}
+                      style={{ height: `${height}%` }}
                     />
                   ))}
                 </div>
@@ -292,8 +251,7 @@ export default async function Landing() {
               ].map((label, i) => (
                 <div
                   className="stat"
-                  data-reveal
-                  style={delay(i * 80)}
+                  data-reveal={i * 80}
                   key={label}
                 >
                   <div className="stat-value">0{i + 1}</div>
@@ -304,25 +262,25 @@ export default async function Landing() {
           </section>
           <section className="section cta" id="cta" aria-labelledby="cta-title">
             <div className="cta-card">
-              <span className="eyebrow" data-reveal style={delay(60)}>
+              <span className="eyebrow" data-reveal={60}>
                 Sẵn sàng vào ca làm việc
               </span>
-              <h2 id="cta-title" data-reveal style={delay(140)}>
+              <h2 id="cta-title" data-reveal={140}>
                 Bắt đầu từ một góc nhìn rõ ràng
               </h2>
-              <p data-reveal style={delay(220)}>
+              <p data-reveal={220}>
                 Đăng nhập bằng tài khoản được cấp để truy cập nghiệp vụ trong
                 phạm vi của bạn. AI, hội thoại và thanh toán đang nằm trong lộ
                 trình phát triển.
               </p>
-              <div className="hero-actions" data-reveal style={delay(300)}>
+              <div className="hero-actions" data-reveal={300}>
                 <Login />
                 <a className="btn btn-outline" href="#roadmap">
                   Xem lộ trình
                 </a>
               </div>
             </div>
-            <aside id="roadmap" className="roadmap" data-reveal>
+            <aside id="roadmap" className="roadmap" data-reveal={0}>
               <h3>Lộ trình phát triển</h3>
               <p>
                 AI hỗ trợ, hộp thư chung, CRM, đăng ký, QR/thanh toán và cổng

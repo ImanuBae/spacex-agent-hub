@@ -1,0 +1,125 @@
+.ascend .feature-preview {
+  --art-bg: #121e34;
+  --art-field: #1d304f;
+  --art-ink: #192a44;
+  --art-shadow: #4d6ba4;
+  --art-color: #7ea5f5;
+  --art-light: #afcaff;
+  --art-accent: var(--art-color);
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: clamp(150px, 13vw, 176px);
+  margin: 10px 10px 0;
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--art-bg);
+}
+
+.ascend .feature-preview svg {
+  width: 100%;
+  height: 100%;
+  max-width: 340px;
+}
+
+.ascend .feature-preview-schedule {
+  --art-bg: #11263a;
+  --art-field: #1b374c;
+  --art-ink: #133245;
+  --art-shadow: #4e7785;
+  --art-color: #76dfc3;
+  --art-light: #bde7e7;
+}
+
+.ascend .feature-preview-team {
+  --art-bg: #10272a;
+  --art-field: #1d3b38;
+  --art-ink: #183332;
+  --art-shadow: #3b6c63;
+  --art-color: #72dbb6;
+  --art-light: #abdacb;
+}
+
+.ascend .feature-preview-seats {
+  --art-bg: #242538;
+  --art-field: #343447;
+  --art-ink: #362b21;
+  --art-shadow: #536185;
+  --art-color: #ffcf7e;
+  --art-light: #8f9cc2;
+  --art-accent: #e6a451;
+}
+
+.ascend .feature-preview-access {
+  --art-bg: #141e36;
+  --art-field: #202e4d;
+  --art-ink: #1b2c49;
+  --art-shadow: #485d9b;
+  --art-color: #8e9ce8;
+  --art-light: #bbc8ff;
+  --art-accent: #82e4b8;
+}
+
+.ascend .feature-preview-chat {
+  --art-bg: #122638;
+  --art-field: #1f3c4b;
+  --art-ink: #153e45;
+  --art-shadow: #5c88a1;
+  --art-color: #79ddc3;
+  --art-light: #acd1f1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ascend .feature-preview svg {
+    transition: transform 360ms ease-out;
+  }
+
+  .ascend .card:focus-within .feature-preview svg {
+    transform: scale(1.05);
+  }
+
+  .ascend.motion-ready .card.in [data-preview-motion] {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: var(--art-animation, ascend-art-appear) 760ms
+      cubic-bezier(0.22, 0.75, 0.25, 1) backwards;
+    animation-delay: calc(var(--rd, 0ms) + 160ms + var(--art-delay, 0ms));
+  }
+
+  .ascend .art-branches {
+    --art-animation: ascend-art-connect;
+    --art-delay: 150ms;
+    stroke-dasharray: 1;
+  }
+
+  .ascend .art-follow-up {
+    --art-delay: 240ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .ascend .card:hover .feature-preview svg {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes ascend-art-appear {
+  from {
+    opacity: 0;
+    transform: translateY(11px) scale(0.87);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ascend-art-connect {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

@@ -327,3 +327,5 @@ a.sp-stat:hover { border-color: var(--hub-accent); }
 @media (max-width: 365px) {
   .sp-home-link span { display: none; }
 }
+.sp-lesson-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sp-native-video { display: block; width: 100%; max-width: 100%; background: #161b22; }

@@ -7,7 +7,7 @@ import { createGatewayApp } from "./app.js";
 
 const servers: Server[] = [];
 afterAll(async () => { for (const server of servers) await new Promise<void>(resolve => server.close(() => resolve())); });
-it("limits auth by socket address despite forged headers and isolates verified actor budgets", async () => {
+it("isolates OTP targets behind one Portal socket and keeps auth and actor limits", async () => {
   const config: AuthConfig = { secret: "gateway-test-secret-at-least-32-bytes", issuer: "gateway-test", audience: "gateway-test", identityUrl: "" };
   const identity = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
@@ -27,6 +27,23 @@ it("limits auth by socket address despite forged headers and isolates verified a
     const response = await fetch(`${base}/api/v1/auth/login`, { method: "POST", headers: { "x-forwarded-for": `192.0.2.${i}` } });
     expect(response.status).toBe(i < 60 ? 200 : 429); await response.text();
   }
+  const otp = (action: string, body: object) => fetch(`${base}/api/v1/auth/${action}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  for (let i = 0; i < 65; i++) {
+    const response = await otp("otp/request", { email: `learner-${i}@example.test` });
+    expect(response.status).toBe(200); await response.text();
+  }
+  for (let i = 0; i < 10; i++) {
+    const response = await otp("otp/request", { email: "Learner-0@example.test" });
+    expect(response.status).toBe(i < 9 ? 200 : 429);
+    if (i === 9) expect(response.headers.get("retry-after")).toBe("60");
+    await response.text();
+  }
+  const verification = await otp("otp/verify", { challengeId: randomUUID() });
+  expect(verification.status).toBe(200); await verification.text();
+  const checkout = await otp("checkout-otp/request", { checkoutId: randomUUID() });
+  expect(checkout.status).toBe(200); await checkout.text();
   const token = await signAccessToken({ id: randomUUID(), role: "center_director", branchIds: [] }, randomUUID(), config);
   for (let i = 0; i < 301; i++) {
     const response = await fetch(`${base}/api/v1/courses`, { headers: { authorization: `Bearer ${token}` } });

@@ -26,7 +26,9 @@ export async function POST(request: Request, context: { params: Promise<{ action
         body: JSON.stringify({ ...order.data, challengeSessionId, ...(requesting ? {} : { challengeId, code: input.code }) }),
       });
       const body = await response.json();
-      const headers = { "cache-control": "no-store" };
+      const headers = new Headers({ "cache-control": "no-store" });
+      const retryAfter = response.headers.get("retry-after");
+      if (retryAfter) headers.set("retry-after", retryAfter);
       if (!response.ok) return NextResponse.json(body, { status: response.status, headers });
       const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/api/student-session" };
       if (requesting) {
@@ -44,7 +46,12 @@ export async function POST(request: Request, context: { params: Promise<{ action
       : { challengeId: jar.get("hub_otp_challenge")?.value, challengeSessionId, purpose: "STUDENT_LOGIN", code: input.code };
     const response = await gatewayFetch(`/api/v1/auth/otp/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
     const body = await response.json();
-    if (!response.ok) return NextResponse.json(body, { status: response.status, headers: { "cache-control": "no-store" } });
+    if (!response.ok) {
+      const headers = new Headers({ "cache-control": "no-store" });
+      const retryAfter = response.headers.get("retry-after");
+      if (retryAfter) headers.set("retry-after", retryAfter);
+      return NextResponse.json(body, { status: response.status, headers });
+    }
     if (action === "verify") {
       await saveTokens(body.data);
       for (const name of ["hub_otp_session", "hub_otp_challenge"]) jar.set(name, "", { path: "/api/student-session", maxAge: 0, httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" });

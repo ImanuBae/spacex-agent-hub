@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { pythonCourseCode } from "@spacex/contracts";
 import { useAuth } from "../../../src/context/AuthContext";
 import { getMenuByRole } from "../../../lib/roles";
 import { allPages, api, money, type Branch, type Package } from "../../../lib/services/classes";
 import { courseService, type Course, type CourseInput } from "../../../lib/services/courses";
 import { ErrorMessage, Field } from "../components/OperationUI";
 import CourseModal from "./CourseModal";
+import CurriculumEditor from "./CurriculumEditor";
 import PackagesPanel from "./PackagesPanel";
 import CatalogSearch, { OfferHistory, courseLevels, courseModes, offerStatuses } from "./CatalogSearch";
 import "./courses.css";
@@ -25,6 +27,7 @@ export default function CoursesPage() {
   const [error, setError] = useState<unknown>(), [packageError, setPackageError] = useState<unknown>();
   const [search, setSearch] = useState(""), [level, setLevel] = useState(""), [status, setStatus] = useState("");
   const [editing, setEditing] = useState<Course | null>(), [historyId, setHistoryId] = useState<string>();
+  const [curriculumId, setCurriculumId] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -112,6 +115,7 @@ export default function CoursesPage() {
               <div className="ops-actions">
                 <button type="button" onClick={() => setHistoryId(row.id)}>Xem lịch sử<span className="sr-only"> của {row.name}</span></button>
                 {canEdit && <button type="button" onClick={() => setEditing(row)}>Sửa<span className="sr-only"> {row.name}</span></button>}
+                {canEdit && row.code === pythonCourseCode && <button type="button" onClick={() => setCurriculumId(row.id)}>Giáo trình</button>}
               </div>
             </li>;
             })}
@@ -123,5 +127,6 @@ export default function CoursesPage() {
     <PackagesPanel courses={courses} canEdit={canEdit} packages={packages} loading={loadingPackages} error={packageError} load={loadPackages} />
     {editing !== undefined && <CourseModal key={editing?.id ?? "new"} onClose={() => setEditing(undefined)} onSubmit={save} initialData={editing} />}
     {historyId && <OfferHistory resource="courses" id={historyId} onClose={() => setHistoryId(undefined)} />}
+    {canEdit && curriculumId && <CurriculumEditor courseId={curriculumId} onClose={() => setCurriculumId(undefined)} />}
   </div>;
 }
