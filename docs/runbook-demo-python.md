@@ -18,9 +18,12 @@ node scripts/build-registration-workflows.mjs --check
 node scripts/build-adjustment-workflows.mjs --check
 node scripts/test-n8n06.mjs --case=SELF-REGISTRATION
 node scripts/test-n8n06.mjs --case=N8N06-BROWSER
+node scripts/test-n8n06.mjs --case=PYTHON-LMS
 ~~~
 
 Harness cố định image và chạy Compose với `--pull never`. Lệnh build chỉ build package dùng chung. Harness tự build Portal từ một bản sao source dưới `.local/automation`, dùng env allowlist và preload chặn nạp env cá nhân. Nếu lỗi, xem mục `error` trong receipt riêng và log tương ứng của lượt chạy, rồi chạy lượt mới.
+
+Tài khoản nhân viên của harness tự gia hạn access token qua IAM trước khi hết hạn. Có thể chạy `node --test scripts/n8n06-sessions.test.mjs` để kiểm chu kỳ gia hạn. Stack demo lưu dữ liệu giữa các lần khởi động có hướng dẫn riêng. [Runbook Docker Compose](runbook-trien-khai.md)
 
 ## Dựng stack, seed và gắn workflow
 
