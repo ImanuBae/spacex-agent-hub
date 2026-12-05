@@ -1,0 +1,17 @@
+.git
+.github
+.agents
+.local
+.playwright-cli
+.vscode
+.worktrees
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+docs
+tools
