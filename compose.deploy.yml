@@ -52,6 +52,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg17@sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d
     restart: unless-stopped
+    stop_grace_period: 2m
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing Postgres administrator password}
       DB_IDENTITY_PASSWORD: ${DB_IDENTITY_PASSWORD:?}
@@ -74,11 +75,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 2m
 
   rabbitmq:
     image: rabbitmq:4-management@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd
     hostname: rabbitmq
     restart: unless-stopped
+    stop_grace_period: 1m
     environment:
       RABBITMQ_DEFAULT_USER: hub
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Missing RabbitMQ password}
@@ -89,6 +92,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 24
+      start_period: 2m
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:2.46.4@sha256:4384b9ff20a78bc1708c35ce7864f84f724611de7801fb36d715998db7c000f1
