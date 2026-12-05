@@ -44,7 +44,7 @@ try {
       VALUES($1,$2,'DEMO · Học viên Python',$3,'student',ARRAY[$4::uuid]) ON CONFLICT(id) DO NOTHING`,
       [studentId, studentEmail, await hashPassword(randomBytes(32).toString("hex")), branchId]);
     await client.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by)
-      VALUES($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING`, [studentId, learnerId, branchId, admin.id]);
+      VALUES($1,$2,$3,$4) ON CONFLICT(account_id,learner_id) DO NOTHING`, [studentId, learnerId, branchId, admin.id]);
   });
   const pkg = (await catalog.query(`SELECT id, course_id, session_count FROM course_packages WHERE code='DEMO-PYTHON-8'`)).rows[0];
   assert(pkg, "DEMO-PYTHON-8 package missing");
