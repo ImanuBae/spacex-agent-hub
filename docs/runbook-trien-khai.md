@@ -1,83 +1,146 @@
-# SpaceX Agent Hub trên Docker Compose
+# Triển khai SpaceX Agent Hub
 
-## Dựng trên Windows từ checkout sạch
+Dùng cùng gói source hoặc cùng image ứng dụng trên hai VPS. Mỗi máy có tệp môi trường, project Compose, DNS và volume riêng. Xem phiên bản và kết quả chạy tại [Nghiệm thu N8N‑07/08](acceptance-n8n-07-08.md).
 
-Cần Git, Node.js 22 trở lên và Docker Desktop chạy Linux containers. Chạy PowerShell từ thư mục gốc repo. Compose dùng image đã ghim digest cho Node, PostgreSQL, RabbitMQ và n8n. `build portal` tạo một image ứng dụng dùng chung cho Portal và các service. Image chạy với user `node` và lấy mã nguồn, lockfile, migration và tài sản LMS từ checkout.
+Gói `n8n0708-20261206-local2` gồm source ZIP, image ứng dụng Linux/amd64, `release.json`, `SHA256SUMS` và các receipt JSON đã lọc. Giải nén source ZIP để chạy Compose hoặc checkout tag cùng tên khi có repo chứa tag. Các runner trình duyệt và WF‑12 cần checkout Git vì dùng Git để lấy danh mục source và commit cho receipt. Giữ nguyên tên image trong manifest khi nạp image trên hai máy.
+
+## Dựng từ checkout sạch trên Docker Desktop
+
+Cần Git, Node.js 22+ và Docker Desktop ở chế độ Linux containers. Từ thư mục gốc của bản phát hành, chạy PowerShell.
 
 ```powershell
-node scripts/init-deploy-env.mjs
-$compose = @('--env-file', '.local/deploy/deploy.env', '-f', 'compose.deploy.yml', '-p', 'spacex-hub')
+node scripts/init-deploy-env.mjs deploy.env
+$project = 'spacex-hub'
+$file = '.local/deploy/deploy.env'
+$compose = @('--env-file', $file, '-f', 'compose.deploy.yml', '-p', $project)
 docker compose @compose config --quiet
 docker compose @compose build portal
-docker compose @compose up -d --no-build --wait --wait-timeout 300
+docker compose @compose up -d --no-build --wait --wait-timeout 600
 docker compose @compose ps
 ```
 
-Script tạo secret ngẫu nhiên và khóa RSA trong `.local/deploy/deploy.env`, giữ nguyên tệp khi chạy lại. Giữ tệp này cùng bản sao lưu, đặc biệt là `N8N_ENCRYPTION_KEY` và cặp khóa IAM. Trên Windows, quyền đọc tệp do NTFS quản lý. Dùng `config --quiet` khi kiểm cấu hình để tránh in secret. Nếu đổi cổng Portal, cập nhật cả `PORTAL_PORT` và `PORTAL_ORIGIN`. Nếu đổi cổng n8n, cập nhật `N8N_PORT`, `N8N_EDITOR_BASE_URL` và `N8N_WEBHOOK_URL`.
+Lệnh `build portal` tạo một image cho Portal production và các backend, dùng lockfile và base image đã ghim digest. Kiểm `HUB_IMAGE` ở hai máy nếu chuyển cùng image bằng `docker save` và `docker load`. `up` chờ PostgreSQL và RabbitMQ. Job `db-init` tạo các role/database còn thiếu sau khi PostgreSQL sẵn sàng, rồi backend áp dụng migration của từng service, kể cả Catalog `0003_learning`. Dùng `docker compose @compose ps -a db-init` để kiểm job kết thúc với mã 0. Khi cập nhật, sao lưu trước `build` và `up`.
 
-PostgreSQL tạo từng database và role trên volume mới. Các service chạy migration trước khi nhận request, gồm Catalog `0003_learning`. Bootstrap IAM tạo các machine principal nội bộ theo cấu hình. PostgreSQL, RabbitMQ và n8n dùng volume đặt tên theo project. PostgreSQL, RabbitMQ và các service nghiệp vụ chỉ dùng mạng Compose. Portal mở ở `http://localhost:3130` và n8n ở `http://localhost:5680` theo cấu hình local.
+PostgreSQL dùng `syncfs` để đồng bộ filesystem trước crash recovery trên Linux. Khi Docker Desktop xử lý nhiều I/O, chờ broker và PostgreSQL khỏe trước khi chạy thêm bộ kiểm cô lập. [PostgreSQL 17](https://www.postgresql.org/docs/17/runtime-config-error-handling.html)
 
-## Seed và trình diễn
+Script tạo secret và cặp khóa IAM trong `.local/deploy/deploy.env`. Lần gọi sau giữ nguyên tệp. Giữ bản sao bảo vệ quyền đọc của tệp này cùng snapshot. Trên Windows dùng ACL của NTFS. Trên Linux dùng `chmod 600`. Dùng `config --quiet` khi kiểm cấu hình. Nếu đã có env từ bản trước, giữ các khóa và password của volume cũ, rồi bổ sung các mục mới từ một tệp tạo riêng. Đổi cổng Portal thì chỉnh `PORTAL_PORT` và `PORTAL_ORIGIN` cùng nhau.
+
+Portal mặc định ở `http://localhost:3130`. PostgreSQL, RabbitMQ, Gateway, backend và editor n8n dùng mạng Compose. Nếu cần giao diện quản trị, thêm `-f compose.deploy.editor.yml` khi chạy `up`; editor chỉ bind `127.0.0.1:${N8N_PORT}`. Trên VPS dùng SSH port forwarding và chỉ cấp quyền SSH cho người vận hành. Trên máy local, giữ `N8N_SECURE_COOKIE=false` khi truy cập qua HTTP loopback và chỉnh cùng `N8N_EDITOR_BASE_URL`. Giữ cổng editor ngoài cấu hình reverse proxy công khai.
+
+Với cấu hình cổng mẫu trên VPS, lệnh SSH từ máy người vận hành là `ssh -N -L 5680:127.0.0.1:5680 user@portal.example.vn`. Mở `http://localhost:5680` trên máy đang chạy SSH và dùng tài khoản owner của instance đó.
+
+## Seed, import và kiểm restart
 
 ```powershell
 docker compose @compose --profile demo run --rm demo-seed
+node scripts/install-deploy-workflows.mjs $file $project
+docker compose @compose --profile demo run --rm demo-seed
+node scripts/install-deploy-workflows.mjs $file $project
 ```
 
-Seed dùng địa chỉ `.test` và giữ dữ liệu đã có. Nó tạo tài khoản quản trị, chi nhánh, gói học, lớp Python 8 buổi và một học viên demo. Tài khoản quản trị lấy email và mật khẩu từ `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD` trong tệp môi trường. Quyền học Python của học viên demo lấy từ `STUDENT_COURSE_GRANTS`.
+Seed tạo catalog demo, một lớp Python tám buổi và học viên `.test`. Chạy lần hai giữ tài khoản, lớp, lịch và các giá trị đã được sửa. Import đọc manifest và kiểm SHA‑256, đổi URL sang DNS service, rồi tạo các credential `httpCustomAuth` với đúng ID và principal của bản phát hành. Gói nạp WF‑04 đến WF‑11 cùng hai nhánh WF‑12. Lần hai phải báo `importedWorkflows=0` và `importedCredentials=0`. Nếu workflow hiện có cùng ID đã được sửa, đối chiếu trên n8n trước khi cập nhật. Các bản canonical trong repo giữ inactive. [CLI n8n](https://docs.n8n.io/deploy/host-n8n/configure-n8n/use-the-command-line.md)
 
-1. Vào `/login` để xem dashboard, danh mục và trình soạn giáo trình Python. Vào `/khoa-hoc` để xem danh mục và lịch lớp demo.
-2. Vào `/student/login`, nhập `DEMO_STUDENT_EMAIL` và yêu cầu OTP. Trên máy đang chạy Docker, đọc mã mới nhất trong mailbox kiểm thử. Lệnh dưới đây dùng email mẫu, thay email nếu đã đổi cấu hình.
+Khi đã kiểm dữ liệu, muốn demo schedule thì chạy `node scripts/install-deploy-workflows.mjs $file $project --publish`. Lần đầu script dùng `N8N_OWNER_EMAIL` và `N8N_OWNER_PASSWORD` để tạo owner nếu wizard chưa hoàn tất. Với instance đã có owner, dùng thông tin xác thực của owner đó hoặc publish trong editor nội bộ. Publish ghi người thực hiện vào lịch sử để n8n chạy trigger dưới đúng chủ thể. Lệnh publish WF‑04–11 và WF‑12 incidents. WF‑12 erasure có quy trình riêng trong policy demo. WF‑01–03 đi theo manifest và gate kênh/AI riêng. Bật `REPORTING_EVENTS_ENABLED=true` cho Enrollment/Payment để tự phát sự kiện WF‑11. Binding và event pattern có sẵn trong env do script tạo. [Erasure](runbook-wf12.md) · [WF‑01–03](../workflows/n8n/README.md)
+
+1. Đăng nhập `/login` bằng `SEED_ADMIN_EMAIL` và `SEED_ADMIN_PASSWORD`. Mở **Khóa học & Gói** để xem giáo trình Python.
+2. Vào `/student/login`, yêu cầu mã cho `DEMO_STUDENT_EMAIL`, rồi đọc mailbox test ngay trên máy Docker. Lệnh dùng email mẫu.
 
    ```powershell
    docker compose @compose exec -T postgres psql -U postgres -d notification -Atc "SELECT body FROM notification_mailbox WHERE recipient='python-demo@example.test' ORDER BY created_at DESC LIMIT 1"
    ```
 
-3. Vào `/student/hoc-lieu/DEMO-PYTHON`, mở bài danh sách và đánh dấu hoàn thành. Dựng lại container với cùng project name và tệp môi trường. Sau khi đăng nhập lại, vào bài cũ để đối chiếu trạng thái hoàn thành.
+3. Mở `/student/hoc-lieu/DEMO-PYTHON/lists`, đánh dấu đã học, rồi dựng lại container với cùng project/env. Đăng nhập lại và đọc trạng thái đã lưu. Chạy import lần nữa để kiểm ID vẫn tồn tại. Dùng workflow đã publish hoặc luồng thanh toán thử dưới đây để kiểm credential giải mã được sau restart.
 
    ```powershell
    docker compose @compose down
-   docker compose @compose up -d --no-build --wait --wait-timeout 300
+   docker compose @compose up -d --no-build --wait --wait-timeout 600
+   node scripts/install-deploy-workflows.mjs $file $project
    ```
 
-`down` giữ volume và cho PostgreSQL cùng RabbitMQ thời gian ghi dữ liệu trước khi dừng. Cờ `-v` xóa volume cùng dữ liệu. Các lần cập nhật source dùng lại lệnh `build portal` và `up` ở trên sau khi sao lưu. Khi demo quá hạn nhận đăng ký, dùng lớp mới với lịch ngày hiện tại. Seed giữ nguyên ngày và dữ liệu của lớp đã tạo.
+`down` giữ volume. `down -v` xóa dữ liệu của project. Với backup mang sang máy mới, làm theo bài diễn tập WF‑12 và chạy đối chiếu nghiệp vụ trước khi mở Portal. [Backup và phục hồi](runbook-wf12.md#diễn-tập-backup-và-restore)
 
-Checkout thanh toán và lịch chạy workflow cần credential và binding của từng môi trường. Compose mặc định phục vụ demo Portal, OTP nội bộ và LMS. Ca nghiệm thu đăng ký dùng stack cô lập tự gắn workflow, thư thử và webhook SePay giả lập. [Runbook nghiệm thu đăng ký và Python](runbook-demo-python.md)
+## Nghiệm thu thanh toán giả lập và 50 học viên
 
-## Đo 50 phiên đăng nhập
+Dùng project và env riêng. Tạo tệp bằng `node scripts/init-deploy-env.mjs acceptance.env --load --checkout`. Chỉnh các mục sau cho lượt kiểm trên Windows. `SEPAY_WEBHOOK_SECRET` và các secret checkout đã được sinh trong tệp.
 
-```powershell
-node scripts/test-login-50.mjs .local/deploy/deploy.env
+```dotenv
+PORTAL_ORIGIN=http://localhost:3180
+PORTAL_HOST=http://localhost
+PORTAL_PORT=3149
+EDGE_BIND=127.0.0.1
+EDGE_HTTP_PORT=3180
+EDGE_HTTPS_PORT=3443
+SEPAY_CALLBACK_ENABLED=true
+SEPAY_CALLBACK_PATH=/webhooks/sepay
+SEPAY_MB_ACCOUNT=0000000000
+PAYMENT_ADAPTER=sepay
+NOTIFICATION_OTP_ADAPTER=synthetic
+REPORTING_EVENTS_ENABLED=true
 ```
 
-Script gửi 50 lượt đăng nhập đồng thời qua Portal cho một tài khoản `.test`. Mỗi lượt giữ bộ cookie riêng và xác thực lại qua `/api/session/me`. Kết quả JSON gồm số phiên xác thực có cookie duy nhất, 429, 5xx, lỗi kết nối và độ trễ tính bằng mili giây. Đợi đủ 60 giây kể từ lượt đo hoặc lượt đăng nhập trước để bắt đầu cửa sổ hạn mức mới của Gateway.
+```powershell
+$project = 'spacex-hub-acceptance'
+$file = '.local/deploy/acceptance.env'
+$compose = @('--env-file', $file, '-f', 'compose.deploy.yml', '-f', 'compose.deploy.edge.yml', '-p', $project)
+docker compose @compose config --quiet
+docker compose @compose build portal
+docker compose @compose up -d --no-build --wait --wait-timeout 600
+docker compose @compose --profile demo run --rm demo-seed
+node scripts/install-deploy-workflows.mjs $file $project --publish
+node scripts/test-login-50.mjs $file $project
+node scripts/test-login-50.mjs $file $project --abuse
+node scripts/test-deploy-checkout.mjs $file $project
+node scripts/test-deploy-reporting.mjs $file $project
+```
 
-Gateway có hạn mức riêng cho từng route OTP. Trong mỗi route, yêu cầu lấy mã được tính theo email đăng nhập hoặc mã checkout, còn yêu cầu xác minh được tính theo mã challenge. Mỗi đích có tối đa 10 request/phút tại Gateway và mỗi IP nguồn có trần 300 request/phút cho từng route. Identity vẫn áp dụng tối đa 3 lần yêu cầu mã trong 15 phút và 5 lần nhập sai trên mỗi challenge. Hạn mức Gateway lưu trong bộ nhớ của một instance.
+Ca callback gửi chữ ký sai rồi gửi hai lần cùng một giao dịch đã ký qua edge. Ca kiểm một ledger, chốt chỗ, OTP checkout, thông báo Portal, hết hạn, mất QR và chuyển khoản đến muộn. Nó ghi thời gian từ job được lưu đến audit `CLAIM` đầu tiên. Ca dùng một lớp Python tổng hợp và chủ động rút ngắn deadline của đơn thử trong DB cô lập.
 
-## Kết quả trên Windows ngày 05/12/2026
+Ca báo cáo chạy sau checkout để đọc các job WF‑11 sinh từ nguồn Enrollment/Payment. Script đối chiếu API nguồn với bảng tổng hợp và API Portal, gửi lại event đã có checkpoint, rồi gọi API rebuild và đối chiếu lần nữa.
 
-Docker Desktop Linux containers, Engine `29.1.3`, Compose `2.40.3-desktop.1`, Node `22.23.4` trong image. `npm ci` và production build đạt 20/20 workspace từ worktree sạch. Project `spacex-hub-final-acceptance` tạo ba volume mới và khởi động đủ 16 service healthy. Sau seed, học viên demo đăng nhập bằng OTP trong mailbox và đánh dấu bài danh sách hoàn thành qua API Portal. Sau `down` rồi `up`, đăng nhập lại đọc được cùng trạng thái hoàn thành và thời điểm lưu. Đối chiếu PostgreSQL còn đủ 4 migration Catalog, 8 khóa demo và lớp Python với 8 buổi.
+Bài tải gửi đồng thời 50 yêu cầu OTP cho 50 học viên, đọc mailbox test, rồi xác minh và lấy bài `lists` qua API học liệu bằng cookie riêng của từng học viên. Cả 50 dùng chung đường mạng vào Portal. JSON ghi số phiên thành công, 429, 5xx, lỗi kết nối và p95. Luồng đăng nhập và mở học liệu có 0 job n8n. Bộ `--abuse` dùng tài khoản Python demo khác, kiểm quota theo đích, khóa sau năm lần nhập sai và ràng buộc phiên trình duyệt. Gateway vẫn có trần 300/phút cho từng route OTP trên socket Portal, cùng hạn mức 10/phút theo đích hoặc challenge. IAM giữ ba lượt cấp mã trong 15 phút. Chạy lại sau khi `Retry-After` hết hạn nếu đã dùng hết quota của một tài khoản.
 
-Kiểm thử tích hợp Identity trên PostgreSQL đạt 12 ca, gồm khóa tài khoản vì sai mật khẩu, thay token làm mới và thu hồi phiên. Ca Portal tùy chọn của bộ Stage 1 được bỏ qua trong container. Gateway đạt kiểm thử hạn mức OTP với hơn 60 đích trên cùng IP nguồn.
+Chạy bài tải trên project tổng hợp dành riêng cho nghiệm thu. Script đếm chênh lệch job Bridge trong thời gian đo, nên chạy khi các ca tạo job đã kết thúc. Báo cáo lấy p95 của toàn phiên thành công và của từng bước, theo mili giây.
 
-`SELF-REGISTRATION` đạt trên Edge desktop và mobile. Ca này đi qua WF-05/WF-06, webhook SePay giả lập có chữ ký, OTP khi checkout và đăng nhập lại, WF-10, giữ chỗ hết hạn và đối soát giao dịch đến muộn. Project nghiệm thu `space-agent-n8n06-acceptance-0565205c4fa3` ghi nhận ba lượt làm mới phiên IAM trong luồng chạy. [Quy trình và phạm vi nghiệm thu](runbook-demo-python.md)
+Các ca Edge dùng stack cô lập của runner. [SELF‑REGISTRATION, N8N06‑BROWSER và PYTHON‑LMS](runbook-demo-python.md)
 
-`PYTHON-LMS` đạt trên Edge. Ca này kiểm xuất bản giáo trình, chặn bài nháp và người ngoài quyền, nhập tiến độ cũ, mở lại video ở giây 12 trên trình duyệt thứ hai và đối chiếu trạng thái PostgreSQL. Hai lần ghi đồng thời cùng phiên bản trả 200 và 409. Project kiểm thử là `space-agent-n8n06-acceptance-8f154d439b09` trong worktree sạch.
+Git giữ kết quả lượt đo cũ với 50 phiên dùng một tài khoản nhân viên tại `61ab9d7:docs/runbook-trien-khai.md`.
 
-Ca mở rộng `N8N06-BROWSER` đi qua xác minh OTP với bốn lượt HTTP 200. Ca tổng thể dừng ở bước kiểm trạng thái “Chờ duyệt” của yêu cầu hoàn học phí trên Portal. Receipt trên máy kiểm nằm tại `.local/automation/space-agent-n8n06-acceptance-dc0175e50c9f/acceptance-cases.json`.
+## Triển khai trên VPS khi có domain
 
-| Lượt đo | Phiên xác thực | HTTP 429 | HTTP 5xx | p95 phiên thành công |
-| --- | ---: | ---: | ---: | ---: |
-| Trước sửa Identity, ngay sau phục hồi PostgreSQL | 38/50 | 0 | 12 | 7500 ms |
-| Lặp trong cùng cửa sổ hạn mức | 10/50 | 40 | 0 | 1383 ms |
-| Trước sửa Identity, cửa sổ mới | 47/50 | 0 | 3 | 6653 ms |
-| Bản cuối sau khi dựng lại container | **50/50** | **0** | **0** | **3258 ms** |
+1. Cài Docker Engine/Compose và Node.js 22+, giải nén bản phát hành, kiểm SHA‑256, rồi tạo env riêng bằng `node scripts/init-deploy-env.mjs vps.env`. Dùng thêm `--checkout` khi đã có quyền kết nối thanh toán trên máy đó. Nạp image ứng dụng được phát hành nếu VPS cùng kiến trúc, hoặc build từ đúng source. Compose kéo image PostgreSQL, RabbitMQ, n8n và Caddy theo digest ghi trong cấu hình.
+2. Cập nhật cấu hình theo bảng dưới, trỏ DNS cho `PORTAL_HOST` đến IP máy và mở TCP 80/443. Caddy phục vụ Portal, tự cấp TLS cho hostname công khai và chỉ proxy đúng `POST` trên `SEPAY_CALLBACK_PATH` khi đã bật. `SEPAY_CALLBACK_URL` cung cấp cho SePay là `PORTAL_ORIGIN` ghép với `SEPAY_CALLBACK_PATH`. Caddy giữ nguyên thân request để Payment xác minh chữ ký. [Caddy matchers](https://caddyserver.com/docs/caddyfile/matchers)
 
-Bản cuối có p50 phiên **2988 ms**, tối đa **3260 ms** và toàn lượt **3328 ms**. Cả 50 POST đăng nhập và 50 GET xác thực phiên đều trả HTTP 200. Lượt đo dùng một tài khoản thử và gồm hai request HTTP cho mỗi phiên. Tệp số liệu trên máy kiểm nằm ở `.local/deploy-checkout/.local/deploy/login-50-final.json`.
+   ```dotenv
+   PORTAL_HOST=portal.example.vn
+   PORTAL_ORIGIN=https://portal.example.vn
+   EDGE_BIND=0.0.0.0
+   EDGE_HTTP_PORT=80
+   EDGE_HTTPS_PORT=443
+   SEPAY_CALLBACK_PATH=/webhooks/sepay
+   ```
 
-## Khi có VPS và domain
+   ```sh
+   cfg=.local/deploy/vps.env
+   project=spacex-hub
+   chmod 600 "$cfg"
+   docker compose --env-file "$cfg" -p "$project" -f compose.deploy.yml -f compose.deploy.edge.yml config --quiet
+   docker compose --env-file "$cfg" -p "$project" -f compose.deploy.yml -f compose.deploy.edge.yml build portal
+   docker compose --env-file "$cfg" -p "$project" -f compose.deploy.yml -f compose.deploy.edge.yml up -d --no-build --wait --wait-timeout 600
+   node scripts/install-deploy-workflows.mjs "$cfg" "$project"
+   ```
 
-1. Ghi nhận bản phân phối và kiến trúc VPS, phiên bản Docker Engine/Compose, cách bố trí volume và reverse proxy đã chọn. Tạo tệp môi trường riêng trên VPS. Rà `PORTAL_ORIGIN` thành origin HTTPS chính xác. Đặt `N8N_HOST`, `N8N_PROTOCOL`, `N8N_EDITOR_BASE_URL`, `N8N_WEBHOOK_URL`, `N8N_SECURE_COOKIE` và `N8N_PROXY_HOPS` theo cách vận hành n8n đã chọn.
-2. Trỏ DNS, gắn chứng chỉ TLS và cấu hình reverse proxy đưa lưu lượng Portal về cổng loopback đã chọn. Nếu proxy chạy trong container, chốt kết nối vào mạng Compose theo máy thực tế. Kiểm tra chuyển HTTP sang HTTPS, cookie đăng nhập Secure, origin hợp lệ và header chuyển tiếp do proxy quản lý. Giữ n8n editor trong đường quản trị đã chọn và chỉ mở các endpoint webhook cần thiết.
-3. Dựng cùng commit, kiểm trạng thái service và migration. Tạo tài khoản quản trị riêng và chọn `OPS_OWNER_ID` khớp với `SEED_ADMIN_ID` khi gọi seed Identity. Tạo chi nhánh vận hành, đặt `CHAT_BRANCH_ID` tương ứng và dùng `STUDENT_COURSE_GRANTS={}` cho dữ liệu thật. Dùng project riêng nếu cần chạy demo cho giảng viên cạnh môi trường thật.
-4. Nếu bật email thật, cấu hình `NOTIFICATION_OTP_ADAPTER=resend`, `RESEND_API_KEY` và `OTP_EMAIL_FROM` từ sender đã xác minh. Nếu mở checkout, cấp lại các secret liên service, cấu hình tài khoản SePay và chỉ đưa callback HTTPS đã xác minh chữ ký ra ngoài. Gắn credential từng workflow, remap URL nội bộ theo service DNS, kiểm smoke rồi mới bật schedule và bindings dự kiến. [Runbook n8n](../workflows/n8n/README.md) · [Binding và nghiệm thu luồng đăng ký](runbook-demo-python.md)
-5. Sao lưu PostgreSQL và role, dữ liệu n8n, dữ liệu RabbitMQ cần giữ và secret tương ứng. Thử restore trên project riêng, sau đó chạy smoke qua domain thật và đo lại tải trên VPS với tài khoản thử đã cấp. Đối chiếu 429, 5xx, độ trễ và mức sử dụng tài nguyên trước khi bàn giao kết quả production.
+   Trên Linux/amd64, có thể nạp cùng image trên cả hai máy. Từ thư mục chứa gói phát hành, chạy `sha256sum -c SHA256SUMS` rồi `docker load -i spacex-hub-n8n0708-linux-amd64.tar`. Đặt `HUB_IMAGE=spacex-hub:n8n0708-20261206-local2` trong env riêng và chạy lệnh `up` với `--no-build` trong checkout đã giải nén. Đối chiếu `applicationLayers` trong `release.json` bằng `docker image inspect spacex-hub:n8n0708-20261206-local2 --format '{{json .RootFS.Layers}}'`.
+
+3. Với demo giảng viên, chạy `--profile demo run --rm demo-seed` cùng tham số Compose. Với dữ liệu thật, dùng tài khoản quản trị và chi nhánh vận hành đã cấp, đặt `STUDENT_COURSE_GRANTS={}` và giữ `DEMO_LOAD_STUDENTS=false`. Chỉ publish schedule sau khi đối chiếu môi trường và quyền. Dùng project/env riêng để thử tải bằng OTP tổng hợp trước khi mở người dùng thật.
+4. Sau khi DNS và HTTPS hoạt động, kiểm chuyển hướng HTTP, cookie Secure/HttpOnly/SameSite, callback có chữ ký và dedup, restart, cùng bài tải 50 học viên. Sao lưu DB theo role, dữ liệu n8n, RabbitMQ, Caddy và secret. Kiểm restore vào project độc lập và ghi thời gian đối chiếu tiền/chỗ/job trước khi mở lại Portal.
+
+| Giá trị giảng viên đặt trên máy đích | Cách đặt |
+| --- | --- |
+| Project Compose, `HUB_IMAGE` | Tên riêng nếu chạy cạnh môi trường khác. Dùng tag của bản phát hành nếu đã `docker load`. |
+| DNS, `PORTAL_HOST`, `PORTAL_ORIGIN`, `EDGE_BIND`, `EDGE_HTTP_PORT`, `EDGE_HTTPS_PORT` | Host công khai và origin HTTPS chính xác. Giữ 80/443 trừ khi hạ tầng proxy đã cung cấp các cổng đó. |
+| `N8N_HOST`, `N8N_PORT`, `N8N_PROTOCOL`, `N8N_EDITOR_BASE_URL`, `N8N_WEBHOOK_URL`, `N8N_SECURE_COOKIE`, `N8N_PROXY_HOPS`, `N8N_OWNER_EMAIL`, `N8N_OWNER_PASSWORD` | URL quản trị và owner riêng của instance. Với SSH tunnel và editor không có TLS nội bộ, giữ HTTP loopback. Cấu hình URL HTTPS và cookie secure nếu dùng reverse proxy quản trị riêng. WF‑04–12 trong gói dùng poll/cron nội bộ. |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `OPS_OWNER_ID`, `CHAT_BRANCH_ID`, demo grants | Dùng tài khoản demo `.test` nếu chạy seed. `OPS_OWNER_ID` phải khớp tài khoản quản trị được seed. Gắn chi nhánh và tài khoản vận hành tương ứng khi dùng dữ liệu thật. |
+| `SEPAY_CALLBACK_ENABLED`, `SEPAY_CALLBACK_PATH`, `PAYMENT_ADAPTER`, `SEPAY_MB_ACCOUNT`, `SEPAY_WEBHOOK_SECRET` | Mặc định callback đóng. Khi được cấp tài khoản, bật `sepay`, nhập thông tin riêng và đăng ký URL ghép ở bước 2. |
+| `NOTIFICATION_OTP_ADAPTER`, `RESEND_API_KEY`, `OTP_EMAIL_FROM` | Demo dùng `synthetic`. Gửi thật cần `resend`, key riêng và sender đã xác minh. |
+| `REPORTING_EVENTS_ENABLED` | Đặt `true` khi muốn tính báo cáo WF‑11 tự động và đã publish workflow. |
+| PostgreSQL/RabbitMQ, `AUTH_SECRET`, khóa IAM, `N8N_ENCRYPTION_KEY`, secret service/worker | Dùng tệp sinh riêng trên mỗi máy. Với volume đã tồn tại, giữ cặp khóa và password khớp dữ liệu phục hồi. |

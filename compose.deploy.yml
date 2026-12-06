@@ -7,6 +7,7 @@ x-app: &app
   restart: unless-stopped
   depends_on:
     postgres: {condition: service_healthy}
+    db-init: {condition: service_completed_successfully}
     rabbitmq: {condition: service_healthy}
   healthcheck:
     test: [CMD, node, -e, 'fetch("http://127.0.0.1:"+process.env.PORT+"/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
@@ -50,11 +51,33 @@ x-db: &db
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17@sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d
+    image: &postgres-image pgvector/pgvector:pg17@sha256:ac08538c6f8b9904c33c8224c5e5706dbe760aca29db1d096972b4052c22a75d
+    command: [postgres, -c, 'recovery_init_sync_method=syncfs']
     restart: unless-stopped
     stop_grace_period: 2m
     environment:
+      PGCTLTIMEOUT: '300'
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing Postgres administrator password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, postgres]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5m
+
+  db-init:
+    image: *postgres-image
+    entrypoint: [bash, /init-postgres.sh]
+    restart: 'no'
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Missing Postgres administrator password}
       DB_IDENTITY_PASSWORD: ${DB_IDENTITY_PASSWORD:?}
       DB_ORG_PASSWORD: ${DB_ORG_PASSWORD:?}
       DB_CATALOG_PASSWORD: ${DB_CATALOG_PASSWORD:?}
@@ -68,14 +91,7 @@ services:
       DB_REPORTING_PASSWORD: ${DB_REPORTING_PASSWORD:?}
       DB_N8N_PASSWORD: ${DB_N8N_PASSWORD:?}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./infra/deploy/init-postgres.sh:/docker-entrypoint-initdb.d/01-hub.sh:ro
-    healthcheck:
-      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, postgres]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 2m
+      - ./infra/deploy/init-postgres.sh:/init-postgres.sh:ro
 
   rabbitmq:
     image: rabbitmq:4-management@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd
@@ -85,22 +101,24 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: hub
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Missing RabbitMQ password}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: +S 2:2
+      RABBITMQ_CTL_ERL_ARGS: +S 2:2
     volumes:
       - rabbit_data:/var/lib/rabbitmq
     healthcheck:
       test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
       interval: 5s
-      timeout: 5s
+      timeout: 15s
       retries: 24
       start_period: 2m
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:2.46.4@sha256:4384b9ff20a78bc1708c35ce7864f84f724611de7801fb36d715998db7c000f1
     restart: unless-stopped
+    stop_grace_period: 1m
     depends_on:
       postgres: {condition: service_healthy}
-    ports:
-      - '127.0.0.1:${N8N_PORT:-5680}:5678'
+      db-init: {condition: service_completed_successfully}
     environment:
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: postgres
@@ -119,6 +137,9 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
       N8N_PERSONALIZATION_ENABLED: 'false'
       EXECUTIONS_DATA_PRUNE: 'true'
+      EXECUTIONS_DATA_MAX_AGE: '168'
+      N8N_CONCURRENCY_PRODUCTION_LIMIT: ${N8N_CONCURRENCY_PRODUCTION_LIMIT:-2}
+      N8N_RUNNERS_GRANT_TOKEN_TTL: '90'
       EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
       EXECUTIONS_DATA_SAVE_ON_ERROR: none
       EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: 'false'
@@ -160,6 +181,11 @@ services:
       IAM_PRIVATE_KEY_B64: ${IAM_PRIVATE_KEY_B64:?Missing IAM private key}
       IAM_NOTIFICATION_SECRET: ${IAM_NOTIFICATION_SECRET:?Missing OTP service secret}
       ENROLLMENT_IAM_SECRET: ${ENROLLMENT_IAM_SECRET:-}
+      WORKER_REGISTRATION_SECRET: ${WORKER_REGISTRATION_SECRET:-}
+      WORKER_ADJUSTMENT_SECRET: ${WORKER_ADJUSTMENT_SECRET:-}
+      WORKER_REPORTING_SECRET: ${WORKER_REPORTING_SECRET:-}
+      WORKER_INCIDENT_SECRET: ${WORKER_INCIDENT_SECRET:-}
+      WORKER_ERASURE_SECRET: ${WORKER_ERASURE_SECRET:-}
 
   org:
     <<: *app
@@ -314,6 +340,7 @@ services:
       SEED_ADMIN_ID: ${OPS_OWNER_ID:?}
       DEMO_STUDENT_EMAIL: ${DEMO_STUDENT_EMAIL:-}
       DEMO_STUDENT_ID: ${DEMO_STUDENT_ID:-}
+      DEMO_LOAD_STUDENTS: ${DEMO_LOAD_STUDENTS:-false}
       CHAT_BRANCH_ID: ${CHAT_BRANCH_ID:?}
 
 volumes:

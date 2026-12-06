@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 import { createLogger } from "@spacex/logger";
 
 export class HttpError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message); }
+  constructor(public status: number, public code: string, message: string, public retryAfter?: number) { super(message); }
 }
 
 export function requireServiceSecret(expected: string | undefined, supplied: string | undefined) {
@@ -59,7 +59,7 @@ export function createApp(service: string, routes: (app: Express) => void, rawJs
       return;
     }
     if (error instanceof HttpError) {
-      if (error.status === 429) res.set("retry-after", "60");
+      if (error.status === 429) res.set("retry-after", String(error.retryAfter ?? 60));
       res.status(error.status).json({ error: { code: error.code, message: error.message }, correlationId });
       return;
     }

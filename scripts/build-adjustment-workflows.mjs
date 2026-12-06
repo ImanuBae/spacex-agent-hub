@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 
 const target = { iam: 4002, classes: 4004, bridge: 4006, enrollment: 4008, payment: 4009, notification: 4010 };
 const url = (service, path) => `http://host.docker.internal:${target[service]}${path}`;
@@ -157,9 +158,15 @@ const error=$json.error;
 const code=typeof error?.code==='string'?error.code:'';
 const timeout=['ECONNABORTED','ETIMEDOUT','ADAPTER_TIMEOUT'].includes(code);
 const network=['ECONNRESET','ECONNREFUSED','EPIPE','ENETUNREACH','EAI_AGAIN'].includes(code);
-const retryCodes=['DEPENDENCY_UNAVAILABLE','SOURCE_UNAVAILABLE','UPSTREAM_UNAVAILABLE','IDENTITY_UNAVAILABLE','RATE_LIMITED','RETRY_OPERATION'];
+const retryCodes=['DEPENDENCY_UNAVAILABLE','SOURCE_UNAVAILABLE','UPSTREAM_UNAVAILABLE','IDENTITY_UNAVAILABLE','RATE_LIMITED','RETRY_OPERATION'${workflowId === "WF-10" ? ",'NOTIFICATION_SOURCE_UNAVAILABLE'" : ""}];
 if(timeout||network||!code||retryCodes.includes(code))return [{json:{outcome:'RETRY',errorCode:timeout?'TIMEOUT':network?'NETWORK_ERROR':code==='RATE_LIMITED'?code:'UPSTREAM_UNAVAILABLE'}}];
 return [{json:{outcome:'DEAD',errorCode:/^[A-Z][A-Z0-9_]{0,79}$/.test(code)?code:'DOMAIN_DENIED'}}];`);
+  if (workflowId === "WF-10") {
+    const classifier = nodes.find(node => node.name === "Classify failure").parameters.jsCode;
+    const withCode = code => runInNewContext(`(() => {${classifier}})()`, { $json: { error: { code } } })[0].json.outcome;
+    assert.equal(withCode("NOTIFICATION_SOURCE_UNAVAILABLE"), "RETRY");
+    assert.equal(withCode("FORBIDDEN"), "DEAD");
+  }
   link("Classify failure", "Result payload");
   code("Result payload", `${version()}return [{json:{${fence},expectedVersion:version,step:'result',...$json}}];`);
   link("Result payload", http("Result", bridge("result"), "$json"));

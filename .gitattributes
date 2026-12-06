@@ -1,2 +1,3 @@
 * text=auto
 *.sh text eol=lf
+workflows/n8n/*.json text eol=lf

@@ -1,0 +1,17 @@
+{$PORTAL_HOST} {
+	@sepayPath path {$SEPAY_CALLBACK_PATH}
+	handle @sepayPath {
+		@sepay {
+			method POST
+			expression `"{$SEPAY_CALLBACK_ENABLED}" == "true"`
+		}
+		handle @sepay {
+			rewrite * /webhooks/sepay
+			reverse_proxy payment:4009
+		}
+		respond 404
+	}
+	handle {
+		reverse_proxy portal:3000
+	}
+}

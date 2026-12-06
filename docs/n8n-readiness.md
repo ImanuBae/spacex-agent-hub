@@ -1,5 +1,7 @@
 # N8N readiness — hiện hành 20/11/26
 
+Bản bàn giao N8N‑07/08 có runbook Compose, cấu hình edge và quy trình nghiệm thu từ checkout sạch. Theo dõi kết quả chạy lại và các điều kiện còn mở ở [Nghiệm thu N8N‑07/08](acceptance-n8n-07-08.md).
+
 **N8N‑07 đã kiểm lát cắt báo cáo WF‑11 local**. Ba chỉ số đăng ký và dòng tiền đã đối chiếu Enrollment/Payment theo kỳ Asia/Saigon rồi nối Tổng quan. Edge kiểm lỗi tải, thử lại và quyền chi nhánh qua BFF. Bản sao WF‑11 chạy manual, poll và cron trong project riêng. Canonical inactive. [Định nghĩa, API/DB và evidence](acceptance-portal-wf11.md).
 
 Baseline Portal/WF‑11 đã chốt tại checkpoint `e9a6a9200602`. Đối chiếu lại 25 hash trong index và 191 artifact lịch sử. Hai lượt cô lập kiểm preflight mới cùng ca WF‑09 hoàn phần dư và WF‑11 báo cáo nguồn đều PASS. Các kết quả Portal trên Edge được kế thừa từ receipt trước. N8N‑07 giữ PARTIAL. [Checkpoint và receipt](../workflows/n8n/reporting-evidence.json).
