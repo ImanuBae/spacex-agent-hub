@@ -1,6 +1,6 @@
 // N8N-06 gets a new local project, private artifacts and one database/role per service.
 import assert from "node:assert/strict";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, randomInt, createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, readFile, writeFile, chmod } from "node:fs/promises";
 import { writeFileSync, openSync, closeSync, readdirSync, existsSync } from "node:fs";
@@ -123,11 +123,14 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
   const children = [], services = new Map(), pools = {}, domainUrls = {}, allocated = new Set();
   async function freePort() {
     for (;;) {
-      const port = await new Promise((resolve, reject) => {
-        const server = createServer(); server.once("error", reject);
-        server.listen(0, "127.0.0.1", () => { const available = server.address().port; server.close(() => resolve(available)); });
+      const port = randomInt(20000, 49000);
+      if (allocated.has(port) || restore?.sourcePorts.includes(port)) continue;
+      const available = await new Promise((resolve, reject) => {
+        const server = createServer();
+        server.once("error", error => error.code === "EADDRINUSE" || error.code === "EACCES" ? resolve(false) : reject(error));
+        server.listen(port, "0.0.0.0", () => server.close(() => resolve(true)));
       });
-      if (!allocated.has(port) && !restore?.sourcePorts.includes(port)) { allocated.add(port); return port; }
+      if (available) { allocated.add(port); return port; }
     }
   }
   const ports = {};
@@ -175,8 +178,8 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
       assert.equal(code, 0, `Node command failed; private log: ${path.join(directory, log)}`);
     } finally { closeSync(fd); }
   }
-  async function eventually(probe, description = "Isolated runtime readiness") {
-    const end = Date.now() + 30000;
+  async function eventually(probe, description = "Isolated runtime readiness", timeoutMs = 30000) {
+    const end = Date.now() + timeoutMs;
     while (Date.now() < end) { if (await probe()) return; await new Promise(resolve => setTimeout(resolve, 100)); }
     throw new Error(`${description} timed out`);
   }

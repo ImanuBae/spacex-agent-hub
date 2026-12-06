@@ -180,7 +180,7 @@ export async function erasureAcceptance({ h, api, request, confirmed, branch, di
   assert.equal((await message(restoredDbs.conversation)).rows[0].text,"Đã ẩn danh");
   assert.equal((await restoredDbs.conversation.query("SELECT count(*)::int AS count FROM conversation_audit WHERE action='privacy.anonymized' AND conversation_id=$1",[backupChat.conversationId])).rows[0].count,1);
   const response = await fetch(`http://127.0.0.1:${port}${people}/${fromBackup.id}`,{
-    headers:{authorization:`Bearer ${h.operator.accessToken}`},signal:AbortSignal.timeout(5000),
+    headers:{authorization:`Bearer ${await h.resolveToken(h.operator.accessToken)}`},signal:AbortSignal.timeout(5000),
   });
   assert.equal(response.status,200);
   const restoredPerson = (await response.json()).data.person;

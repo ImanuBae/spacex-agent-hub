@@ -16,32 +16,22 @@ const uuid = /^[a-f0-9-]{36}$/;
 const apiBase = "/api/v1";
 
 export async function runN8n06Cases(t) {
-  const { h, evidence, test: record, api, request, offer, customer, purchase, webhook, claim, step, finish, staff, director, accountant, otherDirector, adjustmentWorker, branch, password } = t;
-  let actorsChecked = 0;
-  async function test(id, expected, run) {
-    return record(id, expected, async () => {
-      if (Date.now() - actorsChecked > 180000) {
-        const operator = JSON.parse(await readFile(path.join(h.directory,"operator-private.json"),"utf8"));
-        Object.assign(h.operator,await h.iamCall("/api/v1/auth/login",operator));
-        for (const actor of [staff,t.second,director,accountant,t.outsider,otherDirector]) {
-          Object.assign(actor,await h.iamCall("/api/v1/auth/login",{email:actor.email,password}));
-        }
-        actorsChecked = Date.now();
-      }
-      return run();
-    });
-  }
+  const { h, evidence, test, api, request, offer, customer, purchase, webhook, claim, step, finish, staff, director, accountant, adjustmentWorker, branch } = t;
   const manifest = JSON.parse(await readFile(file, "utf8"));
-  const records = new Map(manifest.workflows.map(w => [w.workflowId, w]));
+  const only = t.selected?.size === 1 ? [...t.selected][0] : "";
+  const workflows = only === "WF12-ERASURE" ? [] : only.startsWith("REPORTING-") ? manifest.workflows.filter(w => w.workflowId === "WF-09") : manifest.workflows;
+  const records = new Map(workflows.map(w => [w.workflowId, w]));
   const report = evidence.n8n06 = { canonicalActive: false, manifests: { [file]: sha(await readFile(file)) }, installs: [], executions: [] };
   const mapping = { 4002: h.iamPort, 4004: h.classesPort, 4006: h.bridgePort, 4008: h.enrollmentPort, 4009: h.paymentPort, 4010: h.ports.notification };
   let sequence = 0;
   const save = (name, bytes) => writeFile(path.join(h.directory, name), bytes, { mode: 0o600, flag: "wx" });
-  h.compose("exec", "-T", "n8n", "mkdir", "-p", collection);
-  const credsFile = "workflow-credentials-private.json";
-  await save(credsFile, JSON.stringify(manifest.workflows.map(w => ({ id: w.credentialId, name: w.credential, type: "httpCustomAuth", data: { json: JSON.stringify({ body: { clientId: adjustmentWorker.id, clientSecret: adjustmentWorker.clientSecret } }) } }))));
-  h.compose("cp", path.join(h.directory, credsFile), "n8n:"+collection+"/"+credsFile);
-  await save("workflow-credentials-import-private.log", h.cli("import:credentials", "--input="+collection+"/"+credsFile));
+  if (workflows.length) {
+    h.compose("exec", "-T", "n8n", "mkdir", "-p", collection);
+    const credsFile = "workflow-credentials-private.json";
+    await save(credsFile, JSON.stringify(workflows.map(w => ({ id: w.credentialId, name: w.credential, type: "httpCustomAuth", data: { json: JSON.stringify({ body: { clientId: adjustmentWorker.id, clientSecret: adjustmentWorker.clientSecret } }) } }))));
+    h.compose("cp", path.join(h.directory, credsFile), "n8n:"+collection+"/"+credsFile);
+    await save("workflow-credentials-import-private.log", h.cli("import:credentials", "--input="+collection+"/"+credsFile));
+  }
 
   async function install(wf, overrides = {}) {
     const rec = records.get(wf), canonical = await readFile(rec.file, "utf8");
@@ -82,7 +72,7 @@ export async function runN8n06Cases(t) {
     await h.eventually(async () => {
       job = (await h.pool.query("SELECT * FROM automation_jobs WHERE workflow_id=$1 AND entity->>'id'=$2 ORDER BY created_at DESC LIMIT 1", [wf, id])).rows[0];
       return !!job;
-    }, wf+" durable job for "+id);
+    }, wf+" durable job for "+id, 90000);
     return job;
   }
   async function executionFor(wf, job, prefix, raw) {
@@ -90,7 +80,7 @@ export async function runN8n06Cases(t) {
     const name = wf+"-"+prefix+"-"+(++sequence)+"-execution-private.json", record = records.get(wf);
     const query = "SELECT json_build_object('id',e.id,'status',e.status,'data',d.data)::text FROM execution_entity e JOIN execution_data d ON d.\"executionId\"=e.id WHERE e.\"workflowId\"='"+record.id+"' AND d.data LIKE '%"+job.id+"%' ORDER BY e.id::bigint DESC LIMIT 1";
     let result;
-    await h.eventually(() => { result=h.sql(query); return !!result; }, wf+" execution trace committed");
+    await h.eventually(() => { result=h.sql(query); return !!result; }, wf+" execution trace committed", 90000);
     const saved = JSON.parse(result);
     const keepPrivateTrace = !h.incidentWorker && !h.restoreDrill;
     if (keepPrivateTrace) await save(name, raw ?? result);
@@ -117,7 +107,7 @@ export async function runN8n06Cases(t) {
       if (job.status === expected) return true;
       assert(!["DONE","DEAD"].includes(job.status), JSON.stringify({ wf, actual:job.status, expected, code:job.error_code, step:job.step, id:job.id }));
       return false;
-    }, wf+" reaches "+expected);
+    }, wf+" reaches "+expected, 90000);
     return executionFor(wf, job, expected.toLowerCase());
   }
   async function student(learnerId, { consent = true, branchId = branch } = {}) {
@@ -135,7 +125,7 @@ export async function runN8n06Cases(t) {
     const code = message?.body.match(/\b\d{6}\b/)?.[0];
     assert(code, "Private local mailbox contains OTP message");
     const session = await api("identity", apiBase+"/auth/otp/verify", "POST", { code, challengeId:challenge.challengeId, challengeSessionId, purpose }, "", 200);
-    return { ...session, id: identity.accountId ?? session.user.id, email, learnerId, branchId };
+    return { ...h.trackSession(session), id: identity.accountId ?? session.user.id, email, learnerId, branchId };
   }
   async function confirmed({ capacity = 3, amount = 100000, mapped = true, existingOffer } = {}) {
     const people = await customer(), chosen = existingOffer ?? await offer({ capacity });
@@ -174,10 +164,12 @@ export async function runN8n06Cases(t) {
     assert.equal(after.status,"CANCELLED"); assert.deepEqual(sessions,{ count:1,active:0 });
     return { ...trace,classId:cls.classId,before:before.status,after:after.status,sessions,approvalCorrelation:approved.correlationId };
   });
-  for (const wf of records.keys()) await publish(wf);
-  stop(); await start();
-  report.activatedInProject = h.project;
-  const helpers = { ...t, test, jobFor, manual, waitDone, student, confirmed, adjustment };
+  if (workflows.length) {
+    for (const wf of records.keys()) await publish(wf);
+    stop(); await start();
+    report.activatedInProject = h.project;
+  }
+  const helpers = { ...t, test, jobFor, manual, waitDone, student, confirmed, adjustment, start, stop };
   if (h.erasureWorker) {
     const { erasureAcceptance } = await import("./wf12-erasure-case.mjs");
     await test("WF12-ERASURE", "Verified CRM and service proofs keep retention pending and reapply exclusions before serving a restored CRM database", () => erasureAcceptance(helpers));

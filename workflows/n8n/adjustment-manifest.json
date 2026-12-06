@@ -32,7 +32,7 @@
       "inputSchemaVersion": 1,
       "eventType": "notification.requested",
       "file": "workflows/n8n/wf-10.json",
-      "sha256": "9fd04e86c38ccf8dd5ec5cdb4df4cfdbfa78bec8f0df989b8b00c1f4da889006",
+      "sha256": "2e540c1b3229f1cf35cebc0e6f2521e2d9dcf4795dafe39e72879edc7c0eb687",
       "credentialId": "N8N06LocalWF10Machine",
       "credential": "WF-10-N8N06-machine"
     }

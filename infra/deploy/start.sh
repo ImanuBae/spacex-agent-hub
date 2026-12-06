@@ -21,6 +21,7 @@ if [ "$service" = identity ]; then
   export IAM_MACHINE_PRIVATE_KEY_FILE=/tmp/iam-private.pem
   node /app/infra/deploy/machine-principals.mjs
   unset ENROLLMENT_SOURCE_SECRET PAYMENT_SOURCE_SECRET NOTIFICATION_SOURCE_SECRET CHANNEL_CLIENT_SECRET REPORTING_SOURCE_CLIENT_SECRET
+  unset WORKER_REGISTRATION_SECRET WORKER_ADJUSTMENT_SECRET WORKER_REPORTING_SECRET WORKER_INCIDENT_SECRET WORKER_ERASURE_SECRET
 fi
 if [ "$service" = automation-bridge ]; then
   printf '%s' "$IAM_PUBLIC_KEY_B64" | base64 -d > /tmp/iam-public.pem

@@ -629,7 +629,7 @@
           200
         ],
         "parameters": {
-          "jsCode": "\nconst error=$json.error;\nconst code=typeof error?.code==='string'?error.code:'';\nconst timeout=['ECONNABORTED','ETIMEDOUT','ADAPTER_TIMEOUT'].includes(code);\nconst network=['ECONNRESET','ECONNREFUSED','EPIPE','ENETUNREACH','EAI_AGAIN'].includes(code);\nconst retryCodes=['DEPENDENCY_UNAVAILABLE','SOURCE_UNAVAILABLE','UPSTREAM_UNAVAILABLE','IDENTITY_UNAVAILABLE','RATE_LIMITED','RETRY_OPERATION'];\nif(timeout||network||!code||retryCodes.includes(code))return [{json:{outcome:'RETRY',errorCode:timeout?'TIMEOUT':network?'NETWORK_ERROR':code==='RATE_LIMITED'?code:'UPSTREAM_UNAVAILABLE'}}];\nreturn [{json:{outcome:'DEAD',errorCode:/^[A-Z][A-Z0-9_]{0,79}$/.test(code)?code:'DOMAIN_DENIED'}}];"
+          "jsCode": "\nconst error=$json.error;\nconst code=typeof error?.code==='string'?error.code:'';\nconst timeout=['ECONNABORTED','ETIMEDOUT','ADAPTER_TIMEOUT'].includes(code);\nconst network=['ECONNRESET','ECONNREFUSED','EPIPE','ENETUNREACH','EAI_AGAIN'].includes(code);\nconst retryCodes=['DEPENDENCY_UNAVAILABLE','SOURCE_UNAVAILABLE','UPSTREAM_UNAVAILABLE','IDENTITY_UNAVAILABLE','RATE_LIMITED','RETRY_OPERATION','NOTIFICATION_SOURCE_UNAVAILABLE'];\nif(timeout||network||!code||retryCodes.includes(code))return [{json:{outcome:'RETRY',errorCode:timeout?'TIMEOUT':network?'NETWORK_ERROR':code==='RATE_LIMITED'?code:'UPSTREAM_UNAVAILABLE'}}];\nreturn [{json:{outcome:'DEAD',errorCode:/^[A-Z][A-Z0-9_]{0,79}$/.test(code)?code:'DOMAIN_DENIED'}}];"
         }
       },
       {

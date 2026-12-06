@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { z } from "zod";
 import { hashPassword } from "../../services/identity/dist/password.js";
+import { loadLearners } from "./load-learners.mjs";
 
 const env = process.env;
 const { SEED_ADMIN_EMAIL: adminEmail, DEMO_STUDENT_EMAIL: studentEmail } = env;
@@ -38,13 +39,18 @@ async function transaction(pool, work) {
 try {
   const admin = (await identity.query("SELECT id FROM accounts WHERE email=$1 AND active AND role='center_director'", [adminEmail])).rows[0];
   assert.equal(admin?.id, env.SEED_ADMIN_ID, "Demo admin must match the configured operations owner");
+  const learners = [{ id: studentId, learnerId: "d1000000-0000-4000-8000-000000000001", email: studentEmail },
+    ...(env.DEMO_LOAD_STUDENTS === "true" ? loadLearners : [])];
+  const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
   await transaction(identity, async client => {
-    const learnerId = "d1000000-0000-4000-8000-000000000001";
-    await client.query(`INSERT INTO accounts(id,email,name,password_hash,role,branch_ids)
-      VALUES($1,$2,'DEMO · Học viên Python',$3,'student',ARRAY[$4::uuid]) ON CONFLICT(id) DO NOTHING`,
-      [studentId, studentEmail, await hashPassword(randomBytes(32).toString("hex")), branchId]);
-    await client.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by)
-      VALUES($1,$2,$3,$4) ON CONFLICT(account_id,learner_id) DO NOTHING`, [studentId, learnerId, branchId, admin.id]);
+    for (const { id, email, learnerId } of learners) {
+      await client.query(`INSERT INTO accounts(id,email,name,password_hash,role,branch_ids)
+        VALUES($1,$2,'DEMO · Học viên Python',$3,'student',ARRAY[$4::uuid]) ON CONFLICT(id) DO NOTHING`, [id, email, passwordHash, branchId]);
+      const account = await client.query("SELECT 1 FROM accounts WHERE id=$1 AND email=$2 AND active AND role='student' AND $3=ANY(branch_ids)", [id, email, branchId]);
+      assert.equal(account.rowCount, 1, "Demo student ID conflicts with an existing account");
+      await client.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by)
+        VALUES($1,$2,$3,$4) ON CONFLICT(account_id,learner_id) DO NOTHING`, [id, learnerId, branchId, admin.id]);
+    }
   });
   const pkg = (await catalog.query(`SELECT id, course_id, session_count FROM course_packages WHERE code='DEMO-PYTHON-8'`)).rows[0];
   assert(pkg, "DEMO-PYTHON-8 package missing");
@@ -60,5 +66,5 @@ try {
       FROM generate_series(now()+interval '12 days',now()+interval '12 days'+($3::int-1)*interval '1 day',interval '1 day') AS start_at`,
     [classId, teacherId, pkg.session_count]);
   });
-  console.log("Demo Python class and learner seeded (existing rows retained)");
+  console.log(`Demo Python class and ${learners.length} learner accounts seeded`);
 } finally { await Promise.all([identity.end(), catalog.end(), classes.end()]); }

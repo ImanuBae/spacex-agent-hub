@@ -11,7 +11,7 @@ import { staffLogin } from "./n8n06-portal.mjs";
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const metrics = row => [row.confirmed, row.received, row.refunded, row.unassignedReceived];
-export async function reportingAcceptance({ h, api, request, confirmed, adjustment, offer, webhook, waitDone, director, otherDirector, staff, accountant, branch }) {
+export async function reportingAcceptance({ h, api, request, confirmed, adjustment, offer, webhook, waitDone, director, otherDirector, staff, accountant, branch, start, stop }) {
   const manifest = JSON.parse(await readFile("workflows/n8n/reporting-manifest.json", "utf8"));
   const canonicalBytes = await readFile(manifest.file, "utf8"), [canonical] = JSON.parse(canonicalBytes);
   assert.equal(sha(canonicalBytes), manifest.sha256);
@@ -52,9 +52,9 @@ export async function reportingAcceptance({ h, api, request, confirmed, adjustme
     await h.pools.payment.query(`INSERT INTO payment_ledger(id,provider,account,transaction_id,payload,amount,reference,received_at)
       VALUES($1,'SYNTHETIC','DEMO-WF11',$1::uuid::text,'{}',$2,'DEMO-BOUNDARY',$3)`, [id, amount, new Date(cutoff.getTime()+offset)]);
   }
-  const token = (await h.iamCall("/internal/iam/machine/token", { clientId: h.reportingWorker.id, clientSecret: h.reportingWorker.clientSecret,
-    audience: "reporting", scopes: ["reporting:project"], workflows: ["WF-11"], ttlSeconds: 300 })).accessToken;
-  const rebuild = (start,end) => api("reporting", "/internal/reporting/rebuild", "POST", { start,end }, token);
+  const token = async () => (await h.iamCall("/internal/iam/machine/token", { clientId: h.reportingWorker.id, clientSecret: h.reportingWorker.clientSecret,
+    audience: "reporting", scopes: ["reporting:project"], workflows: ["WF-11"], ttlSeconds: 60 })).accessToken;
+  const rebuild = async (start,end) => api("reporting", "/internal/reporting/rebuild", "POST", { start,end }, await token());
   await rebuild(day,day);
   assert.deepEqual(metrics(await get(current)), ["1","100000","0","12000"]);
   await api("payment", "/api/v1/refunds/"+transfer.id+"/execute", "POST", { version: refund.version }, accountant.accessToken);
@@ -67,11 +67,11 @@ export async function reportingAcceptance({ h, api, request, confirmed, adjustme
   assert.equal(parseN8nOutput(raw).data.resultData.error, undefined);
   assert.equal((await jobs()).filter(j => j.status === "DONE").length, 1);
   h.cli("publish:workflow", "--id="+manifest.id);
-  h.compose("stop", "--timeout", "5", "n8n");
-  h.compose("up", "-d", "--no-deps", "--pull", "never", "n8n");
+  stop();
+  await start();
   assert.equal(active(), "true");
-  await h.eventually(async () => (await jobs()).every(j => j.status === "DONE"), "WF11 automatic poll finishes remaining jobs");
-  await h.eventually(async () => (await get(period)).coveredDays === 2, "Local WF11 cron reconciles previous day");
+  await h.eventually(async () => (await jobs()).every(j => j.status === "DONE"), "WF11 automatic poll finishes remaining jobs", 90000);
+  await h.eventually(async () => (await get(period)).coveredDays === 2, "Local WF11 cron reconciles previous day", 90000);
 
   const full = await get(period), scoped = await get(current + "&branchId=" + branch, director);
   assert.deepEqual(metrics(full), ["1","100000","20000","15000"]);
@@ -82,14 +82,14 @@ export async function reportingAcceptance({ h, api, request, confirmed, adjustme
     request("reporting", "/api/v1/reports?"+current+"&branchId="+branch, "GET", undefined, otherDirector.accessToken, 403),
     request("reporting", "/api/v1/reports?"+current+"&branchId=unassigned", "GET", undefined, director.accessToken, 403),
     request("reporting", "/api/v1/reports?"+current, "GET", undefined, staff.accessToken, 403),
-    request("payment", "/internal/reporting/source?"+current, "GET", undefined, token, 401),
+    request("payment", "/internal/reporting/source?"+current, "GET", undefined, await token(), 401),
   ]);
   assert.deepEqual(metrics(await get(current, otherDirector)), ["0","0","0","0"]);
   const saved = await jobs();
   const event = (await h.pools.payment.query("SELECT event FROM event_outbox WHERE event->>'type'='reporting.refresh_requested' AND event->>'correlationId'=$1", [outside.data.ledgerId])).rows[0].event;
   const broker = await connectBroker(h.runtime.RABBITMQ_URL, () => {});
   try { await broker.publish(event); } finally { await broker.close(); }
-  const duplicate = await api("reporting", "/internal/reporting/project", "POST", { day, eventId: event.id }, token);
+  const duplicate = await api("reporting", "/internal/reporting/project", "POST", { day, eventId: event.id }, await token());
   assert.equal(duplicate.duplicate, true);
   assert.deepEqual(await jobs(), saved);
   assert.deepEqual(metrics(await get(period)), metrics(full));

@@ -176,7 +176,10 @@ export async function browserAcceptance({ h, api, confirmed, customer, student, 
     await finance.getByLabel("Số tiền hoàn (VND)").fill("100000");
     await finance.getByLabel("Phương án hoàn").selectOption("CANCEL");
     await finance.getByLabel("Lý do",{exact:true}).fill(reason);
-    await finance.getByRole("button",{name:"Gửi yêu cầu"}).press("Enter");
+    const created = finance.waitForResponse(response => response.url() === origin+"/api/v1/adjustments" && response.request().method() === "POST");
+    await finance.getByRole("button",{name:"Gửi yêu cầu"}).click();
+    const response = await created;
+    assert.equal(response.status(),201,`Portal refund request: ${(await response.json()).error?.code ?? response.status()}`);
     const opened = finance.locator("[data-adjustment-id]").filter({ hasText:reason });
     await opened.getByText("Chờ duyệt",{exact:false}).waitFor();
     const id = await opened.getAttribute("data-adjustment-id"); assert(id);

@@ -14,6 +14,9 @@ const VerifyOtp = z.object({ challengeId: z.uuid(), challengeSessionId: z.uuid()
 export function otpHash(secret: string, challengeId: string, code: string) { return createHmac("sha256", secret).update(`${challengeId}:${code}`).digest("hex"); }
 const denied = () => new HttpError(403, "FORBIDDEN", "Learner authority denied");
 const invalid = () => new HttpError(401, "OTP_INVALID", "Invalid or expired verification");
+function otpBudget(row: { count: number; retry_after: number | null }) {
+  if (row.count >= 3) throw new HttpError(429, "OTP_RATE_LIMIT", "Bạn đã yêu cầu nhiều mã. Hãy thử lại sau ít phút.", Math.max(1, row.retry_after ?? 900));
+}
 const checkoutProof = SelfRegistrationBrowserProof.extend({ challengeSessionId: z.uuid() });
 const checkoutLearner = z.object({ enrollmentId: z.uuid(), learnerId: z.uuid(), branchId: z.uuid(), email: z.email().toLowerCase(), name: z.string().trim().min(1).max(120) });
 export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig, config: LearnerConfig | undefined,
@@ -94,8 +97,9 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
     const row = await tx(async c => {
       await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,4002))", [source.email]);
       await c.query("DELETE FROM checkout_otp_challenges WHERE created_at<=clock_timestamp()-interval '15 minutes'");
-      const count = (await c.query("SELECT count(*)::int AS n FROM checkout_otp_challenges WHERE email=$1", [source.email])).rows[0].n;
-      if (count >= 3) throw new HttpError(429, "OTP_RATE_LIMIT", "Bạn đã yêu cầu nhiều mã. Hãy thử lại sau ít phút.");
+      otpBudget((await c.query(`SELECT count(*)::int AS count,
+        ceil(extract(epoch FROM min(created_at)+interval '15 minutes'-statement_timestamp()))::int AS retry_after
+        FROM checkout_otp_challenges WHERE email=$1 AND created_at>statement_timestamp()-interval '15 minutes'`, [source.email])).rows[0]);
       return (await c.query(`INSERT INTO checkout_otp_challenges(id,enrollment_id,learner_id,branch_id,email,session_binding,code_hash)
         VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING expires_at`, [id, source.enrollmentId, source.learnerId, source.branchId,
         source.email, input.challengeSessionId, otpHash(auth.secret, id, code)])).rows[0];
@@ -149,7 +153,9 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
         WHERE a.email=$1 AND a.active=true AND a.role='student' AND l.branch_id=ANY(a.branch_ids)
         ORDER BY l.created_at,l.learner_id LIMIT 1 FOR UPDATE OF a`, [input.email])).rows[0];
       if (!account) throw invalid();
-      if (Number((await c.query("SELECT count(*) FROM otp_challenges WHERE account_id=$1 AND created_at>clock_timestamp()-interval '15 minutes'", [account.id])).rows[0].count) >= 3) throw new HttpError(429, "OTP_RATE_LIMIT", "Try verification later");
+      otpBudget((await c.query(`SELECT count(*)::int AS count,
+        ceil(extract(epoch FROM min(created_at)+interval '15 minutes'-statement_timestamp()))::int AS retry_after
+        FROM otp_challenges WHERE account_id=$1 AND created_at>statement_timestamp()-interval '15 minutes'`, [account.id])).rows[0]);
       const challenge = (await c.query("INSERT INTO otp_challenges(id,account_id,session_binding,purpose,code_hash) VALUES($1,$2,$3,$4,$5) RETURNING expires_at", [id, account.id, input.challengeSessionId, input.purpose, otpHash(auth.secret, id, code)])).rows[0];
       await audit(c, account.id, "otp.requested", id);
       return { ...challenge, accountId: account.id, learnerId: account.learner_id, branchId: account.branch_id, email: account.email };
