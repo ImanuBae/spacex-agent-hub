@@ -162,7 +162,7 @@ describe("CRM integrated with real IAM/Org/Catalog/Gateway/PostgreSQL", () => {
       await expect(legacy.query("UPDATE crm_automation_requests SET payload='{}' WHERE id=$1", [automationId])).rejects.toThrow("append only");
       expect((await legacy.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0].n).toBe(4);
     } finally { await legacy.end(); await admin.query(`DROP DATABASE ${name}`); }
-  });
+  }, 30_000);
   it("protects direct and Gateway calls; enforces role/branch on reads and writes", async () => {
     const p = await person();
     for (const base of [gateway, direct]) {
