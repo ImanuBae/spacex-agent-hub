@@ -22,6 +22,12 @@ Gói bàn giao `n8n0708-20261206-local2` bao gồm source, image Linux/amd64 và
 
 `acceptance.json` lưu commit, mốc hoàn thành, trạng thái dọn project và SHA‑256 của receipt gốc theo từng ca. Một lượt incident/replay timeout ở bước đợi WF‑09 hoàn tất trong khi PostgreSQL của harness ghi checkpoint gần 280 giây và n8n báo timeout kết nối DB. Biên bản ghi riêng các lượt của ca này. Dump DB và credential tổng hợp nằm trong thư mục riêng của runner local.
 
+### Tổng duyệt ngày 07/12/2026
+
+Bản `n8n0708-20261206-local2` đã chạy hết luồng đăng ký, thanh toán mô phỏng, OTP và mở bài Python trên Edge. Hai callback cùng giao dịch giữ một dòng ledger. Tổng quan Portal khớp một đơn xác nhận và 3.599.999 ₫ mô phỏng với ba checkpoint.
+
+`WF12-INCIDENT-REPLAY` **PASS** khi chạy riêng sau khi tạm dừng stack demo. WF‑09 chuyển từ `DEAD` sang `DONE` trên cùng job và khóa nghiệp vụ, giữ đúng một chứng từ hoàn 100.000 ₫. Hai lượt quét ghi lần lượt một và không cảnh báo mới. Portal hiển thị `DONE` sau khi tải lại. Runner xác nhận đã dọn project cô lập. [Receipt tổng duyệt](../.local/n8n0708/rehearsal-20261207/acceptance.json)
+
 ### Tải 50 học viên
 
 Docker Desktop Engine 29.1.3 và Compose 2.40.3, trên project `sah-n8n0708-local2` sau dựng lại container. Hai lượt liên tiếp dùng 50 tài khoản riêng qua cùng edge và Portal. Mỗi lượt có 150 request cấp OTP, xác minh và mở bài `lists` trả HTTP 200. Biên bản phát hành lưu `load-50-run-1.json` và `load-50-run-2.json`.
