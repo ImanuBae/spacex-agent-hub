@@ -1,8 +1,16 @@
-# Nghiệm thu demo Python cơ bản · 28/11/2026
+# Nghiệm thu demo Python cơ bản
 
 [Runbook dựng lại và trình diễn](runbook-demo-python.md) · [Kiến trúc Student Portal](student-portal.md)
 
-## Tuyển sinh
+## Chốt luồng đăng ký ngày 13/12/2026
+
+`SELF-REGISTRATION` đạt `ACCEPT_LOCAL` trên Edge tại commit `3648098`. Từ `/student/register`, học viên chọn lớp còn chỗ của gói `DEMO-PYTHON-8`. Sau khi callback thanh toán chốt chỗ và học viên xác minh email bằng OTP, Portal mở đúng học liệu Python. Gửi lại cùng callback giữ một giao dịch và một ghế đã chốt. Ca này cũng kiểm tài khoản cũ trên mobile, OTP sai, lớp đầy, giữ chỗ hết hạn và khoản đến muộn cần đối soát. Thanh toán và hộp thư OTP dùng dữ liệu tổng hợp. [Biên bản đăng ký](../.local/automation/space-agent-n8n06-acceptance-6f1a5738b7d9/acceptance-cases.json)
+
+Lượt `PYTHON-LMS` đầu cùng commit dừng sau 30 giây khi Edge chờ ô email của tài khoản thứ hai. Mở lại bản Portal của lượt đó trong bốn phiên Edge mới đều nhập được email. Chưa xác định được nguyên nhân timeout. [Biên bản lượt dừng](../.local/automation/space-agent-n8n06-acceptance-0a0785363e33/evidence.json)
+
+Lượt `PYTHON-LMS` kế tiếp đã xác minh OTP đưa học viên về đúng khóa và đúng bài, thanh toán lặp giữ một ghế, lớp đầy bị chặn và tài khoản thứ hai bị từ chối học liệu. Khi đến bước soạn giáo trình, IAM trả HTTP 200 cho đăng nhập nhân viên nhưng Edge hết thời gian chờ chuyển vào Dashboard. Ca LMS mở rộng giữ `FAIL` trên commit này, gồm các bước xuất bản và học tiếp trên trình duyệt khác chưa được xác minh lại. Cả ba lượt đều dừng xong project Docker, có 0 yêu cầu đến nhà cung cấp và có hai tệp kết quả cuối trùng SHA‑256 trong từng lượt. [Biên bản chạy lại LMS](../.local/automation/space-agent-n8n06-acceptance-0a1685e03910/evidence.json)
+
+## Tuyển sinh ngày 28/11/2026
 
 **SELF-REGISTRATION đạt local** trong project Docker cô lập `space-agent-n8n06-acceptance-9e5ea4235770`. Windows, Node 24.2.0, Docker Engine 29.1.3, Compose 2.40.3, PostgreSQL 17.7, RabbitMQ 4.3.6, n8n 2.46.4, Edge và Portal production trên localhost. Ba image Docker lấy từ digest trong Compose. Catalog, Class, Enrollment, Payment, IAM, Notification, RabbitMQ và n8n chạy thật. Dữ liệu học viên, mã OTP trong mailbox, QR và giao dịch SePay dùng fixture.
 
