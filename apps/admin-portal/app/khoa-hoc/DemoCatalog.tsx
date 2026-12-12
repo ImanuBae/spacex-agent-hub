@@ -2,27 +2,23 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import type { PublicClass, PublicOffer } from "@spacex/contracts";
+import { isOpenCourse, type PublicClass, type PublicOffer } from "@spacex/contracts";
 import { dateTime, money } from "../../lib/services/classes";
 import CourseCover from "./CourseCover";
-import { levels, modes } from "./course-roadmaps";
+import { courseTopic, levels, modes } from "./course-roadmaps";
 
-const categories = ["Tất cả", "Lập trình", "Dữ liệu", "Thiết kế"] as const;
-const courseCategories = {
-  "DEMO-PYTHON": "Lập trình",
-  "DEMO-SQL": "Dữ liệu",
-  "DEMO-POWER-BI": "Dữ liệu",
-  "DEMO-FIGMA": "Thiết kế",
-} as Record<string, (typeof categories)[number]>;
+const categories = ["Tất cả", "Lập trình", "Dữ liệu", "Toán", "Kinh doanh", "Thiết kế"] as const;
 const searchText = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
 
-export default function DemoCatalog({ catalog, nextClasses }: { catalog: PublicOffer[]; nextClasses: Record<string, PublicClass | null> }) {
+export default function DemoCatalog({ catalog, nextClasses, registration }: {
+  catalog: PublicOffer[]; nextClasses: Record<string, PublicClass | null | undefined>; registration: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number]>("Tất cả");
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const normalized = searchText(query.trim());
   const offers = catalog.filter(offer =>
-    (category === "Tất cả" || courseCategories[offer.courseCode] === category) &&
+    (category === "Tất cả" || courseTopic(offer.courseCode) === category) &&
     searchText(`${offer.courseName} ${offer.packageName} ${offer.courseCode} ${offer.packageCode}`).includes(normalized)
   ).sort((a, b) => Number(Boolean(nextClasses[b.packageId])) - Number(Boolean(nextClasses[a.packageId])));
 
@@ -37,13 +33,13 @@ export default function DemoCatalog({ catalog, nextClasses }: { catalog: PublicO
       <section aria-labelledby="course-results">
         <div className="course-results">
           <h2 id="course-results" ref={resultsHeading} tabIndex={-1}>
-            Danh mục khóa học
+            {registration ? "Gói học có lớp còn chỗ" : "Danh mục khóa học"}
           </h2>
           <p role="status">{offers.length} gói học</p>
         </div>
         <div className="course-toolbar">
           <div className="course-filters" role="group" aria-label="Lọc theo chủ đề">
-            {categories.map(item => (
+            {categories.filter(item => item === "Tất cả" || catalog.some(offer => courseTopic(offer.courseCode) === item)).map(item => (
               <button
                 key={item}
                 type="button"
@@ -82,11 +78,12 @@ export default function DemoCatalog({ catalog, nextClasses }: { catalog: PublicO
                       <h3>{offer.courseName}</h3>
                       <p className="course-package">{offer.packageName}</p>
                       <div className="course-fee">
-                        <strong>{money(offer.priceVnd)}</strong>
-                        <span>{offer.sessionCount} buổi</span>
+                        <strong>{isOpenCourse(offer.courseCode) ? "Học liệu mở" : money(offer.priceVnd)}</strong>
+                        <span>{offer.sessionCount} {isOpenCourse(offer.courseCode) ? "bài" : "buổi"}</span>
                       </div>
                       {next?.startsAt && <p className="course-next">Khai giảng {dateTime(next.startsAt)} · Còn {next.availableSeats} chỗ</p>}
                       <Link className="course-detail-link" href={`/khoa-hoc/${offer.packageId}`}>Xem chi tiết<span className="sr-only"> {offer.packageName}</span><span aria-hidden="true">↗</span></Link>
+                      {next && <Link className="btn btn-primary" href={`/khoa-hoc/${offer.packageId}#course-registration`} scroll={false}>Đăng ký học<span className="sr-only"> {offer.packageName}</span></Link>}
                     </div>
                   </article>
                 </li>

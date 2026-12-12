@@ -22,5 +22,5 @@ export default async function CourseFan() {
     else courses.set(offer.courseId, [offer]);
   }
 
-  return <CourseFanCards courses={[...courses.values()]} />;
+  return <CourseFanCards courses={[...courses.values()].slice(0, 5)} />;
 }

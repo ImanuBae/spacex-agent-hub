@@ -26,7 +26,7 @@ export async function stagePortal(root, directory) {
     await copyFile(input, destination);
   }
   const preload = path.join(root,"scripts/no-personal-env.cjs").replaceAll("\\", "/"), next = path.join(root,"node_modules/next/dist/bin/next");
-  const env = { ...environment, NODE_OPTIONS:'--require "'+preload+'"', NODE_ENV:"production", NEXT_TELEMETRY_DISABLED:"1", NEXT_PUBLIC_ENABLE_MOCK:"false" };
+  const env = { ...environment, NODE_OPTIONS:'--require "'+preload+'"', NODE_ENV:"production", NEXT_TELEMETRY_DISABLED:"1", NEXT_PUBLIC_ENABLE_MOCK:"false", CIRCLE_NODE_TOTAL:"4" };
   const log = await open(path.join(directory,"portal-build-private.log"),"wx",0o600);
   try {
     const child = spawn(process.execPath,[next,"build",portal],{cwd:portal,env,stdio:["ignore",log.fd,log.fd],windowsHide:true});
@@ -65,6 +65,10 @@ export async function studentLogin(page, origin, h, actor, fromStaffLogin = fals
     await page.getByRole("link", { name: "Đăng nhập học viên" }).press("Enter");
     await page.waitForURL(origin + "/student/login");
   }
+  return finishStudentLogin(page, origin, h, actor);
+}
+
+export async function finishStudentLogin(page, origin, h, actor, destination = "/student") {
   await page.getByLabel("Email đã xác minh").fill(actor.email);
   await page.getByRole("button", { name: "Nhận mã đăng nhập" }).click();
   const input = page.getByLabel("Mã xác minh"); await input.waitFor();
@@ -73,7 +77,7 @@ export async function studentLogin(page, origin, h, actor, fromStaffLogin = fals
   const code = message?.body.match(/\b\d{6}\b/)?.[0]; assert(code);
   await input.fill(code);
   await page.getByRole("button", { name: "Xác minh và đăng nhập" }).click();
-  await page.waitForURL(origin + "/student");
+  await page.waitForURL(origin + destination);
   return page;
 }
 

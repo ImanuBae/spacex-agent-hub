@@ -67,7 +67,8 @@ function verifyIsolation(project, compose, running = false) {
     for (const port of service.ports ?? []) assert.equal(port.host_ip, "127.0.0.1");
     for (const mount of service.volumes ?? []) {
       if (mount.type === "bind") {
-        assert.equal(path.resolve(mount.source), path.resolve("infra/n8n/init.sql")); assert.equal(mount.read_only, true);
+        const source = mount.source.replace(/^\/(?:run\/desktop\/mnt\/host|host_mnt)\/([a-z])\//i, "$1:/");
+        assert.equal(path.resolve(source).toLowerCase(), path.resolve("infra/n8n/init.sql").toLowerCase()); assert.equal(mount.read_only, true);
       } else { assert.equal(mount.type, "volume"); assert(config.volumes[mount.source]); }
     }
     for (const network of Object.keys(service.networks)) assert(config.networks[network]);
@@ -144,10 +145,19 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
   if (restore) assert.equal(sha(encryptionKey), restore.hashes["n8n-encryption-key-private"], "Backup key digest mismatch");
   await writeFile(envFile, [`N8N_POSTGRES_ADMIN_PASSWORD=${secret()}`, `N8N_DB_PASSWORD=${secret()}`, `N8N_ENCRYPTION_KEY=${encryptionKey}`, `N8N_LOCAL_PORT=${ports.n8n}`, `AUTOMATION_TEST_ADMIN_PASSWORD=${secret()}`, `AUTOMATION_TEST_BROKER_PASSWORD=${brokerPassword}`, ""].join("\n"), { mode: 0o600 });
   const overlay = path.join(directory, "compose.acceptance.json");
+  const postgresInit = { environment: { POSTGRES_INITDB_ARGS: "--sync-method=syncfs" }, healthcheck: { start_period: "5m" } };
+  if (process.platform === "win32" && endpoint === "npipe:////./pipe/docker_engine_linux") {
+    // The direct Linux engine pipe expects daemon-side bind paths.
+    const source = path.resolve("infra/n8n/init.sql").replaceAll("\\", "/").replace(/^([A-Z]):/i,
+      (_, drive) => "/run/desktop/mnt/host/" + drive.toLowerCase());
+    postgresInit.volumes = [{ type: "bind", source, target: "/docker-entrypoint-initdb.d/01-n8n.sql", read_only: true }];
+  }
   await writeFile(overlay, JSON.stringify({
     ...acceptanceOverlay,
     services: {
       ...acceptanceOverlay.services,
+      postgres: { ...acceptanceOverlay.services.postgres, ...postgresInit },
+      "bridge-db": { ...acceptanceOverlay.services["bridge-db"], environment: postgresInit.environment, healthcheck: postgresInit.healthcheck },
       // Starting the isolated CLI task runner on Docker Desktop can exceed the default 30 seconds.
       n8n: { ...acceptanceOverlay.services.n8n, environment: { N8N_RUNNERS_GRANT_TOKEN_TTL: "90" } },
     },
@@ -155,7 +165,7 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
   const composeArgs = ["compose", "--env-file", envFile, "-p", project, "-f", "infra/n8n/compose.yml", "-f", "infra/automation/compose.test.yml", "-f", overlay];
   let dockerFailure = 0;
   function compose(...args) {
-    try { return execFileSync("docker", [...composeArgs, ...args], { env: hostEnv, encoding: "utf8", timeout: 300000, maxBuffer: 15 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }); }
+    try { return execFileSync("docker", [...composeArgs, ...args], { env: hostEnv, encoding: "utf8", timeout: args[0] === "up" ? 660000 : 300000, maxBuffer: 15 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }); }
     catch (error) {
       writeFileSync(path.join(directory, `docker-failure-${++dockerFailure}.log`), `${error.stdout ?? ""}\n${error.stderr ?? ""}`, { mode: 0o600 });
       throw new Error(`Docker ${args[0]} failed; inspect private artifacts in ${directory}`);
@@ -188,13 +198,13 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
     for (const file of ["scripts/n8n06-runtime.mjs", "scripts/n8n04-isolation.mjs", "infra/n8n/compose.yml", "infra/n8n/init.sql", "infra/automation/compose.test.yml"]) evidence.artifacts[file] = sha(await readFile(file));
     evidence.isolation = verifyIsolation(project, compose);
     if (restore) {
-      compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "240", "postgres", "bridge-db", "rabbitmq");
+      compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "600", "postgres", "bridge-db", "rabbitmq");
       assert.equal(sql("SELECT to_regclass('workflow_entity')"), "");
       await restoreDb("postgres", "n8n", "n8n");
       assert.equal(sql('SELECT count(*) FROM workflow_entity WHERE active OR "activeVersionId" IS NOT NULL'), "0");
       check("Clean target n8n DB restored with all workflow triggers disabled");
     }
-    compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "240");
+    compose("up", "-d", "--pull", "never", "--wait", "--wait-timeout", "600");
     evidence.actualIsolation = verifyIsolation(project, compose, true);
     const backendHost = compose("exec", "-T", "n8n", "node", "-e", "require('node:dns').lookup('host.docker.internal',{family:4},(error,address)=>{if(error)throw error;process.stdout.write(address);})").trim();
     assert(isIPv4(backendHost) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(backendHost), "Private Docker host address required");
@@ -334,7 +344,10 @@ export async function withN8n06Runtime(run, record, bindings, { provenanceFile, 
     evidence.cleanupErrors = cleanupErrors; evidence.finishedAt = new Date().toISOString();
     try { evidence.aclVerification = verifyPrivateAcl(directory, acl); }
     catch { cleanupErrors.push("Private-artifact ACL verification failed"); evidence.status = "FAIL"; }
-    await writeFile(path.join(directory, "evidence.json"), JSON.stringify(evidence, null, 2) + "\n", { mode: 0o600 });
+    if (selfRegistration && evidence.status === "PASS") evidence.decision = "ACCEPT_LOCAL";
+    const receipt = JSON.stringify(evidence, null, 2) + "\n";
+    await writeFile(path.join(directory, "evidence.json"), receipt, { mode: 0o600 });
+    if (evidence.cases) await writeFile(path.join(directory, "acceptance-cases.json"), receipt, { mode: 0o600 });
     await writeFile(path.join(directory,"run-marker.json"),JSON.stringify({project,status:evidence.status,finishedAt:evidence.finishedAt,resumeAllowed:false}),{mode:0o600});
     if (completed && cleanupErrors.length) throw new Error(`Runtime cleanup failed; inspect private evidence in ${directory}`);
   }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { pythonCourseCode } from "@spacex/contracts";
+import { hasManagedLearning } from "@spacex/contracts";
 import { useAuth } from "../../../src/context/AuthContext";
 import { getMenuByRole } from "../../../lib/roles";
 import { allPages, api, money, type Branch, type Package } from "../../../lib/services/classes";
@@ -115,7 +115,7 @@ export default function CoursesPage() {
               <div className="ops-actions">
                 <button type="button" onClick={() => setHistoryId(row.id)}>Xem lịch sử<span className="sr-only"> của {row.name}</span></button>
                 {canEdit && <button type="button" onClick={() => setEditing(row)}>Sửa<span className="sr-only"> {row.name}</span></button>}
-                {canEdit && row.code === pythonCourseCode && <button type="button" onClick={() => setCurriculumId(row.id)}>Giáo trình</button>}
+                {canEdit && hasManagedLearning(row.code) && <button type="button" onClick={() => setCurriculumId(row.id)}>Giáo trình</button>}
               </div>
             </li>;
             })}

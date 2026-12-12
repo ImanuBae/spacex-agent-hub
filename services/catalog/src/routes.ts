@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
 import { z } from "zod";
 import { authenticateDomain, principal, allowRoles, authConfig, verifyCommand, bearer, type AuthConfig } from "@spacex/auth";
-import { CourseInput, CoursePackageInput, ListQuery } from "@spacex/contracts";
+import { CourseInput, CoursePackageInput, ListQuery, type CurriculumModule, type PublicOfferDetail } from "@spacex/contracts";
 import { HttpError } from "./app.js";
 import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
@@ -40,7 +40,7 @@ function throwPackageError(error: unknown): never {
 
 export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL) {
     async function liveQuote(id: string, branchId: string) {
-        const { rows } = await pool.query("SELECT p.id AS \"packageId\",p.course_id AS \"courseId\",p.price_vnd AS \"priceVnd\",p.session_count AS \"sessionCount\",p.policy_version AS \"packageVersion\",c.policy_version AS \"courseVersion\",p.policy_text AS \"packagePolicy\",c.policy_text AS \"coursePolicy\",p.effective_at AS \"effectiveAt\",statement_timestamp() AS \"quotedAt\" FROM course_packages p JOIN courses c ON c.id=p.course_id WHERE p.id=$1 AND p.status='active' AND c.status='active' AND p.effective_at<=statement_timestamp() AND c.effective_at<=statement_timestamp() AND (cardinality(c.branch_ids)=0 OR $2::uuid=ANY(c.branch_ids))", [id, branchId]);
+        const { rows } = await pool.query("SELECT p.id AS \"packageId\",p.course_id AS \"courseId\",p.price_vnd AS \"priceVnd\",p.session_count AS \"sessionCount\",p.policy_version AS \"packageVersion\",c.policy_version AS \"courseVersion\",p.policy_text AS \"packagePolicy\",c.policy_text AS \"coursePolicy\",p.effective_at AS \"effectiveAt\",statement_timestamp() AS \"quotedAt\" FROM course_packages p JOIN courses c ON c.id=p.course_id WHERE p.id=$1 AND p.status='active' AND c.status='active' AND c.code NOT LIKE 'OER-%' AND p.effective_at<=statement_timestamp() AND c.effective_at<=statement_timestamp() AND (cardinality(c.branch_ids)=0 OR $2::uuid=ANY(c.branch_ids))", [id, branchId]);
         if (!rows[0]) throw new HttpError(409, "NOT_SELLABLE", "Offer inactive or outside branch");
         return { ...rows[0], priceVnd: Number(rows[0].priceVnd), currency: "VND" };
     }
@@ -49,13 +49,22 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         const { rows } = await pool.query(`SELECT p.id AS "packageId",p.code AS "packageCode",p.name AS "packageName",
           c.id AS "courseId",c.code AS "courseCode",c.name AS "courseName",c.goal,c.description,c.level,
           c.delivery_modes AS "deliveryModes",c.branch_ids AS "branchIds",p.price_vnd AS "priceVnd",
-          p.session_count AS "sessionCount",(c.status='active' AND p.status='active' AND p.price_vnd>0) AS sellable
+          p.session_count AS "sessionCount",(c.status='active' AND p.status='active' AND p.price_vnd>0 AND c.code NOT LIKE 'OER-%') AS sellable
           FROM course_packages p JOIN courses c ON c.id=p.course_id
           WHERE p.status<>'draft' AND c.status<>'draft' AND p.effective_at<=statement_timestamp()
           AND c.effective_at<=statement_timestamp() AND ($1::uuid IS NULL AND p.status='active' AND c.status='active' OR p.id=$1)
           ORDER BY c.name,p.name,p.id`, [id ?? null]);
         const offers = rows.map(row => ({ ...row, priceVnd: Number(row.priceVnd) }));
         if (id && !offers.length) throw new HttpError(404, "NOT_FOUND", "Không tìm thấy gói học.");
+        if (id && req.query.outline === "1") {
+            const { rows: curricula } = await pool.query<{ published_modules: CurriculumModule[] }>(
+                "SELECT published_modules FROM course_curricula WHERE course_id=$1 AND published_version IS NOT NULL", [rows[0].courseId]);
+            const outline: PublicOfferDetail["outline"] = (curricula[0]?.published_modules ?? [])
+                .filter(module => module.published)
+                .map(module => ({ title: module.title, lessons: module.lessons.filter(lesson => lesson.published).map(lesson => lesson.title) }));
+            res.json({ data: { ...offers[0], outline } });
+            return;
+        }
         res.json({ data: id ? offers[0] : offers });
     });
     app.get("/public/catalog/quotes/:id", async (req, res) => {
@@ -112,7 +121,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         const { page, pageSize, status, search, branchId, mode, level, goal, minPriceVnd, maxPriceVnd, sellable } = CatalogQuery.parse(delegation ? { ...req.query, branchId: delegation.branchId, status: "active", sellable: "true" } : req.query);
         const budget = minPriceVnd !== undefined || maxPriceVnd !== undefined;
         const where = and(status ? eq(courses.status, status) : undefined, search ? ilike(courses.name, `%${search}%`) : undefined, goal ? ilike(courses.goal, `%${goal}%`) : undefined, level ? eq(courses.level, level) : undefined, branchId ? sql`(cardinality(${courses.branchIds})=0 OR ${branchId}::uuid=ANY(${courses.branchIds}))` : undefined, mode ? sql`${mode}=ANY(${courses.deliveryModes})` : undefined,
-            sellable === "true" ? eq(courses.status, "active") : undefined,
+            sellable === "true" ? and(eq(courses.status, "active"), sql`${courses.code} NOT LIKE 'OER-%'`) : undefined,
             budget || sellable === "true" ? sql`EXISTS(SELECT 1 FROM course_packages p WHERE p.course_id=${courses.id} AND p.status='active' AND p.price_vnd>=${minPriceVnd ?? 0} AND p.price_vnd<=${maxPriceVnd ?? Number.MAX_SAFE_INTEGER})` : undefined);
         const rows = await db
             .select()
@@ -173,7 +182,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
             maxPriceVnd !== undefined ? sql`${coursePackages.priceVnd}<=${maxPriceVnd}` : undefined,
             sellable === "true" ? eq(coursePackages.status, "active") : undefined,
             sql`EXISTS(SELECT 1 FROM courses c WHERE c.id=${coursePackages.courseId}
-              AND (${sellable}='false' OR c.status='active')
+              AND (${sellable}='false' OR (c.status='active' AND c.code NOT LIKE 'OER-%'))
               AND (${goal ?? null}::text IS NULL OR c.goal ILIKE ${`%${goal ?? ""}%`})
               AND (${level ?? null}::text IS NULL OR c.level=${level ?? null})
               AND (${mode ?? null}::text IS NULL OR ${mode ?? null}=ANY(c.delivery_modes))
@@ -209,7 +218,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
     app.get("/api/v1/packages/:id/quote", async (req, res) => {
         const id = IdParam.parse(req.params.id);
         const branchId = principal(res).delegation?.branchId ?? null;
-        const { rows } = await pool.query("SELECT p.id AS \"packageId\",p.course_id AS \"courseId\",p.price_vnd AS \"priceVnd\",p.session_count AS \"sessionCount\",p.policy_version AS \"packageVersion\",c.policy_version AS \"courseVersion\",p.policy_text AS \"packagePolicy\",c.policy_text AS \"coursePolicy\",p.effective_at AS \"effectiveAt\",statement_timestamp() AS \"quotedAt\" FROM course_packages p JOIN courses c ON c.id=p.course_id WHERE p.id=$1 AND p.status='active' AND c.status='active' AND ($2::uuid IS NULL OR cardinality(c.branch_ids)=0 OR $2::uuid=ANY(c.branch_ids))", [id, branchId]);
+        const { rows } = await pool.query("SELECT p.id AS \"packageId\",p.course_id AS \"courseId\",p.price_vnd AS \"priceVnd\",p.session_count AS \"sessionCount\",p.policy_version AS \"packageVersion\",c.policy_version AS \"courseVersion\",p.policy_text AS \"packagePolicy\",c.policy_text AS \"coursePolicy\",p.effective_at AS \"effectiveAt\",statement_timestamp() AS \"quotedAt\" FROM course_packages p JOIN courses c ON c.id=p.course_id WHERE p.id=$1 AND p.status='active' AND c.status='active' AND c.code NOT LIKE 'OER-%' AND ($2::uuid IS NULL OR cardinality(c.branch_ids)=0 OR $2::uuid=ANY(c.branch_ids))", [id, branchId]);
         if (!rows[0] && branchId) throw new HttpError(403, "FORBIDDEN", "Offer outside delegated branch or inactive");
         if (!rows[0]) throw new HttpError(409, "NOT_SELLABLE", "Course/package not active");
         res.json({ data: { ...rows[0], priceVnd: Number(rows[0].priceVnd), currency: "VND" } });

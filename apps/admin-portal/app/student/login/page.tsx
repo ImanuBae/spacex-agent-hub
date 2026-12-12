@@ -1,12 +1,18 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { studentDestination } from "../../../lib/student-destination";
 import LoginEntry from "../../landing/LoginEntry";
 import { inter } from "../../ui/fonts";
 
 export default function StudentLogin() {
   const router = useRouter();
+  const query = useSearchParams();
+  const destination = studentDestination(query.get("next"));
+  const packageId = query.get("package");
+  const registration = packageId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(packageId)
+    ? `/khoa-hoc/${packageId}#course-registration` : "/student/register";
   const [email, setEmail] = useState(""), [code, setCode] = useState("");
   const [expiresAt, setExpiresAt] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [submitLabel, busyLabel] = expiresAt
@@ -19,7 +25,7 @@ export default function StudentLogin() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Chưa xác minh được đăng nhập.");
       setCode("");
-      if (action === "verify") router.replace("/student");
+      if (action === "verify") router.replace(destination);
       else setExpiresAt(body.data.expiresAt);
     } catch (e) { setError(e instanceof Error ? e.message : "Lỗi kết nối"); }
     finally { setBusy(false); }
@@ -54,7 +60,8 @@ export default function StudentLogin() {
           {expiresAt && <button className="entry-back justify-self-start" type="button" disabled={busy}
             onClick={() => { setExpiresAt(""); setCode(""); setError(""); }}>Yêu cầu mã mới</button>}
         </form>
-        <p className="entry-help"><Link href="/student/register">Đăng ký học</Link> · <Link href="/student/forgot-password">Trợ giúp đăng nhập</Link></p>
+        {destination.startsWith("/student/hoc-lieu/OER-") && <p className="entry-help">Chưa được cấp quyền học liệu? <Link href="/lien-he">Liên hệ tư vấn</Link></p>}
+        <p className="entry-help"><Link href={registration} scroll={registration === "/student/register"}>Đăng ký học</Link> · <Link href="/student/forgot-password">Trợ giúp đăng nhập</Link></p>
         <p className="entry-help"><Link href="/login">Đăng nhập nhân viên</Link></p>
       </LoginEntry>
     </div>

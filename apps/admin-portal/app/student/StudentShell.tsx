@@ -8,6 +8,7 @@ import HubIcon from "../dashboard/components/HubIcon";
 import { inter } from "../ui/fonts";
 import { ErrorMessage } from "../dashboard/components/OperationUI";
 import type { StudentAccount, StudentNotice } from "../../lib/student-portal";
+import { studentLoginPath } from "../../lib/student-destination";
 import { useStudentResource } from "./portal-data";
 import "../ui/orbit.css";
 
@@ -75,17 +76,21 @@ function Workspace({ children }: { children: ReactNode }) {
   const online = useOnline();
   const notices = useStudentResource<StudentNotice[]>(account ? "notifications" : undefined, 30000);
   const unread = notices.data?.filter(notice => !notice.readAt).length ?? 0;
+  const loginPath = studentLoginPath(pathname);
 
   useEffect(() => {
     const controller = new AbortController();
-    const expired = () => router.replace("/student/session-expired");
+    const expired = () => {
+      const destination = studentLoginPath(window.location.pathname);
+      router.replace(destination === "/student/login" ? "/student/session-expired" : destination);
+    };
     window.addEventListener("hub:unauthorized", expired);
     void (async () => {
       try {
         const response = await fetch("/api/session/me", { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 401) {
-          router.replace("/student/login");
+          router.replace(studentLoginPath(window.location.pathname));
           return;
         }
         if (!response.ok) throw new Error("Chưa kết nối được dịch vụ đăng nhập.");

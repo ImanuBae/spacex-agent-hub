@@ -1,5 +1,7 @@
 # Chạy lại demo tuyển sinh Python cơ bản
 
+Để dựng danh mục Harvard/MIT và Cổng học viên với tài khoản demo, dùng project riêng theo [Runbook demo LMS](runbook-demo-lms.md).
+
 Quy trình dùng dữ liệu tổng hợp trong stack cô lập trên Windows với Docker Desktop. Mỗi lệnh nghiệm thu tạo dự án Docker, PostgreSQL, RabbitMQ, n8n, Portal và dữ liệu mới. Portal chạy HTTP trên localhost ở chế độ production. Adapter SePay nhận webhook có chữ ký kiểm thử, QR là ảnh fixture và OTP đi vào mailbox nội bộ.
 
 ## Chuẩn bị từ checkout sạch
@@ -45,13 +47,13 @@ Credential loại `httpCustomAuth`, chứa `body.clientId` và `body.clientSecre
 
 Chạy `node scripts/test-n8n06.mjs --case=SELF-REGISTRATION --headed` để mở Edge và phát lại các bước sau với thao tác chậm hơn.
 
-1. Từ trang chủ mở danh mục, vào **Python cơ bản**, chọn một trong hai lớp và xác nhận thông tin học viên. WF‑05 tạo giữ chỗ, yêu cầu thanh toán và QR. Reload để thấy cùng yêu cầu thanh toán.
+1. Mở **Đăng ký học** (`/student/register`) trên Portal demo, chọn **Python cơ bản**, chọn một trong hai lớp và xác nhận thông tin học viên. WF‑05 tạo giữ chỗ, yêu cầu thanh toán và QR. Tải lại trang để thấy cùng yêu cầu thanh toán.
 2. Harness gửi hai lần cùng một webhook SePay có chữ ký. Trình duyệt đợi trạng thái xác nhận chỗ rồi WF‑06 chốt đăng ký. Receipt đối chiếu một ledger, một đăng ký đã xác nhận và một ghế đã chốt.
-3. Gửi OTP và xác minh bằng mailbox tổng hợp. Trong Student Portal, mở **Yêu cầu**, xem lịch đúng lớp, mở liên kết vào lớp và vào **Học liệu → Python cơ bản → Tài nguyên**. Liên kết vào lớp trỏ tới đích fixture. WF‑10 phát thông báo Portal sau khi xác minh.
+3. Gửi OTP và xác minh bằng mailbox tổng hợp. Sau xác minh, Portal mở học liệu của **Python cơ bản**. Dùng **Yêu cầu** để xem đăng ký và lịch đúng lớp. Liên kết vào lớp trỏ tới đích fixture. WF‑10 phát thông báo Portal sau khi xác minh.
 4. Trình diễn hết hạn bằng ca tự động. Harness đặt thời điểm hết hạn của hold, Enrollment và Payment về quá khứ, WF‑07 chạy deadline. UI bỏ QR, số chỗ trở về ban đầu và khoản chuyển thử đến muộn vào đối soát.
 5. Ca dùng phiên của học viên thứ hai để kiểm chặn dữ liệu đơn hàng và học liệu Python. `N8N06-BROWSER` kiểm thêm lịch, hóa đơn mô phỏng, quyền sở hữu, điều chỉnh và thông báo.
 
-Mỗi lượt in đường dẫn `PRIVATE_ARTIFACTS`. Xem `acceptance-cases.json` để đọc kết quả từng ca và chỉ số đối chiếu, `evidence.json` để kiểm thông tin runtime, migration và cleanup. Báo cáo bàn giao ghi riêng đường dẫn ảnh đã che dữ liệu. Tệp env, mailbox, credential và execution raw nằm trong thư mục riêng của lượt chạy. Harness dừng process/container của lượt đó và giữ volume để đối chiếu.
+Mỗi lượt in đường dẫn `PRIVATE_ARTIFACTS`. Mở `acceptance-cases.json` để đọc kết quả từng ca và `evidence.json` để kiểm source, migration và quá trình dừng project. Các ca đăng ký được ghi `ACCEPT_LOCAL` sau khi toàn bộ kiểm tra của lượt chạy hoàn tất. Tệp env, mailbox, credential và execution raw nằm trong thư mục riêng của lượt chạy. Harness dừng tiến trình và container của lượt đó và giữ volume để đối chiếu.
 
 ## Staging, Facebook và Zalo
 

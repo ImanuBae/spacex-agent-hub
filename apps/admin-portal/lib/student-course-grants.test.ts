@@ -45,6 +45,18 @@ describe("student library access", () => {
     expect(gatewayFetch).not.toHaveBeenCalled();
   });
 
+  it("requires a grant for open courses listed with a simulated price", async () => {
+    vi.stubEnv("STUDENT_COURSE_GRANTS", JSON.stringify({ "student-one": ["OER-CODE-CS50P"] }));
+    vi.stubEnv("CATALOG_LEARNING_SECRET", "");
+    vi.mocked(gatewayFetch).mockResolvedValue(Response.json({ data: [
+      { packageId: "open", courseCode: "OER-CODE-CS50P", sellable: false },
+    ] }));
+    session();
+    expect((await GET(request("?course=OER-CODE-CS50P"))).status).toBe(200);
+    session({ ...student, id: "student-two" });
+    expect((await GET(request("?course=OER-CODE-CS50P"))).status).toBe(403);
+  });
+
   it("requires a live student session", async () => {
     vi.mocked(authenticatedFetch).mockResolvedValue(new Response(null, { status: 401 }));
     expect((await GET(request())).status).toBe(401);

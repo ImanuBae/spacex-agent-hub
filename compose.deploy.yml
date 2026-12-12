@@ -57,6 +57,7 @@ services:
     stop_grace_period: 2m
     environment:
       PGCTLTIMEOUT: '300'
+      POSTGRES_INITDB_ARGS: --sync-method=syncfs
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing Postgres administrator password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -341,6 +342,8 @@ services:
       DEMO_STUDENT_EMAIL: ${DEMO_STUDENT_EMAIL:-}
       DEMO_STUDENT_ID: ${DEMO_STUDENT_ID:-}
       DEMO_LOAD_STUDENTS: ${DEMO_LOAD_STUDENTS:-false}
+      DEMO_OPEN_COURSES: ${DEMO_OPEN_COURSES:-false}
+      DEMO_UNGRANTED_STUDENT_ID: ${DEMO_UNGRANTED_STUDENT_ID:-}
       CHAT_BRANCH_ID: ${CHAT_BRANCH_ID:?}
 
 volumes:

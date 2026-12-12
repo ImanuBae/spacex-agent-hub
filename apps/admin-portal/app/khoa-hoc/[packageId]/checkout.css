@@ -60,6 +60,13 @@
 .offer-syllabus li { border-block-end: 1px solid var(--line); padding: 12px 0 12px 6px; }
 .offer-syllabus h3 { font-weight: 650; }
 .offer-syllabus p { margin-top: 3px; }
+.offer-syllabus summary { cursor: pointer; min-height: 44px; padding-block: 8px; font-weight: 650; }
+.offer-syllabus details ol { list-style: decimal; padding-inline-start: 1.5em; }
+.offer-syllabus details li { padding-block: 4px; border: 0; }
+.offer-related a, .offer-heading .sp-text-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.offer-related a { display: inline-block; padding-block: 10px; }
+.offer-heading .checkout-actions + p { margin-top: 12px; }
+#course-registration { scroll-margin-top: 1rem; }
 .offer-syllabus li::marker, .offer-outcomes li::marker { color: var(--accent); }
 .checkout-panel {
   min-width: 0;

@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const pythonCourseCode = "DEMO-PYTHON";
 export const pythonLegacyLessons = ["lists", "loops", "csv"] as const;
+export const openCoursePrefix = "OER-";
+export const isOpenCourse = (code: string) => code.startsWith(openCoursePrefix);
+export const hasManagedLearning = (code: string) => code === pythonCourseCode || isOpenCourse(code);
 const lessonId = z.union([z.uuid(), z.enum(pythonLegacyLessons)]);
 const version = z.number().int().min(0).max(2147483646);
 const item = {

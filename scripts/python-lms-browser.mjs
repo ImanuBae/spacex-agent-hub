@@ -41,7 +41,8 @@ export async function pythonLmsBrowser({ h, browser, page, other, granted, stude
 
   const sysAdmin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await staffLogin(sysAdmin, origin, lmsAdmin, password, "courses");
-  await sysAdmin.getByRole("button", { name: "Giáo trình", exact: true }).click();
+  await sysAdmin.locator(".catalog-course").filter({ has: sysAdmin.getByRole("heading", { name: "Python cơ bản", exact: true }) })
+    .getByRole("button", { name: "Giáo trình", exact: true }).click();
   const dialog = sysAdmin.getByRole("dialog", { name: "Giáo trình Python cơ bản", exact: true });
   const button = (name) => dialog.getByRole("button", { name, exact: true });
   const input = (name) => dialog.getByLabel(name, { exact: true });

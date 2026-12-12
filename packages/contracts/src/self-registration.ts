@@ -26,6 +26,10 @@ export interface PublicOffer {
   branchIds: string[]; priceVnd: number; sessionCount: number; sellable: boolean;
 }
 
+export type PublicOfferDetail = PublicOffer & {
+  outline: { title: string; lessons: string[] }[];
+};
+
 export interface PublicClass {
   id: string; branchId: string; courseId: string; packageId: string;
   code: string; name: string; mode: string; version: number;

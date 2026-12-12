@@ -1,6 +1,15 @@
 export const levels: Record<string, string> = { beginner: "Cơ bản", intermediate: "Trung cấp", advanced: "Nâng cao" };
 export const modes: Record<string, string> = { online: "Trực tuyến", onsite: "Tại phòng" };
 
+const topics: Record<string, string> = {
+  "DEMO-PYTHON": "Lập trình", "DEMO-SQL": "Dữ liệu", "DEMO-POWER-BI": "Dữ liệu",
+  "DEMO-FIGMA": "Thiết kế", "DATA-ANALYSIS": "Dữ liệu", "GRAPHIC-DESIGN": "Thiết kế",
+  "OER-CODE": "Lập trình", "OER-DATA": "Dữ liệu", "OER-MATH": "Toán", "OER-BIZ": "Kinh doanh",
+};
+export function courseTopic(code: string) {
+  return topics[code.startsWith("OER-") ? code.split("-").slice(0, 2).join("-") : code];
+}
+
 type Roadmap = {
   audience: string;
   outcomes: string[];

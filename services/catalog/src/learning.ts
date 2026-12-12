@@ -4,7 +4,7 @@ import { z } from "zod";
 import { allowRoles } from "@spacex/auth";
 import { HttpError, requireServiceSecret } from "@spacex/http";
 import {
-  CurriculumInput, LearningUpdate, pythonCourseCode, pythonLegacyLessons,
+  CurriculumInput, LearningUpdate, hasManagedLearning, pythonCourseCode, pythonLegacyLessons,
   type Curriculum, type CurriculumModule, type LearningChange, type LearningProgress,
 } from "@spacex/contracts";
 
@@ -20,12 +20,13 @@ const legacyIds = new Set<string>(pythonLegacyLessons);
 const notFound = () => new HttpError(404, "NOT_FOUND", "Không tìm thấy bài học hoặc giáo trình.");
 const stale = () => new HttpError(409, "LEARNING_VERSION_CHANGED", "Dữ liệu đã thay đổi. Tải phiên bản mới rồi thử lại.");
 
-function progressAfter(progress: LearningProgress, change: LearningChange, modules: CurriculumModule[]) {
+function progressAfter(progress: LearningProgress, change: LearningChange, modules: CurriculumModule[], legacy: boolean) {
   const now = Date.now();
   const lessonId = change.kind === "import" ? change.last : change.lessonId;
   const lesson = modules.flatMap(module => module.lessons).find(item => item.id === lessonId);
-  if (!lesson && !legacyIds.has(lessonId)) throw notFound();
+  if (!lesson && !(legacy && legacyIds.has(lessonId))) throw notFound();
   if (change.kind === "import") {
+    if (!legacy) throw notFound();
     if (progress.version !== 0) throw stale();
     return {
       last: change.last, at: now,
@@ -70,7 +71,9 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
     next();
   };
   async function course(client: Pick<Pool, "query">, courseId: string) {
-    if (!(await client.query("SELECT id FROM courses WHERE id=$1 AND code=$2", [courseId, pythonCourseCode])).rowCount) throw notFound();
+    const { rows: [row] } = await client.query<{ code: string }>("SELECT code FROM courses WHERE id=$1", [courseId]);
+    if (!row || !hasManagedLearning(row.code)) throw notFound();
+    return row.code;
   }
 
   app.get(catalogue, director, async (req, res) => {
@@ -100,11 +103,10 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
 
   app.get(learner, internal, async (req, res) => {
     const courseId = id.parse(req.params.courseId), accountId = id.parse(req.params.accountId);
-    const { rows: [row] } = await pool.query<{ modules: CurriculumModule[] | null; progress: LearningProgress | null; version: number | null }>(
-      "SELECT c.published_modules AS modules,p.progress,p.version FROM courses s LEFT JOIN course_curricula c ON c.course_id=s.id " +
-      "LEFT JOIN course_learning_progress p ON p.course_id=s.id AND p.account_id=$2 WHERE s.id=$1 AND s.code=$3",
-      [courseId, accountId, pythonCourseCode]);
-    if (!row) throw notFound();
+    const { rows: [row] } = await pool.query<{ code: string; modules: CurriculumModule[] | null; progress: LearningProgress | null; version: number | null }>(
+      "SELECT s.code,c.published_modules AS modules,p.progress,p.version FROM courses s LEFT JOIN course_curricula c ON c.course_id=s.id " +
+      "LEFT JOIN course_learning_progress p ON p.course_id=s.id AND p.account_id=$2 WHERE s.id=$1", [courseId, accountId]);
+    if (!row || !hasManagedLearning(row.code)) throw notFound();
     res.json({ data: { modules: row.modules ?? [], progress: row.progress ? { ...row.progress, version: row.version } : empty } });
   });
   app.put(learner, internal, async (req, res) => {
@@ -112,7 +114,7 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
     const { version, change } = LearningUpdate.parse(req.body);
     const serialized = JSON.stringify(change);
     const data = await transaction(pool, async client => {
-      await course(client, courseId);
+      const code = await course(client, courseId);
       const { rows: [curriculum] } = await client.query<{ published_modules: CurriculumModule[] }>(
         "SELECT published_modules FROM course_curricula WHERE course_id=$1 FOR SHARE", [courseId]);
       await client.query("INSERT INTO course_learning_progress(course_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [courseId, accountId]);
@@ -121,7 +123,7 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
         [courseId, accountId, serialized]);
       const replay = version + 1 === row.version && row.replay;
       if (!replay && row.version !== version) throw stale();
-      const progress = progressAfter({ ...row.progress, version }, change, curriculum?.published_modules ?? []);
+      const progress = progressAfter({ ...row.progress, version }, change, curriculum?.published_modules ?? [], code === pythonCourseCode);
       if (replay) return { ...row.progress, version: row.version };
       await client.query("UPDATE course_learning_progress SET version=version+1,progress=$3,last_change=$4 WHERE course_id=$1 AND account_id=$2",
         [courseId, accountId, JSON.stringify(progress), serialized]);

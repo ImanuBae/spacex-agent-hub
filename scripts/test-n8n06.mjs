@@ -100,7 +100,7 @@ await withN8n06Runtime(async h=>{
 
   async function offer({capacity=3,status="OPEN",priceVnd=100000,seededOffer}={}){
     const tag=`DEMO-${++sequence}`;
-    const course=seededOffer ? {id:seededOffer.courseId,name:seededOffer.courseName,goal:seededOffer.goal} : await api("catalog","/api/v1/courses","POST",{code:tag,name:tag,goal:"DEMO local acceptance",level:"beginner",deliveryModes:["online"],branchIds:[branch],priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
+    const course=seededOffer ? {id:seededOffer.courseId,code:seededOffer.courseCode,name:seededOffer.courseName,goal:seededOffer.goal} : await api("catalog","/api/v1/courses","POST",{code:tag,name:tag,goal:"DEMO local acceptance",level:"beginner",deliveryModes:["online"],branchIds:[branch],priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
     const pkg=seededOffer ? {id:seededOffer.packageId,name:seededOffer.packageName,priceVnd:seededOffer.priceVnd,sessionCount:seededOffer.sessionCount} : await api("catalog","/api/v1/packages","POST",{courseId:course.id,code:tag,name:tag,sessionCount:1,priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
     const classId=randomUUID(),teacher=randomUUID();
     // Fixture is a valid, labelled Class input; every enrollment/hold/QR/commit below uses the real API.
@@ -206,6 +206,6 @@ await withN8n06Runtime(async h=>{
   await runN8n05WorkflowCases({h,evidence,test,request,api,offer,customer,preview,confirm,claim,authorize,finish,step,purchase,webhook,staff,second,director,accountant,outsider,branch,otherBranch,worker,password});
   }
   assert(!targeted||[...selected].every(id=>evidence.cases.some(row=>row.id===id)),"Selection contains unknown case IDs");
-  evidence.decision="NOT_ACCEPTED";evidence.completedAt=new Date().toISOString();await save();
+  evidence.completedAt=new Date().toISOString();
   evidence.sourceHashes={};for(const file of ["services/enrollment/src/app.ts","services/payment/src/app.ts","services/identity/src/machine.ts","services/class-schedule/src/app.ts","services/crm/src/app.ts","services/conversation/src/app.ts","scripts/test-n8n05.mjs"]){evidence.sourceHashes[file]=sha(await readFile(file));}
 },evidence,bindings,{provenanceFile:restoreDrill||erasure?"docs/runbook-wf12.md":operations?"docs/n8n-workflows.md":followUp?"docs/acceptance-portal-wf11.md":selfRegistration?"docs/runbook-demo-python.md":"docs/ban-giao-n8n-06.md",args,reporting,operations:operations||restoreDrill,erasure,selfRegistration,learning});

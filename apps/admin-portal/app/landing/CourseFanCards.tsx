@@ -1,6 +1,6 @@
 "use client";
 
-import type { PublicOffer } from "@spacex/contracts";
+import { isOpenCourse, type PublicOffer } from "@spacex/contracts";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Link from "next/link";
@@ -65,7 +65,7 @@ export default function CourseFanCards({ courses }: { courses: PublicOffer[][] }
                     <span className="course-fan-card-copy">
                       <span className="course-fan-level">{levels[level] ?? level}</span>
                       <strong>{courseName}</strong>
-                      <span className="course-fan-fee">{packages.length > 1 ? "Từ " : ""}{money(fee)}</span>
+                      <span className="course-fan-fee">{isOpenCourse(courseCode) ? "Học liệu mở" : (packages.length > 1 ? "Từ " : "") + money(fee)}</span>
                     </span>
                     <span className="course-fan-arrow" aria-hidden="true">↗</span>
                   </span>
@@ -89,9 +89,9 @@ export default function CourseFanCards({ courses }: { courses: PublicOffer[][] }
                 <li key={offer.packageId}>
                   <div>
                     <h4>{offer.packageName}</h4>
-                    <p>{offer.sessionCount} buổi · {offer.deliveryModes.map(mode => modes[mode] ?? mode).join(" / ")}</p>
+                    <p>{offer.sessionCount} {isOpenCourse(offer.courseCode) ? "bài" : `buổi · ${offer.deliveryModes.map(mode => modes[mode] ?? mode).join(" / ")}`}</p>
                   </div>
-                  <strong>{money(offer.priceVnd)}</strong>
+                  {!isOpenCourse(offer.courseCode) && <strong>{money(offer.priceVnd)}</strong>}
                   <Link href={`/khoa-hoc/${offer.packageId}`} onNavigate={() => dialog.current?.close()}>
                     Xem chi tiết gói học <span aria-hidden="true">↗</span><span className="sr-only"> {offer.packageName}</span>
                   </Link>

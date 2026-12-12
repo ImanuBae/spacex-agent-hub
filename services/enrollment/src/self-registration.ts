@@ -87,6 +87,7 @@ export function registerSelfRegistration(app: Express, pool: Pool, config: Enrol
 
   app.get(`${root}/classes/:packageId`, async (req, res) => {
     const offer = await read<PublicOffer>(config.catalogUrl, `/api/v1/public-offers/${id.parse(req.params.packageId)}`);
+    if (offer.sellable) enabled();
     res.set("cache-control", "no-store").json({ data: await classes(offer) });
   });
   app.post(`${root}/preview`, async (req, res) => {

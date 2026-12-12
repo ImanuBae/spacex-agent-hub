@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { dateTime, money, OperationError } from "../../../lib/services/classes";
 import { ChatButton } from "../../chat/ChatWidget";
+import { studentCoursePath } from "../../../lib/student-destination";
 import { checkoutApi, checkoutRequest, type Attempt, type Preview } from "./checkout-api";
 import CheckoutProgress from "./CheckoutProgress";
 
@@ -23,7 +24,7 @@ type Order = Preview & {
   payment: { id: string; reference: string; adapter: string; moneyStatus: string; qrImageDataUrl?: string; qrImageUrl?: string } | null;
 };
 
-function VerifyEmail({ attempt }: { attempt: Attempt }) {
+function VerifyEmail({ attempt, courseCode }: { attempt: Attempt; courseCode: string }) {
   const router = useRouter();
   const [expiresAt, setExpiresAt] = useState("");
   const [code, setCode] = useState("");
@@ -47,7 +48,7 @@ function VerifyEmail({ attempt }: { attempt: Attempt }) {
       });
       if (action === "verify") {
         sessionStorage.removeItem(storage);
-        router.push("/student");
+        router.replace(studentCoursePath(courseCode));
       } else {
         sessionStorage.setItem(storage, data.expiresAt);
         setExpiresAt(data.expiresAt); setCode("");
@@ -78,7 +79,7 @@ function VerifyEmail({ attempt }: { attempt: Attempt }) {
   </div>;
 }
 
-export default function CheckoutOrder({ attempt, resume, reset }: { attempt: Attempt; resume: () => void; reset: () => void }) {
+export default function CheckoutOrder({ attempt, courseCode, resume, reset }: { attempt: Attempt; courseCode: string; resume: () => void; reset: () => void }) {
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState("");
   const [readCount, setReadCount] = useState(0);
@@ -141,7 +142,7 @@ export default function CheckoutOrder({ attempt, resume, reset }: { attempt: Att
     </div>}
     {order?.status === "CONFIRMED" && <>
       {payment?.moneyStatus === "MATCHED_WITH_EXCESS" && <p>Khoản chuyển dư đang được đối soát.</p>}
-      <VerifyEmail attempt={attempt} />
+      <VerifyEmail attempt={attempt} courseCode={courseCode} />
     </>}
     {order?.status !== "CONFIRMED" && <div className="checkout-actions">
       <button type="button" className="btn btn-outline" onClick={() => setReadCount(current => current + 1)}>Cập nhật trạng thái</button>

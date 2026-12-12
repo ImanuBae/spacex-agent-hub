@@ -5,6 +5,7 @@ import Link from "next/link";
 import { SelfRegistrationPerson, type PublicClass, type PublicOffer } from "@spacex/contracts";
 import { dateTime, money, OperationError } from "../../../lib/services/classes";
 import { ChatButton } from "../../chat/ChatWidget";
+import { studentCoursePath, studentLoginPath } from "../../../lib/student-destination";
 import CheckoutOrder from "./CheckoutOrder";
 import CheckoutProgress from "./CheckoutProgress";
 import { checkoutApi, checkoutRequest, type Attempt, type Preview } from "./checkout-api";
@@ -51,6 +52,16 @@ export default function Checkout({ offer, classes }: { offer: PublicOffer; class
     }
     setReady(true);
   }, [storage]);
+
+  useEffect(() => {
+    if (!ready || order || window.location.hash !== "#course-registration") return;
+    const frame = requestAnimationFrame(() => {
+      const registration = document.getElementById("course-registration");
+      registration?.focus({ preventScroll: true });
+      registration?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, order]);
 
   function move(next: typeof phase) {
     setPhase(next);
@@ -122,7 +133,7 @@ export default function Checkout({ offer, classes }: { offer: PublicOffer; class
     move(available.length ? "form" : "classes");
   }
   if (!ready) return <section className="checkout-panel"><p role="status">Đang kiểm tra đăng ký…</p></section>;
-  if (order) return <CheckoutOrder attempt={order} resume={() => { setOrder(undefined); move(preview ? "review" : "form"); }} reset={reset} />;
+  if (order) return <CheckoutOrder attempt={order} courseCode={offer.courseCode} resume={() => { setOrder(undefined); move(preview ? "review" : "form"); }} reset={reset} />;
 
   const classInfo = available.find(cls => cls.id === classId);
   return <section className="checkout-panel" aria-labelledby="checkout-title" aria-busy={busy}>
@@ -196,6 +207,6 @@ export default function Checkout({ offer, classes }: { offer: PublicOffer; class
         <button className="btn btn-outline" type="button" disabled={busy} onClick={() => move("form")}>Sửa thông tin</button>
       </div>
     </form>}
-    {phase === "classes" && <p className="checkout-login"><Link href="/student/login">Đăng nhập cổng học viên</Link></p>}
+    {phase === "classes" && <p className="checkout-login"><Link href={`${studentLoginPath(studentCoursePath(offer.courseCode))}${available.length ? "&package=" + offer.packageId : ""}`}>Đã có quyền? Đăng nhập để mở khóa học</Link></p>}
   </section>;
 }

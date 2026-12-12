@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { LearningUpdate, pythonCourseCode, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
+import { LearningUpdate, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
 import { apiError, authenticatedFetch, checkOrigin, gatewayFetch } from "../../../lib/server-session";
 import { grantedCourseCodes, practiceSessions } from "../../../lib/student-course-grants";
 import { studentLessons, studentQuiz, type Lesson } from "../../../lib/student-lessons";
@@ -53,7 +53,7 @@ async function courseAccess(requested: string | null) {
     const entitledOffers = [...offers.filter(offer => packages.has(offer.packageId)), ...unlisted.flat()];
     for (const { packageId, courseId, courseCode, courseName, goal, description, sellable } of [...entitledOffers, ...offers]) {
       if ((requested && courseCode !== requested) || courses.has(courseCode)) continue;
-      const manuallyGranted = sellable && grants.has(courseCode);
+      const manuallyGranted = grants.has(courseCode) && (sellable || (isOpenCourse(courseCode) && visiblePackages.has(packageId)));
       if (!manuallyGranted && !packages.has(packageId)) continue;
       const sessions = manuallyGranted && !packages.has(packageId)
         ? practiceSessions(process.env.STUDENT_PRACTICE_SCHEDULES ?? "{}", account.id, courseCode) : [];
@@ -69,7 +69,7 @@ const lessonNotFound = () => apiError(404, "LESSON_NOT_FOUND", "Không tìm th�
 
 function learningRequest(course: AccessCourse, accountId: string, change?: string) {
   const secret = process.env.CATALOG_LEARNING_SECRET;
-  if (course.courseCode !== pythonCourseCode || !secret) return null;
+  if (!hasManagedLearning(course.courseCode) || !secret) return null;
   const url = (process.env.CATALOG_URL ?? "http://127.0.0.1:4001").replace(/\/$/, "");
   return fetch(url + "/internal/learning/" + course.courseId + "/" + accountId, {
     method: change === undefined ? "GET" : "PUT", body: change,
@@ -127,7 +127,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   if (!checkOrigin(request)) return apiError(403, "FORBIDDEN", "Yêu cầu không hợp lệ.");
   const requested = new URL(request.url).searchParams.get("course");
-  if (requested !== pythonCourseCode) return lessonNotFound();
+  if (!requested || !hasManagedLearning(requested)) return lessonNotFound();
   try {
     const access = await courseAccess(requested);
     if (access instanceof Response) return access;
