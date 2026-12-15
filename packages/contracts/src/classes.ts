@@ -91,6 +91,7 @@ export type HoldView = HoldInput & {
 };
 export type ClassView = ClassInput & {
   id: string;
+  selfPaced?: boolean;
   status: "DRAFT" | "PLANNED" | "OPEN" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
   version: number;
   committed: number;

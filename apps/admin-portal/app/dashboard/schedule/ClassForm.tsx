@@ -47,27 +47,30 @@ export default function ClassForm({
   );
   const [error, setError] = useState<unknown>(null),
     [saving, setSaving] = useState(false);
+  const selfPaced = packages.find(item => item.id === packageId)?.selfStudy ?? current?.selfPaced ?? false;
+  const deliveryMode = selfPaced ? "online" : mode;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setSaving(true);
     setError(null);
     try {
+      const cutoff = utcTime(String(f.get("registrationClosesAt")));
       const input = {
         code: String(f.get("code")),
         name: String(f.get("name")),
         courseId,
         packageId,
         branchId,
-        mode,
-        teacherId: f.get("teacherId") || null,
-        roomId: mode === "onsite" ? f.get("roomId") || null : null,
-        onlineUrl: mode === "online" ? f.get("onlineUrl") || null : null,
+        mode: deliveryMode,
+        teacherId: selfPaced ? null : f.get("teacherId") || null,
+        roomId: deliveryMode === "onsite" ? f.get("roomId") || null : null,
+        onlineUrl: deliveryMode === "online" ? f.get("onlineUrl") || null : null,
         capacity: Number(f.get("capacity")),
-        minimumSize: Number(f.get("minimumSize")),
-        registrationClosesAt: utcTime(String(f.get("registrationClosesAt"))),
-        decisionAt: utcTime(String(f.get("decisionAt"))),
-        sessions: sessions.map((s) => ({
+        minimumSize: selfPaced ? 0 : Number(f.get("minimumSize")),
+        registrationClosesAt: cutoff,
+        decisionAt: selfPaced ? cutoff : utcTime(String(f.get("decisionAt"))),
+        sessions: selfPaced ? [] : sessions.map((s) => ({
           startsAt: utcTime(s.startsAt),
           endsAt: utcTime(s.endsAt),
         })),
@@ -178,14 +181,15 @@ export default function ClassForm({
         <Field name="mode" label="Hình thức" error={error}>
           <select
             id="mode"
-            value={mode}
+            value={deliveryMode}
+            disabled={selfPaced}
             onChange={(e) => setMode(e.target.value as "online" | "onsite")}
           >
-            <option value="online">Online</option>
+            <option value="online">{selfPaced ? "Tự học online" : "Online"}</option>
             <option value="onsite">Tại phòng</option>
           </select>
         </Field>
-        <Field name="teacherId" label="Giảng viên" error={error}>
+        {!selfPaced && <Field name="teacherId" label="Giảng viên" error={error}>
           <select
             key={branchId}
             id="teacherId"
@@ -202,8 +206,8 @@ export default function ClassForm({
               ))}
           </select>
           <small>Thiếu giảng viên: bổ sung hồ sơ tại Tổ chức.</small>
-        </Field>
-        {mode === "online" ? (
+        </Field>}
+        {deliveryMode === "online" ? (
           field(
             "onlineUrl",
             "Liên kết online (HTTPS)",
@@ -231,7 +235,7 @@ export default function ClassForm({
           </Field>
         )}
         {field("capacity", "Sức chứa", "number", current?.capacity ?? 20)}
-        {field(
+        {!selfPaced && field(
           "minimumSize",
           "Sĩ số tối thiểu (demo: 0)",
           "number",
@@ -243,13 +247,13 @@ export default function ClassForm({
           "datetime-local",
           current ? localTimeInput(current.registrationClosesAt) : "",
         )}
-        {field(
+        {!selfPaced && field(
           "decisionAt",
           "Hạn quyết định · UTC+7",
           "datetime-local",
           current ? localTimeInput(current.decisionAt) : "",
         )}
-        <section className="span">
+        {!selfPaced && <section className="span">
           <h3>Buổi học · UTC+7</h3>
           <p className="muted">Cần đủ số buổi của gói trước khi OPEN.</p>
           {sessions.map((s, i) => (
@@ -310,7 +314,7 @@ export default function ClassForm({
           >
             Thêm buổi
           </button>
-        </section>
+        </section>}
         <div className="span">
           <ErrorMessage error={error} />
         </div>

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 export const courses = pgTable(
     "courses",
@@ -44,6 +44,7 @@ export const coursePackages = pgTable(
         effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull().defaultNow(),
         name: varchar("name", { length: 200 }).notNull(),
         sessionCount: integer("session_count").notNull(),
+        selfStudy: boolean("self_study").notNull().default(false),
         policyText: text("policy_text").notNull().default(""),
         priceVnd: bigint("price_vnd", { mode: "number" }).notNull(),
         status: varchar("status", { length: 20 }).notNull().default("draft"),

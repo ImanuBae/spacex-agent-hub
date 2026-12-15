@@ -78,13 +78,13 @@ const roomView = (r: Row) => ({
   active: r.active,
 });
 const CONDITIONS = (r: Row, sessions: Row[]) => [
-  ...(!r.teacher_id ? ["Chưa phân công giảng viên"] : []),
+  ...(!r.teacher_id && !r.self_paced ? ["Chưa phân công giảng viên"] : []),
   ...(r.mode === "onsite" && !r.room_id ? ["Chưa có phòng học"] : []),
   ...(r.mode === "online" && !r.online_url
     ? ["Chưa có liên kết học online"]
     : []),
-  ...(sessions.length !== r.session_count
-    ? [`Cần đủ ${r.session_count} buổi theo gói`]
+  ...(sessions.length !== (r.self_paced ? 0 : r.session_count)
+    ? [r.self_paced ? "Lớp tự học không xếp lịch theo buổi" : `Cần đủ ${r.session_count} buổi theo gói`]
     : []),
   ...(sessions.some((s) => s.starts_at <= r.registration_closes_at)
     ? ["Hạn đăng ký phải trước buổi đầu"]
@@ -281,6 +281,8 @@ export function createClassApp(
       | "roomId"
       | "onlineUrl"
       | "capacity"
+      | "minimumSize"
+      | "sessions"
     >,
     req: Request,
     res: Response,
@@ -300,6 +302,8 @@ export function createClassApp(
     ]);
     if (!branch.active || branch.kind !== "branch")
       throw fail("INVALID_BRANCH", "Chọn chi nhánh đang hoạt động");
+    if (p.selfStudy && (input.mode !== "online" || !input.onlineUrl || input.teacherId || input.roomId || input.minimumSize || input.sessions.length))
+      throw fail("INVALID_SELF_STUDY_CLASS", "Lớp tự học cần liên kết online, không xếp lịch theo buổi, và có sĩ số tối thiểu bằng 0");
     const teacher = teachers.find(
       (t) => t.id === input.teacherId && t.branchId === input.branchId,
     );
@@ -331,6 +335,7 @@ export function createClassApp(
     }
     return {
       sessionCount: p.sessionCount,
+      selfPaced: p.selfStudy === true,
       teacherAccountId: teacher?.accountId ?? null,
     };
   }
@@ -377,6 +382,8 @@ export function createClassApp(
       branchId: row.branch_id,
       teacherId: row.teacher_id,
       mode: row.mode,
+      selfPaced: row.self_paced,
+      sessionCount: row.session_count,
       roomId: row.room_id,
       onlineUrl: row.online_url,
       capacity: row.capacity,
@@ -464,7 +471,7 @@ export function createClassApp(
           const cls = await view(c, row);
           if (cls.missingConditions.length) continue;
           classes.push({ id: cls.id, code: cls.code, name: cls.name, branchId: cls.branchId, packageId: cls.packageId,
-            courseId: cls.courseId, mode: cls.mode, version: cls.version, sessionCount: cls.sessions.length,
+            courseId: cls.courseId, mode: cls.mode, version: cls.version, sessionCount: cls.sessionCount, selfPaced: cls.selfPaced,
             startsAt: cls.sessions[0]?.startsAt ?? null, availableSeats: Math.max(0, cls.available) });
         }
         res.json({ data: classes });
@@ -968,7 +975,7 @@ export function createClassApp(
             id = randomUUID();
           const row = (
             await c.query(
-              "INSERT INTO classes(id,code,name,course_id,package_id,branch_id,teacher_id,teacher_account_id,mode,room_id,online_url,capacity,minimum_size,registration_closes_at,decision_at,session_count) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *",
+              "INSERT INTO classes(id,code,name,course_id,package_id,branch_id,teacher_id,teacher_account_id,mode,room_id,online_url,capacity,minimum_size,registration_closes_at,decision_at,session_count,self_paced) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *",
               [
                 id,
                 input.code,
@@ -986,6 +993,7 @@ export function createClassApp(
                 input.registrationClosesAt,
                 input.decisionAt,
                 refs.sessionCount,
+                refs.selfPaced,
               ],
             )
           ).rows[0];
@@ -1043,7 +1051,7 @@ export function createClassApp(
           const row = (
             await c.query(
               `UPDATE classes SET code=$2,name=$3,teacher_id=$4,teacher_account_id=$5,mode=$6,room_id=$7,online_url=$8,capacity=$9,
-                minimum_size=$10,registration_closes_at=$11,decision_at=$12,session_count=$13,version=version+1,
+                minimum_size=$10,registration_closes_at=$11,decision_at=$12,session_count=$13,self_paced=$14,version=version+1,
                 minimum_policy_version=CASE WHEN minimum_size=$10 AND registration_closes_at=$11 AND decision_at=$12 THEN minimum_policy_version END WHERE id=$1 RETURNING *`,
               [
                 id,
@@ -1059,6 +1067,7 @@ export function createClassApp(
                 input.registrationClosesAt,
                 input.decisionAt,
                 refs.sessionCount,
+                refs.selfPaced,
               ],
             )
           ).rows[0];

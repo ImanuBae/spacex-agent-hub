@@ -78,7 +78,7 @@ export default function DemoCatalog({ catalog, nextClasses, registration }: {
                       <h3>{offer.courseName}</h3>
                       <p className="course-package">{offer.packageName}</p>
                       <div className="course-fee">
-                        <strong>{isOpenCourse(offer.courseCode) ? "Học liệu mở" : money(offer.priceVnd)}</strong>
+                        <strong>{isOpenCourse(offer.courseCode) && !offer.selfStudy ? "Học liệu mở" : money(offer.priceVnd)}</strong>
                         <span>{offer.sessionCount} {isOpenCourse(offer.courseCode) ? "bài" : "buổi"}</span>
                       </div>
                       {next?.startsAt && <p className="course-next">Khai giảng {dateTime(next.startsAt)} · Còn {next.availableSeats} chỗ</p>}

@@ -142,12 +142,12 @@ export default function Checkout({ offer, classes }: { offer: PublicOffer; class
     {error && <p className="checkout-error" role="alert">{error}</p>}
     {phase === "classes" && <>
       {available.length > 0 ? <>
-        <p className="checkout-description">Chọn lịch phù hợp để tiếp tục đăng ký.</p>
+        <p className="checkout-description">{offer.selfStudy ? "Chọn lớp tự học để đăng ký. Bạn có thể học theo tiến độ cá nhân." : "Chọn lịch phù hợp để tiếp tục đăng ký."}</p>
         <fieldset className="checkout-classes">
           <legend className="sr-only">Chọn lớp</legend>
           {classes?.map(cls => <label key={cls.id} className="checkout-class">
             <input type="radio" name="class" value={cls.id} checked={classId === cls.id} disabled={!cls.availableSeats} onChange={() => setClassId(cls.id)} />
-            <span><strong>{cls.name}</strong><span>{cls.code} · {cls.mode === "online" ? "Trực tuyến" : "Tại phòng"}</span>
+            <span><strong>{cls.name}</strong><span>{cls.code} · {cls.selfPaced ? "Tự học online" : cls.mode === "online" ? "Trực tuyến" : "Tại phòng"}</span>
               {cls.startsAt && <span>Khai giảng {dateTime(cls.startsAt)}</span>}</span>
             <span>{cls.availableSeats ? `Còn ${cls.availableSeats} chỗ` : "Hết chỗ"}</span>
           </label>)}

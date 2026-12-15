@@ -23,7 +23,7 @@ export interface PublicOffer {
   packageId: string; packageCode: string; packageName: string;
   courseId: string; courseCode: string; courseName: string;
   goal: string; description: string; level: string; deliveryModes: string[];
-  branchIds: string[]; priceVnd: number; sessionCount: number; sellable: boolean;
+  branchIds: string[]; priceVnd: number; sessionCount: number; sellable: boolean; selfStudy?: boolean;
 }
 
 export type PublicOfferDetail = PublicOffer & {
@@ -33,5 +33,5 @@ export type PublicOfferDetail = PublicOffer & {
 export interface PublicClass {
   id: string; branchId: string; courseId: string; packageId: string;
   code: string; name: string; mode: string; version: number;
-  startsAt: string | null; sessionCount: number; availableSeats: number;
+  startsAt: string | null; sessionCount: number; availableSeats: number; selfPaced?: boolean;
 }

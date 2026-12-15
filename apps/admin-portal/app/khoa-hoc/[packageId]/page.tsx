@@ -31,9 +31,10 @@ async function CourseDetails({ params }: { params: Promise<{ packageId: string }
   if (response?.status === 404) notFound();
   const offer: PublicOfferDetail | null = response?.ok ? (await response.json()).data : null;
   const open = offer !== null && isOpenCourse(offer.courseCode);
+  const accessOnly = open && !offer?.selfStudy;
   const topic = offer && courseTopic(offer.courseCode);
   const [classResponse, catalogResponse] = await Promise.all([
-    offer?.sellable && !open ? gatewayFetch(`/api/v1/public-checkouts/classes/${packageId}`).catch(() => null) : null,
+    offer?.sellable ? gatewayFetch(`/api/v1/public-checkouts/classes/${packageId}`).catch(() => null) : null,
     topic ? gatewayFetch("/api/v1/public-offers").catch(() => null) : null,
   ]);
   const classes: PublicClass[] | null = classResponse?.ok ? (await classResponse.json()).data : null;
@@ -58,19 +59,20 @@ async function CourseDetails({ params }: { params: Promise<{ packageId: string }
             <h1 className="public-display">{offer.courseName}</h1>
             <p>{offer.goal || offer.description}</p>
             <dl className="offer-facts">
-              {!open && <div><dt>Học phí</dt><dd>{money(offer.priceVnd)}</dd></div>}
+              {!accessOnly && <div><dt>Học phí</dt><dd>{money(offer.priceVnd)}</dd></div>}
               <div><dt>Thời lượng</dt><dd>{offer.sessionCount} {open ? "bài" : "buổi"}</dd></div>
-              <div><dt>Hình thức</dt><dd>{offer.deliveryModes.map(mode => modes[mode] ?? mode).join(" / ")}</dd></div>
+              <div><dt>Hình thức</dt><dd>{offer.selfStudy ? "Tự học online" : offer.deliveryModes.map(mode => modes[mode] ?? mode).join(" / ")}</dd></div>
             </dl>
             <div className="checkout-actions">
-              {open
+              {accessOnly
                 ? <Link className="btn btn-primary" href={studentCoursePath(offer.courseCode)}>Đăng nhập để mở học liệu</Link>
                 : available ? <a className="btn btn-primary" href="#course-registration">Đăng ký học</a>
                   : <Link className="btn btn-primary" href="/lien-he">Tư vấn lịch lớp</Link>}
+              {open && !accessOnly && <Link className="btn btn-outline" href={studentCoursePath(offer.courseCode)}>Mở học liệu đã có quyền</Link>}
               {(roadmap || outline.length > 0) && <a className="btn btn-outline" href="#offer-roadmap">Xem nội dung khóa học <span aria-hidden="true">↓</span></a>}
             </div>
-            {open && <p>Chưa có quyền học? <Link className="sp-text-link" href="/lien-he">Liên hệ trung tâm để được hướng dẫn cấp quyền.</Link></p>}
-            {!open && !available && <p>{!offer.sellable ? "Gói học hiện ngừng nhận đăng ký." : !classes ? "Chưa kiểm tra được lịch lớp." : classes.length ? "Các lớp hiện đã hết chỗ." : "Chưa có lớp nhận đăng ký."}</p>}
+            {accessOnly && <p>Chưa có quyền học? <Link className="sp-text-link" href="/lien-he">Liên hệ trung tâm để được hướng dẫn cấp quyền.</Link></p>}
+            {!accessOnly && !available && <p>{!offer.sellable ? "Gói học hiện ngừng nhận đăng ký." : !classes ? "Chưa kiểm tra được lịch lớp." : classes.length ? "Các lớp hiện đã hết chỗ." : "Chưa có lớp nhận đăng ký."}</p>}
           </div>
           <CourseCover code={offer.courseCode} />
         </header>
@@ -99,7 +101,7 @@ async function CourseDetails({ params }: { params: Promise<{ packageId: string }
               {related.map(row => <li key={row.courseId}><Link href={`/khoa-hoc/${row.packageId}`}>{row.courseName}</Link></li>)}
             </ul></section>}
           </div>
-          {open
+          {accessOnly
             ? <aside className="checkout-panel"><h2>Nhận quyền học liệu</h2><p>Liên hệ trung tâm và cho biết tên khóa học để được hướng dẫn cấp quyền. Khi đã có quyền, đăng nhập bằng email đã xác minh để mở bài giảng.</p><ChatButton className="btn btn-outline">Hỏi tư vấn</ChatButton></aside>
             : <div id="course-registration" tabIndex={-1}><Checkout offer={offer} classes={classes} /></div>}
         </div>

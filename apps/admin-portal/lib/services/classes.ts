@@ -6,6 +6,7 @@ export type Package = {
   code: string;
   name: string;
   sessionCount: number;
+  selfStudy?: boolean;
   priceVnd: number;
   status: "draft" | "active" | "closed";
   policyVersion: number;

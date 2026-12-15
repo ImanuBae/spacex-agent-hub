@@ -22,7 +22,7 @@ export default async function CoursesView({ backdrop = false, registration = fal
     } catch { /* The customer can still open the consultation. */ }
   }
   const nextClasses = Object.fromEntries(await Promise.all((offers ?? [])
-    .filter(offer => offer.sellable && !isOpenCourse(offer.courseCode))
+    .filter(offer => offer.sellable)
     .map(async ({ packageId }) => {
       const response = await gatewayFetch(`/api/v1/public-checkouts/classes/${packageId}`).catch(() => null);
       const classes: PublicClass[] | null = response?.ok ? (await response.json()).data : null;
