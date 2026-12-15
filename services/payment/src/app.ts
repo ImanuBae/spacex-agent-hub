@@ -55,6 +55,15 @@ export function createPaymentApp(pool:Pool,auth:AuthConfig,config:PaymentConfig)
     const id=randomUUID(),result=await c.query("INSERT INTO payment_reviews(id,payment_id,ledger_id,branch_id,owner_id,reason) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(ledger_id,reason) DO NOTHING RETURNING id",[id,r?.id??null,ledgerId,r?.branch_id??null,config.reviewOwnerId,reason]);
     if(result.rowCount&&r)await emit(c,r,"payment.review_required",id,"WF-07");return id;
   }
+  async function matchTuition(c: PoolClient, request: Row, ledgerId: string, receivedAt: Date, causationId: string) {
+    const matchRef = randomUUID(), eventId = randomUUID(), amount = Number(request.amount_due);
+    const contextRef = await emit(c, request, "payment.matched", matchRef, "WF-06", eventId, causationId);
+    await c.query("INSERT INTO payment_matches(id,payment_id,ledger_id,amount,late,event_id,context_id) VALUES($1,$2,$3,$4,$5,$6,$7)",
+      [matchRef, request.id, ledgerId, amount, request.expires_at <= receivedAt, eventId, contextRef]);
+    await c.query("INSERT INTO payment_allocations(ledger_id,payment_id,amount) VALUES($1,$2,$3)", [ledgerId, request.id, amount]);
+    await c.query("UPDATE payment_requests SET status='SETTLED',version=version+1 WHERE id=$1", [request.id]);
+    return matchRef;
+  }
   return createApp("payment",app=>{
     app.get("/internal/payment/self-registration/:id", async (req, res) => {
       requireServiceSecret(config.selfRegistrationSecret, req.get("x-enrollment-payment-secret"));
@@ -139,10 +148,7 @@ export function createPaymentApp(pool:Pool,auth:AuthConfig,config:PaymentConfig)
         if(r){
           const prior=await money(c,r);
           if(prior.transactionCount===1&&payload.amount===Number(r.amount_due)&&["OPEN","EXPIRED"].includes(r.status)){
-            matchRef=randomUUID();const eventId=randomUUID(),contextRef=await emit(c,r,"payment.matched",matchRef,"WF-06",eventId,receivedEventId);
-            await c.query("INSERT INTO payment_matches(id,payment_id,ledger_id,amount,late,event_id,context_id) VALUES($1,$2,$3,$4,$5,$6,$7)",[matchRef,r.id,ledgerId,payload.amount,r.expires_at<=r.now,eventId,contextRef]);
-            await c.query("INSERT INTO payment_allocations(ledger_id,payment_id,amount) VALUES($1,$2,$3)",[ledgerId,r.id,payload.amount]);
-            await c.query("UPDATE payment_requests SET status='SETTLED',version=version+1 WHERE id=$1",[r.id]);
+            matchRef=await matchTuition(c,r,ledgerId,r.now,receivedEventId);
           }else{
             const reason=r.status==="CANCELLED"?"AFTER_CANCEL":prior.transactionCount>1?"MULTIPLE_TRANSACTIONS":payload.amount<Number(r.amount_due)?"UNDERPAID":"OVERPAID";
             await review(c,r,ledgerId,reason);await c.query("UPDATE payment_requests SET status=CASE WHEN status='SETTLED' THEN status ELSE 'REVIEW' END,version=version+1 WHERE id=$1",[r.id]);
@@ -263,7 +269,8 @@ export function createPaymentApp(pool:Pool,auth:AuthConfig,config:PaymentConfig)
     app.post("/api/v1/payment-reviews/:id/decision",allowRoles("accountant"),async(req,res)=>{
       const input=PaymentReviewDecision.parse(req.body),u=principal(res),id=z.uuid().parse(req.params.id);
       await tx(async c=>{const r=(await c.query("SELECT * FROM payment_reviews WHERE id=$1 FOR UPDATE",[id])).rows[0];if(!r)throw denied();if(r.branch_id)checkBranch(u,r.branch_id);else if(r.owner_id!==u.sub)throw denied();
-        if(r.version!==input.version||r.status==="REFUND_PENDING"||(input.decision==="EXTEND"&&r.extended))throw conflict("STALE_REVIEW_DECISION");
+        if(r.version!==input.version||["REFUND_PENDING","EXCESS_PENDING"].includes(r.status)||(input.decision==="EXTEND"&&r.extended))throw conflict("STALE_REVIEW_DECISION");
+        if(input.decision==="APPLY_TUITION"&&(r.reason!=="OVERPAID"||!r.payment_id))throw conflict("OVERPAYMENT_REQUIRED");
         await iamRequest(auth.identityUrl,"/api/v1/auth/introspect",bearer(req.get("authorization")),{});
         await c.query("INSERT INTO payment_review_proposals(id,review_id,version,payload,actor_id,session_id) VALUES($1,$2,$3,$4,$5,$6)",[randomUUID(),id,r.version,input,u.sub,u.sid]);
         await c.query("UPDATE payment_reviews SET proposed_by=$2,proposed_session=$3,decision=$4,version=version+1 WHERE id=$1",[id,u.sub,u.sid,input]);await audit(c,id,u.sub,"review.proposed",r.payment_id??id);
@@ -274,9 +281,22 @@ export function createPaymentApp(pool:Pool,auth:AuthConfig,config:PaymentConfig)
       await tx(async c=>{const r=(await c.query("SELECT * FROM payment_reviews WHERE id=$1 FOR UPDATE",[id])).rows[0];if(!r||!r.decision||r.proposed_by===u.sub)throw denied();if(r.branch_id)checkBranch(u,r.branch_id);else if(u.role!=="center_director")throw denied();if(r.version!==input.version||r.approved_by)throw conflict("STALE_REVIEW_DECISION");
         await iamRequest(auth.identityUrl,"/internal/iam/financial-proposal-session",token,{accountId:r.proposed_by,sessionId:r.proposed_session,branchId:r.branch_id});
         const decision=r.decision.decision;if(decision==="EXTEND"&&r.extended)throw conflict("REVIEW_ALREADY_EXTENDED");
-        await c.query("INSERT INTO payment_review_decisions(id,review_id,version,payload,proposed_by,approved_by) VALUES($1,$2,$3,$4,$5,$6)",[randomUUID(),id,r.version,r.decision,r.proposed_by,u.sub]);
-        await c.query("UPDATE payment_reviews SET approved_by=NULL,approved_session=NULL,proposed_by=NULL,proposed_session=NULL,decision=NULL,status=$2,extended=extended OR $3,deadline_at=CASE WHEN $3 THEN clock_timestamp()+interval '24 hours' ELSE deadline_at END,version=version+1 WHERE id=$1",[id,decision==="EXTEND"?"EXTENDED":"REFUND_PENDING",decision==="EXTEND"]);
-        if(r.payment_id){const p=(await c.query("SELECT * FROM payment_requests WHERE id=$1",[r.payment_id])).rows[0];await emit(c,p,"payment.review_decided",id,"WF-07");}
+        const decisionId = randomUUID();
+        await c.query("INSERT INTO payment_review_decisions(id,review_id,version,payload,proposed_by,approved_by) VALUES($1,$2,$3,$4,$5,$6)",[decisionId,id,r.version,r.decision,r.proposed_by,u.sub]);
+        if (decision === "APPLY_TUITION") {
+          const payment = (await c.query("SELECT * FROM payment_requests WHERE id=$1 FOR UPDATE", [r.payment_id])).rows[0];
+          if (r.reason !== "OVERPAID" || payment?.status !== "REVIEW" || payment.branch_id !== r.branch_id)
+            throw conflict("OVERPAYMENT_REQUIRED");
+          const ledger = (await c.query("SELECT * FROM payment_ledger WHERE id=$1 AND payment_id=$2", [r.ledger_id, payment.id])).rows[0];
+          const totals = await money(c, payment);
+          if (!ledger || ledger.reference !== payment.reference || Number(ledger.amount) <= Number(payment.amount_due) ||
+              totals.transactionCount !== 1 || totals.matchRef)
+            throw conflict("OVERPAYMENT_CHANGED");
+          await matchTuition(c, payment, ledger.id, ledger.received_at, decisionId);
+        }
+        const status = decision === "EXTEND" ? "EXTENDED" : decision === "APPLY_TUITION" ? "EXCESS_PENDING" : "REFUND_PENDING";
+        await c.query("UPDATE payment_reviews SET approved_by=NULL,approved_session=NULL,proposed_by=NULL,proposed_session=NULL,decision=NULL,status=$2,extended=extended OR $3,deadline_at=CASE WHEN $3 THEN clock_timestamp()+interval '24 hours' ELSE deadline_at END,version=version+1 WHERE id=$1",[id,status,decision==="EXTEND"]);
+        if(r.payment_id&&decision!=="APPLY_TUITION"){const p=(await c.query("SELECT * FROM payment_requests WHERE id=$1",[r.payment_id])).rows[0];await emit(c,p,"payment.review_decided",id,"WF-07");}
         await iamRequest(auth.identityUrl,"/api/v1/auth/introspect",token,{});await audit(c,id,u.sub,"review.approved",r.payment_id??id);
       });res.json({data:{id}});
     });

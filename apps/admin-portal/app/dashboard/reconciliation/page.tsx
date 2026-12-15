@@ -7,7 +7,7 @@ import { states, useOperations } from "../../../lib/services/adjustments";
 import { useAuth } from "../../../src/context/AuthContext";
 import { ErrorMessage, Field } from "../components/OperationUI";
 
-const choices = { EXTEND: "Gia hạn thêm 24 giờ", REFUND_PENDING: "Đưa vào diện chờ hoàn" };
+const choices = { EXTEND: "Gia hạn thêm 24 giờ", REFUND_PENDING: "Đưa vào diện chờ hoàn", APPLY_TUITION: "Ghi nhận học phí theo đơn, giữ phần dư chờ xử lý" };
 const reasons: Record<string, string> = {
   UNDERPAID: "Chuyển thiếu", OVERPAID: "Chuyển thừa", UNALLOCATED_REFERENCE: "Sai mã hoặc chưa gán đơn",
   MULTIPLE_TRANSACTIONS: "Nhiều giao dịch", AFTER_CANCEL: "Tiền về sau khi hủy", NO_SEAT: "Không còn chỗ",
@@ -29,7 +29,7 @@ const initialDraft: Draft = { decision: "REFUND_PENDING", reason: "" };
 
 function reviewStatus(review: Review) {
   if (review.decision) return "Chờ duyệt";
-  return ({ OPEN: "Cần xử lý", ESCALATED: "Quá hạn xử lý", EXTENDED: "Đã duyệt gia hạn", REFUND_PENDING: "Chờ hoàn" })[review.status] ?? review.status;
+  return ({ OPEN: "Cần xử lý", ESCALATED: "Quá hạn xử lý", EXTENDED: "Đã duyệt gia hạn", REFUND_PENDING: "Chờ hoàn", EXCESS_PENDING: "Đã ghi học phí · Có tiền dư" })[review.status] ?? review.status;
 }
 
 export default function ReconciliationPage() {
@@ -134,7 +134,9 @@ function ReviewDetail({ id, refreshQueue }: { id: string; refreshQueue: () => Pr
     } finally { setBusy(false); }
   }
   const refundPending = row?.status === "REFUND_PENDING";
-  const canPropose = user?.role === "accountant" && !refundPending;
+  const excessPending = row?.status === "EXCESS_PENDING";
+  const canApplyTuition = row?.reason === "OVERPAID" && !!row.payment;
+  const canPropose = user?.role === "accountant" && !refundPending && !excessPending;
   const canApprove = user?.role === "center_director" || (user?.role === "branch_director" && !!row?.branchId);
   const history = row && [
     ...row.proposals.map(p => ({ ...p, action: "Đề xuất", actor: p.actorId, order: 0 })),
@@ -155,14 +157,16 @@ function ReviewDetail({ id, refreshQueue }: { id: string; refreshQueue: () => Pr
         {row.ledger && <><dt>Đã nhận</dt><dd>{money(Number(row.ledger.amount))}</dd><dt>Mã chuyển khoản</dt><dd>{row.ledger.reference}</dd>
           <dt>Chứng từ{row.ledger.provider === "SYNTHETIC" && " · DEMO"}</dt><dd>{row.ledger.transactionId}</dd><dt>Nguồn</dt><dd>{row.ledger.provider} · {row.ledger.account}</dd>
           <dt>Thời điểm nhận</dt><dd>{dateTime(row.ledger.receivedAt)}</dd></>}
+        {excessPending && row.payment && row.ledger && <><dt>Tiền dư chờ xử lý</dt><dd>{money(Number(row.ledger.amount) - Number(row.payment.amountDue))}</dd></>}
       </dl>
       {row.decision && <><h3>Đề xuất đang chờ duyệt</h3><p>{choices[row.decision.decision]}</p><p className="break-words">{row.decision.reason}</p></>}
       {canPropose && <form onSubmit={e => void submit(e)} className="ops-form">
-        <Field label="Phương án" name="review-choice"><select id="review-choice" required value={draft.decision === "EXTEND" && row.extended ? "" : draft.decision}
+        <Field label="Phương án" name="review-choice"><select id="review-choice" required value={(draft.decision === "EXTEND" && row.extended) || (draft.decision === "APPLY_TUITION" && !canApplyTuition) ? "" : draft.decision}
           onChange={e => updateDraft({ ...draft, decision: e.target.value as Draft["decision"] })}>
           <option value="" disabled>Chọn phương án</option>
           <option value="REFUND_PENDING">{choices.REFUND_PENDING}</option>
           {!row.extended && <option value="EXTEND">{choices.EXTEND}</option>}
+          {canApplyTuition && <option value="APPLY_TUITION">{choices.APPLY_TUITION}</option>}
         </select></Field>
         <div className="span"><Field label="Lý do đề xuất" name="review-reason"><textarea id="review-reason" required maxLength={1000} rows={3}
           value={draft.reason} onChange={e => updateDraft({ ...draft, reason: e.target.value })} /></Field></div>

@@ -16,5 +16,9 @@ if (!(await c.query("SELECT 1 FROM schema_migrations WHERE version='0003'")).row
   await c.query(erasureProofSchema);
   await c.query("INSERT INTO schema_migrations VALUES('0003')");
 }
+if (!(await c.query("SELECT 1 FROM schema_migrations WHERE version='0011_excess_review'")).rowCount) {
+  await c.query(await readFile(new URL("../migrations/0011_excess_review.sql", import.meta.url), "utf8"));
+  await c.query("INSERT INTO schema_migrations VALUES('0011_excess_review')");
+}
 await c.query("COMMIT");console.log("Payment migration completed");
 }catch(error){await c.query("ROLLBACK");throw error;}finally{c.release();await pool.end();}
