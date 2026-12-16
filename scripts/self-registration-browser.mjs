@@ -250,8 +250,8 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
   async function paymentPage(page, selection, address, pathFromList = false) {
     const route = "/khoa-hoc/" + selection.packageId;
     if (pathFromList) {
-      await page.getByRole("banner").getByRole("link", { name: "Xem khóa học", exact: true }).click();
-      await page.locator('a.course-detail-link[href="' + route + '"]').click();
+      await page.getByRole("link", { name: "Xem danh mục", exact: true }).click();
+      await page.getByRole("link", { name: /^Xem chi tiết/ }).and(page.locator('a[href="' + route + '"]')).click();
       await page.waitForURL(origin + route);
     } else await page.goto(origin + route);
     await checkoutHeading(page, selection.course.name);
