@@ -8,6 +8,7 @@ export interface CourseInput {
   description: string;
   policyText?: string;
   goal: string;
+  field?: string;
   level: CourseLevel;
   deliveryModes: CourseDeliveryMode[];
   branchIds: string[];

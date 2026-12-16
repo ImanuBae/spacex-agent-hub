@@ -1,6 +1,7 @@
 [
   {
     "code": "OER-CODE-CS50X",
+    "field": "Lập trình",
     "name": "Nhập môn khoa học máy tính",
     "level": "beginner",
     "goal": "Học tư duy thuật toán và những bước đầu với C, Python, SQL và web.",
@@ -254,6 +255,7 @@
   },
   {
     "code": "OER-CODE-CS50P",
+    "field": "Lập trình",
     "name": "Lập trình Python",
     "level": "beginner",
     "goal": "Viết chương trình Python với hàm, kiểm thử, tệp dữ liệu và lớp.",
@@ -492,6 +494,7 @@
   },
   {
     "code": "OER-DATA-CS50SQL",
+    "field": "Dữ liệu",
     "name": "Cơ sở dữ liệu với SQL",
     "level": "beginner",
     "goal": "Thiết kế bảng, truy vấn và tối ưu cơ sở dữ liệu quan hệ.",
@@ -665,6 +668,7 @@
   },
   {
     "code": "OER-CODE-CS50WEB",
+    "field": "Lập trình",
     "name": "Lập trình web với Python và JavaScript",
     "level": "intermediate",
     "goal": "Xây dựng ứng dụng web với Django, JavaScript, SQL và kiểm thử.",
@@ -844,6 +848,7 @@
   },
   {
     "code": "OER-DATA-CS50AI",
+    "field": "Dữ liệu",
     "name": "Nhập môn AI với Python",
     "level": "intermediate",
     "goal": "Ứng dụng tìm kiếm, xác suất, tối ưu và học máy với Python.",
@@ -989,6 +994,7 @@
   },
   {
     "code": "OER-DATA-CS50R",
+    "field": "Dữ liệu",
     "name": "Lập trình và phân tích dữ liệu với R",
     "level": "beginner",
     "goal": "Xử lý, biến đổi và trực quan hóa dữ liệu bằng R.",
@@ -1158,6 +1164,7 @@
   },
   {
     "code": "OER-CODE-CS50CYBER",
+    "field": "Lập trình",
     "name": "Nhập môn an ninh mạng",
     "level": "beginner",
     "goal": "Hiểu cách bảo vệ tài khoản, dữ liệu và hệ thống.",
@@ -1269,6 +1276,7 @@
   },
   {
     "code": "OER-BIZ-CS50BUSINESS",
+    "field": "Kinh doanh",
     "name": "Khoa học máy tính cho người làm kinh doanh",
     "level": "beginner",
     "goal": "Nắm các khái niệm công nghệ để trao đổi và ra quyết định trong doanh nghiệp.",
@@ -1452,6 +1460,7 @@
   },
   {
     "code": "OER-DATA-COMPUTATIONAL",
+    "field": "Dữ liệu",
     "name": "Tư duy tính toán và khoa học dữ liệu",
     "level": "intermediate",
     "goal": "Mô hình hóa dữ liệu và giải quyết bài toán thực tế với Python.",
@@ -1563,6 +1572,7 @@
   },
   {
     "code": "OER-CODE-ALGORITHMS",
+    "field": "Lập trình",
     "name": "Nhập môn thuật toán",
     "level": "intermediate",
     "goal": "Vận dụng cấu trúc dữ liệu, sắp xếp, đồ thị và quy hoạch động.",
@@ -1776,6 +1786,7 @@
   },
   {
     "code": "OER-CODE-ALGORITHMS-ADV",
+    "field": "Lập trình",
     "name": "Thiết kế và phân tích thuật toán",
     "level": "advanced",
     "goal": "Phân tích độ phức tạp và thiết kế thuật toán cho bài toán nâng cao.",
@@ -2001,6 +2012,7 @@
   },
   {
     "code": "OER-DATA-DEEP-LEARNING",
+    "field": "Dữ liệu",
     "name": "Học sâu",
     "level": "advanced",
     "goal": "Tìm hiểu kiến trúc mạng nơ-ron, huấn luyện và ứng dụng học sâu.",
@@ -2162,6 +2174,7 @@
   },
   {
     "code": "OER-MATH-LINEAR-ALGEBRA",
+    "field": "Toán",
     "name": "Đại số tuyến tính",
     "level": "intermediate",
     "goal": "Làm việc với ma trận, không gian vector, trị riêng và phân rã ma trận.",
@@ -2647,6 +2660,7 @@
   },
   {
     "code": "OER-MATH-CALCULUS",
+    "field": "Toán",
     "name": "Giải tích một biến",
     "level": "beginner",
     "goal": "Vận dụng đạo hàm, tích phân và chuỗi số.",
@@ -3384,6 +3398,7 @@
   },
   {
     "code": "OER-MATH-PROBABILITY",
+    "field": "Toán",
     "name": "Xác suất ứng dụng",
     "level": "intermediate",
     "goal": "Mô hình hóa biến ngẫu nhiên và suy luận từ dữ liệu có bất định.",
@@ -3857,6 +3872,7 @@
   },
   {
     "code": "OER-DATA-STATISTICS",
+    "field": "Dữ liệu",
     "name": "Thống kê ứng dụng",
     "level": "intermediate",
     "goal": "Ước lượng, kiểm định giả thuyết và xây dựng mô hình hồi quy.",
@@ -4010,6 +4026,7 @@
   },
   {
     "code": "OER-BIZ-MICROECONOMICS",
+    "field": "Kinh doanh",
     "name": "Kinh tế vi mô",
     "level": "beginner",
     "goal": "Phân tích cung cầu, hành vi người tiêu dùng và cấu trúc thị trường.",
@@ -4183,6 +4200,7 @@
   },
   {
     "code": "OER-BIZ-FINANCE",
+    "field": "Kinh doanh",
     "name": "Lý thuyết tài chính",
     "level": "advanced",
     "goal": "Phân tích dòng tiền, định giá và quản lý rủi ro đầu tư.",
@@ -4324,6 +4342,7 @@
   },
   {
     "code": "OER-BIZ-STARTUP",
+    "field": "Kinh doanh",
     "name": "Khởi nghiệp thực hành",
     "level": "intermediate",
     "goal": "Xác định khách hàng, chọn mô hình kinh doanh và lập dự báo tài chính.",
@@ -4413,6 +4432,7 @@
   },
   {
     "code": "OER-BIZ-VENTURES",
+    "field": "Kinh doanh",
     "name": "Xây dựng doanh nghiệp mới",
     "level": "intermediate",
     "goal": "Phát triển ý tưởng, phân khúc khách hàng và lập kế hoạch kinh doanh.",

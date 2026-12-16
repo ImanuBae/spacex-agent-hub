@@ -15,10 +15,13 @@ export async function eraseConversation(c: ErasureClient, scope: ErasureScope): 
     WHERE branch_id=$1 AND id=ANY($2::uuid[]) AND updated_at>=clock_timestamp()-interval '90 days') AS found`,args);
   if (!scope.noEnrollment || recent.found) return {status:"BLOCKED",code:"RETENTION"};
   await c.query("UPDATE chat_sessions SET revoked_at=coalesce(revoked_at,clock_timestamp()) WHERE id=ANY($1::uuid[])",[sessions.map(s=>s.id)]);
-  await c.query("UPDATE chat_messages SET text='Đã ẩn danh',sources='[]',model=NULL WHERE conversation_id=ANY($1::uuid[])",[ids]);
+  await c.query(`UPDATE chat_messages SET text='Đã ẩn danh',sources='[]',model=NULL,provider_receipt=NULL,
+    dedup_key=CASE WHEN dedup_key LIKE 'messenger:%' OR dedup_key LIKE 'zalo:%' THEN id::text ELSE dedup_key END
+    WHERE conversation_id=ANY($1::uuid[])`,[ids]);
   await c.query("DELETE FROM chat_contexts WHERE conversation_id=ANY($1::uuid[])",[ids]);
   await c.query(`WITH erased AS (
-    UPDATE conversations SET erased_at=clock_timestamp(),version=version+1
+    UPDATE conversations SET erased_at=clock_timestamp(),version=version+1,
+      external_account_id=NULL,external_user_id=NULL,external_last_inbound_at=NULL
     WHERE branch_id=$1 AND id=ANY($2::uuid[]) AND erased_at IS NULL RETURNING id,version
   ) INSERT INTO conversation_audit(id,conversation_id,actor,action,version)
     SELECT gen_random_uuid(),id,'WF-12','privacy.anonymized',version FROM erased`,args);

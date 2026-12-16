@@ -1,9 +1,9 @@
 import type { PublicOffer } from "@spacex/contracts";
 import { connection } from "next/server";
 import { gatewayFetch } from "../../lib/server-session";
-import CourseFanCards from "./CourseFanCards";
+import CourseCarouselCards from "./CourseCarouselCards";
 
-export default async function CourseFan() {
+export default async function CourseCarousel() {
   await connection();
   let offers: PublicOffer[] | null = null;
   try {
@@ -12,7 +12,7 @@ export default async function CourseFan() {
   } catch { /* Keep the landing page available while the catalog is offline. */ }
 
   if (!offers?.length) {
-    return <p className="course-fan-status">{offers ? "Chưa có khóa học công khai." : "Chưa tải được danh sách khóa học."}</p>;
+    return <p className="course-carousel-status">{offers ? "Chưa có khóa học công khai." : "Chưa tải được danh sách khóa học."}</p>;
   }
 
   const courses = new Map<string, PublicOffer[]>();
@@ -22,5 +22,5 @@ export default async function CourseFan() {
     else courses.set(offer.courseId, [offer]);
   }
 
-  return <CourseFanCards courses={[...courses.values()].slice(0, 5)} />;
+  return <CourseCarouselCards courses={[...courses.values()]} />;
 }

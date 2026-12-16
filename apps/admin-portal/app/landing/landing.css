@@ -640,8 +640,7 @@
   font-size: 13px;
   line-height: 1.7;
 }
-.ascend [data-reveal]:focus-within,
-.ascend .course-fan-card:focus-visible {
+.ascend [data-reveal]:focus-within {
   opacity: 1 !important;
   transform: none !important;
 }

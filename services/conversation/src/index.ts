@@ -1,23 +1,50 @@
 import pg from "pg";
+import { z } from "zod";
 import { authConfig } from "@spacex/auth";
 import { connectBroker, dispatchOutbox } from "@spacex/messaging";
 import { createConversationApp } from "./app.js";
 import { restoreConversationExclusions } from "./erasure.js";
-import { createLocalAdvisor } from "./local-advisor.js";
+import { catalogCourseReply, courseClarification, createLocalAdvisor } from "./local-advisor.js";
+import { messengerConfig } from "./messenger.js";
+import { zaloConfig } from "./zalo.js";
 const required = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} required`); return v; };
 const pool = new pg.Pool({ connectionString: required("DATABASE_URL"), connectionTimeoutMillis: 5000 });
 if (process.env.WF12_RESTORE_EXCLUSIONS) await restoreConversationExclusions(pool,process.env.WF12_RESTORE_EXCLUSIONS,process.env.WF12_RESTORE_EXCLUSIONS_SHA256);
 const model = process.env.NODE_ENV !== "production" && process.env.CHAT_LOCAL_MODEL;
 const shutdown = new AbortController();
+const testerId = process.env.MESSENGER_AUTO_REPLY_TESTER_ID;
+const publicReplies = z.enum(["true", "false"]).parse(process.env.MESSENGER_PUBLIC_AUTO_REPLY || "false") === "true";
+const webCatalogReplies = z.enum(["true", "false"]).parse(process.env.WEB_CHAT_CATALOG_REPLIES || "false") === "true";
+const catalogUrl = publicReplies || testerId || webCatalogReplies
+  ? new URL(z.url({ protocol: /^https?$/ }).parse(required("CATALOG_URL"))).origin : undefined;
+const portalOrigin = publicReplies || testerId || webCatalogReplies ? new URL(required("PORTAL_ORIGIN")) : undefined;
+if (portalOrigin && portalOrigin.protocol !== "https:" && !(process.env.NODE_ENV !== "production"
+  && !publicReplies && !testerId && portalOrigin.protocol === "http:"
+  && ["localhost", "127.0.0.1", "[::1]"].includes(portalOrigin.hostname))) throw new Error("HTTPS PORTAL_ORIGIN required");
+const classUrl = process.env.CLASS_URL ?? "http://127.0.0.1:4004";
+const messenger = messengerConfig(process.env);
+if ((publicReplies || testerId) && !messenger) throw new Error("Messenger must be configured for automatic replies");
 const server = createConversationApp(pool, authConfig(), {
   branchId: required("CHAT_BRANCH_ID"), bridgeUrl: required("AUTOMATION_BRIDGE_URL"),
   sourceClientId: required("CHANNEL_CLIENT_ID"), sourceClientSecret: required("CHANNEL_CLIENT_SECRET"),
   modelReady: process.env.AI_FREE_MODEL_READY === "true",
   syntheticProviderPilot: process.env.CHAT_PROVIDER_DATA_POLICY === "synthetic-only",
   crmUrl: process.env.CRM_URL,
-  localAI: model ? {
+  messenger,
+  messengerAutoReply: catalogUrl && portalOrigin && (publicReplies || testerId) ? {
+    ...(publicReplies ? { openRouterKey: required("MESSENGER_OPENROUTER_API_KEY") } : { testerId: z.string().regex(/^\d{1,32}$/).parse(testerId) }),
+    catalogUrl, portalOrigin: portalOrigin.origin, classUrl,
+    signal: shutdown.signal,
+  } : undefined,
+  zalo: zaloConfig(process.env),
+  localAI: webCatalogReplies && catalogUrl && portalOrigin ? {
+    model: "catalog", signal: shutdown.signal,
+    reply: async (messages, branchId, signal) =>
+      await catalogCourseReply(messages.at(-1) ?? "", branchId, catalogUrl, portalOrigin.origin, signal, classUrl)
+        ?? { text: courseClarification, sources: [] },
+  } : model ? {
     model, signal: shutdown.signal,
-    reply: createLocalAdvisor(model, process.env.CATALOG_URL ?? "http://127.0.0.1:4001", process.env.CLASS_URL ?? "http://127.0.0.1:4004"),
+    reply: createLocalAdvisor(model, process.env.CATALOG_URL ?? "http://127.0.0.1:4001", classUrl),
   } : undefined,
 }).listen(Number(process.env.PORT ?? 4007), process.env.HOST ?? "127.0.0.1");
 let broker: Awaited<ReturnType<typeof connectBroker>> | undefined, working = false;

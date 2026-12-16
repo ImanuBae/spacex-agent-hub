@@ -6,7 +6,7 @@
   background: radial-gradient(ellipse at 68% 97%, #2a6983, #101c3d 35%, #0a1024 68%);
   border-bottom: 1px solid var(--line);
 }
-.course-cover:not([data-cover])::after {
+.course-cover:not([data-cover], .course-cover-art)::after {
   content: "";
   position: absolute;
   inset: 25% 12%;
@@ -28,3 +28,4 @@
 .course-cover[data-cover="DEMO-SQL"] { --cover-position: 100% 0; }
 .course-cover[data-cover="DEMO-POWER-BI"] { --cover-position: 0 100%; }
 .course-cover[data-cover="DEMO-FIGMA"] { --cover-position: 100% 100%; }
+.course-cover img { object-fit: cover; }

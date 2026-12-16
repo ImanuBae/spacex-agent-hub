@@ -1,5 +1,9 @@
 {$PORTAL_HOST} {
 	@sepayPath path {$SEPAY_CALLBACK_PATH}
+	@channels path /webhooks/messenger /webhooks/zalo
+	handle @channels {
+		reverse_proxy conversation:4007
+	}
 	handle @sepayPath {
 		@sepay {
 			method POST

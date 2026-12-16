@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import PublicHeader from "../ui/PublicHeader";
 import { inter } from "../ui/fonts";
+import { zaloContactUrl } from "../ui/zalo-contact";
 import BranchConsultation from "./BranchConsultation";
 import "../landing/landing.css";
 import "../ui/theme.css";
@@ -26,6 +28,13 @@ export default function ContactPage() {
           <h2 id="contact-chat-title">Chat với SpaceX Agent Hub</h2>
           <p>Chia sẻ mục tiêu học và khung giờ phù hợp để được tư vấn.</p>
           <BranchConsultation />
+          <a className="btn btn-outline" href={zaloContactUrl} target="_blank" rel="noopener noreferrer">
+            Nhắn qua Zalo <span aria-hidden="true">↗</span>
+          </a>
+          <details className="contact-zalo-qr">
+            <summary>Xem mã QR Zalo</summary>
+            <Image src="/zalo-contact-qr.png" width={208} height={208} alt="Mã QR liên hệ Zalo" unoptimized />
+          </details>
         </section>
         <section aria-labelledby="contact-student-title">
           <h2 id="contact-student-title">Bạn đã đăng ký học?</h2>

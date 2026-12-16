@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { inter } from "../ui/fonts";
+import { zaloContactUrl } from "../ui/zalo-contact";
 import ChatSandbox from "./ChatSandbox";
 import "./chat.css";
 
@@ -81,13 +82,18 @@ export default function ChatWidget() {
   }, [active]);
 
   return <>
-    {visible && <ChatButton className={`chat-launcher ${inter.className}`} aria-controls="consultation-chat" aria-expanded={active}
-      onClick={event => { if (active) { event.preventDefault(); close(); } }}>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.7-3.2A8.5 8.5 0 1 1 21 11.5Z" /><path d="M9 11.5h7" />
-      </svg>
-      Tư vấn
-    </ChatButton>}
+    {visible && <div className={`chat-launchers ${inter.className}`}>
+      {!active && <a className="chat-zalo-launcher" href={zaloContactUrl} target="_blank" rel="noopener noreferrer" aria-label="Liên hệ qua Zalo">
+        Zalo
+      </a>}
+      <ChatButton className="chat-launcher" aria-controls="consultation-chat" aria-expanded={active}
+        onClick={event => { if (active) { event.preventDefault(); close(); } }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.7-3.2A8.5 8.5 0 1 1 21 11.5Z" /><path d="M9 11.5h7" />
+        </svg>
+        Tư vấn
+      </ChatButton>
+    </div>}
     <dialog ref={dialog} id="consultation-chat" aria-labelledby="chat-title" className={`chat-stage chat-widget ${inter.className}`}
       onCancel={event => { event.preventDefault(); close(); }}>
       {loaded && <ChatSandbox active={active} onClose={close} />}

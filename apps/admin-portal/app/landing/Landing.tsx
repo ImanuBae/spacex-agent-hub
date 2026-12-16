@@ -2,12 +2,12 @@ import type { CSSProperties } from "react";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { inter } from "../ui/fonts";
-import CourseFan from "./CourseFan";
+import CourseCarousel from "./CourseCarousel";
 import Motion from "./Motion";
 import Planet from "./Planet";
 import Satellite from "./Satellite";
 import "./landing.css";
-import "./course-fan.css";
+import "./course-carousel.css";
 
 function Arrow() {
   return (
@@ -76,15 +76,15 @@ const footerColumns = [
 
 export default function Landing() {
   return (
-    <LandingLayout courseFan={
-      <Suspense key="courses" fallback={<p className="course-fan-status" role="status">Đang tải khóa học…</p>}>
-        <CourseFan />
+    <LandingLayout courseCarousel={
+      <Suspense key="courses" fallback={<p className="course-carousel-status" role="status">Đang tải khóa học…</p>}>
+        <CourseCarousel />
       </Suspense>
     } />
   );
 }
 
-async function LandingLayout({ courseFan }: { courseFan: ReactNode }) {
+async function LandingLayout({ courseCarousel }: { courseCarousel: ReactNode }) {
   "use cache";
   return (
     <div className={`ascend ${inter.className}`} id="top">
@@ -146,13 +146,12 @@ async function LandingLayout({ courseFan }: { courseFan: ReactNode }) {
           <div className="section">
             <section className="course-feature" id="features" aria-labelledby="course-feature-title">
               <div className="course-feature-copy">
-                <h2 id="course-feature-title" data-reveal={0}>Khóa học<br /> &amp; gói học</h2>
-                <p data-reveal={80}>Khám phá nội dung, học phí và số buổi của từng khóa học.</p>
-                <Link className="btn public-catalog-cta" href="/khoa-hoc" data-reveal={160}>
+                <h2 id="course-feature-title">Khóa học &amp; gói học</h2>
+                <Link className="btn public-catalog-cta" href="/khoa-hoc">
                   Xem danh mục <Arrow />
                 </Link>
               </div>
-              {courseFan}
+              {courseCarousel}
             </section>
             <section className="about" id="gioi-thieu" aria-labelledby="about-title">
               <div className="about-copy">

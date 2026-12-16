@@ -39,6 +39,33 @@ mục dưới trước migration. Portal: [hướng dẫn FE](../../apps/admin-p
 Portal hiện đi qua BFF/Gateway và IAM; phải cấu hình AUTH_SECRET/IDENTITY_URL
 trong Catalog trước khi khởi động. Không có chế độ bỏ qua xác thực ở runtime.
 
+## Tìm khóa học qua chat local
+
+Trong **Quản lý khóa học**, điền **Lĩnh vực**, **Mục tiêu khóa học** và mô tả công khai. Khóa cần có ít nhất một gói đang công khai để chat có thể trả link. Migration điền lĩnh vực cho mã OER và khóa mẫu đã có. Import học liệu mở lấy trường `field` từ `scripts/open-courses.json` cho khóa mới hoặc khóa còn trống lĩnh vực. Các lĩnh vực đã điền được giữ khi chạy lại.
+
+Chạy từ root với `DATABASE_URL` của Catalog local đã định cấu hình. Chỉ chạy lệnh seed học liệu nếu muốn bổ sung 20 khóa OER của repo vào DB local.
+
+```powershell
+npm run build -w @spacex/contracts
+npm run db:migrate -w @spacex/catalog
+npm run db:seed:open-courses -w @spacex/catalog
+npm run build -w @spacex/catalog
+```
+
+Catalog tìm từ khóa ngay sau migration. Để bật tìm ngữ nghĩa, dùng Ollama đã có trong nhóm `chat` của Compose.
+
+```powershell
+docker compose -f infra/docker-compose.yml --profile chat up -d ollama
+docker compose -f infra/docker-compose.yml exec -T ollama ollama pull bge-m3:latest
+$env:CATALOG_EMBEDDING_URL = 'http://127.0.0.1:11434'
+npm run db:index:offers -w @spacex/catalog
+npm start -w @spacex/catalog
+```
+
+Lệnh lập chỉ mục có thể chạy lại và cần Catalog DB có extension `vector`. Compose local đã cài extension khi tạo DB. Với DB khác, DBA có thể chạy `CREATE EXTENSION IF NOT EXISTS vector` trong DB Catalog trước. Catalog đang chạy sẽ tự cập nhật vector của nội dung mới hoặc đã sửa. Truy vấn chỉ dùng vector khớp mã băm nội dung hiện tại của khóa và gói đang công khai. Catalog dùng cosine chính xác của pgvector trên tập đủ điều kiện và tự trả kết quả từ khóa nếu mô hình chậm hoặc chưa có chỉ mục.
+
+Trong cấu hình **Conversation local**, đặt `WEB_CHAT_CATALOG_REPLIES=true`, `CATALOG_URL=http://127.0.0.1:4001`, `PORTAL_ORIGIN` trùng với URL Portal local và `CLASS_URL` trỏ tới Class Schedule. Sau khi bật cấu hình, các lần sửa khóa học qua Catalog tự cập nhật cho chat. `POST /internal/catalog/offer-search` dùng mạng nội bộ, nhận câu hỏi, chi nhánh của hội thoại và ngân sách tùy chọn. Catalog trả tối đa ba khóa khác nhau. Gói OER vẫn tra cứu được nhưng không được giới thiệu là đang mở đăng ký hoặc đưa vào kết quả theo ngân sách.
+
 ## Cơ sở dữ liệu (PostgreSQL + Drizzle)
 
 Catalog lưu khóa học và gói học trong PostgreSQL, database `catalog`. Schema ở `src/db/schema.ts`, migration SQL ở `drizzle/`.

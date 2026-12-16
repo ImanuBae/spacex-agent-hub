@@ -18,6 +18,7 @@ try {
         .values({
             code: "OFFICE-BASIC",
             name: "Tin học văn phòng cơ bản",
+            field: "Tin học văn phòng",
             description: "Word, Excel, PowerPoint",
             goal: "Sử dụng Office trong công việc",
             level: "beginner",
@@ -34,6 +35,7 @@ try {
         .values({
             code: "GRAPHIC-DESIGN",
             name: "Thiết kế đồ hoạ với Canva & Photoshop",
+            field: "Thiết kế",
             description: "Canva, Photoshop cơ bản, thiết kế banner",
             goal: "Tự thiết kế ấn phẩm truyền thông",
             level: "beginner",
@@ -49,6 +51,7 @@ try {
         .values({
             code: "DATA-ANALYSIS",
             name: "Phân tích dữ liệu với Excel nâng cao",
+            field: "Dữ liệu",
             description: "Pivot, Power Query, Dashboard",
             goal: "Xử lý và trực quan hóa dữ liệu",
             level: "intermediate",
@@ -64,6 +67,7 @@ try {
         .values({
             code: "WEB-FULLSTACK",
             name: "Lập trình Web Fullstack",
+            field: "Lập trình",
             description: "HTML, CSS, JS, React, Node.js",
             goal: "Xây dựng ứng dụng web hoàn chỉnh",
             level: "advanced",
@@ -74,8 +78,10 @@ try {
         })
         .onConflictDoNothing({ target: courses.code });
 
+    const fields: Record<string, string> = { "DEMO-PYTHON": "Lập trình", "DEMO-SQL": "Dữ liệu", "DEMO-POWER-BI": "Dữ liệu", "DEMO-FIGMA": "Thiết kế" };
     await db.insert(courses).values(demoOffers.map(({ code, name, level, deliveryModes, description, goal, priceVnd }) => ({
         code, name, level, deliveryModes: [...deliveryModes], description, goal, priceVnd, branchIds: [],
+        field: fields[code] ?? "",
         status: "active", policyText: "DEMO · Khóa học mẫu dùng trong danh mục thử nghiệm.",
     }))).onConflictDoNothing({ target: courses.code });
 

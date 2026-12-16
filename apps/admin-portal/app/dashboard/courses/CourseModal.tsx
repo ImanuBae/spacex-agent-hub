@@ -26,6 +26,7 @@ export default function CourseModal({
     initialData?.description ?? "",
   );
   const [goal, setGoal] = useState(initialData?.goal ?? "");
+  const [field, setField] = useState(initialData?.field ?? "");
   const [policyText, setPolicyText] = useState(initialData?.policyText ?? "");
   const [level, setLevel] = useState<Course["level"]>(
     initialData?.level ?? "beginner",
@@ -62,6 +63,7 @@ export default function CourseModal({
         description,
         policyText,
         goal,
+        field,
         level,
         deliveryModes,
         branchIds: initialData?.branchIds ?? [],
@@ -192,6 +194,16 @@ export default function CourseModal({
                 className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="course-field" className="mb-1 block text-xs font-semibold text-slate-600">Lĩnh vực</label>
+            <input id="course-field" list="course-fields" value={field} maxLength={80}
+              onChange={event => setField(event.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm" />
+            <datalist id="course-fields">
+              {["Toán", "Dữ liệu", "Lập trình", "Thiết kế", "Kinh doanh", "Tin học văn phòng"].map(item => <option key={item} value={item} />)}
+            </datalist>
           </div>
 
           <div>

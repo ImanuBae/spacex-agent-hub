@@ -2,10 +2,28 @@ import { loadConfig } from "@spacex/config";
 import { createLogger } from "@spacex/logger";
 import { createApp } from "./app.js";
 import { registerCatalogRoutes } from "./routes.js";
+import { indexOfferBatch, localEmbeddingOrigin } from "./offer-embeddings.js";
+import { pool } from "./db/client.js";
+import { setTimeout as delay } from "node:timers/promises";
 
 const config = loadConfig();
 const logger = createLogger(config.SERVICE_NAME);
-const server = createApp(config.SERVICE_NAME, registerCatalogRoutes).listen(config.PORT, config.HOST, () => {
+const embeddingOrigin = localEmbeddingOrigin(process.env.CATALOG_EMBEDDING_URL);
+const shutdown = new AbortController();
+if (embeddingOrigin) void (async () => {
+  while (!shutdown.signal.aborted) {
+    let wait = 5_000;
+    try {
+      if (await indexOfferBatch(pool, embeddingOrigin, shutdown.signal)) wait = 250;
+    } catch {
+      if (shutdown.signal.aborted) break;
+      logger.info("catalog.offer_index_unavailable", {});
+      wait = 30_000;
+    }
+    await delay(wait, undefined, { signal: shutdown.signal, ref: false }).catch(() => undefined);
+  }
+})();
+const server = createApp(config.SERVICE_NAME, app => registerCatalogRoutes(app, undefined, undefined, embeddingOrigin)).listen(config.PORT, config.HOST, () => {
   logger.info("service.started", { host: config.HOST, port: config.PORT });
 });
 server.on("error", (error) => {
@@ -14,6 +32,7 @@ server.on("error", (error) => {
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
+    shutdown.abort();
     logger.info("service.stopping", { signal });
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000).unref();

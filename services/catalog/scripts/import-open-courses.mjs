@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
-import { CurriculumInput, isOpenCourse } from "@spacex/contracts";
+import { CourseInput, CurriculumInput, isOpenCourse } from "@spacex/contracts";
 
 const price = 1_000;
 const lessonsPerModule = 25;
@@ -48,11 +48,13 @@ const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
 try {
   await client.query("BEGIN");
-  for (const { code, name, level, goal, source, lessons, modules } of imports) {
+  for (const { code, name, level, field, goal, source, lessons, modules } of imports) {
     const policy = "Học liệu mở phi thương mại. Giá hiển thị chỉ dùng trong demo.";
-    await client.query(`INSERT INTO courses(code,name,description,level,goal,delivery_modes,price_vnd,status,policy_text)
-      VALUES($1,$2,$3,$4,$5,ARRAY['online'],$6,'active',$7) ON CONFLICT(code) DO NOTHING`,
-    [code, name, `Video và tài liệu tiếng Anh từ ${source}. ${policy}`, level, goal, price, policy]);
+    await client.query(`INSERT INTO courses(code,name,description,level,goal,delivery_modes,price_vnd,status,policy_text,field)
+      VALUES($1,$2,$3,$4,$5,ARRAY['online'],$6,'active',$7,$8)
+      ON CONFLICT(code) DO UPDATE SET field=EXCLUDED.field,updated_at=statement_timestamp()
+      WHERE courses.field='' AND EXCLUDED.field<>''`,
+    [code, name, `Video và tài liệu tiếng Anh từ ${source}. ${policy}`, level, goal, price, policy, CourseInput.shape.field.unwrap().parse(field)]);
     const { rows: [{ id }] } = await client.query("SELECT id FROM courses WHERE code=$1", [code]);
     await client.query(`INSERT INTO course_packages(course_id,code,name,session_count,price_vnd,status,policy_text)
       VALUES($1,$2,'Học liệu mở',$3,$4,'active',$5) ON CONFLICT(code) DO NOTHING`,

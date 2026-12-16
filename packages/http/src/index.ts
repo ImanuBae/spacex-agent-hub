@@ -15,7 +15,7 @@ export function requireServiceSecret(expected: string | undefined, supplied: str
   }
 }
 
-export function createApp(service: string, routes: (app: Express) => void, rawJsonPath?: string) {
+export function createApp(service: string, routes: (app: Express) => void, rawJsonPath?: string | string[]) {
   const app = express();
   const logger = createLogger(service);
   const requests = new Map<string, { count: number; errors: number; totalDurationMs: number }>();

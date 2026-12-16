@@ -61,8 +61,34 @@ Chưa có đầu vào để chạy lại trên staging. Cần URL Portal HTTPS v
 
 | Kênh | Đã đối chiếu local | Còn thiếu để nghiệm thu |
 | --- | --- | --- |
-| Facebook Messenger | CRM nhận nhãn nguồn `FACEBOOK`. Gateway/Conversation hiện có web chat, chưa thấy adapter Messenger, route verify callback hoặc adapter gửi tin trong repo. Chưa xác minh quyền trên ứng dụng. | Page và app được cấp quyền kiểm thử, quyền `pages_messaging` cho tài khoản có tác vụ Messaging, Page token, app secret và verify token cấp riêng, trường `messages` đã subscribe, callback HTTPS và tài khoản tester. Cần triển khai rồi kiểm chữ ký, dedup, webhook tới Bridge, gửi lại trong cửa sổ được phép và xử lý token hết hạn. Nếu mở công khai, cần trạng thái App Review phù hợp. [Meta Webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages) · [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start) |
-| Zalo OA | CRM nhận nhãn nguồn `ZALO`. Chưa thấy adapter OA, route webhook hoặc cơ chế lưu/gia hạn token tương ứng. Chưa xác minh quyền OA/OpenAPI trên ứng dụng. | OA test và Zalo App được quản trị OA cấp quyền Nhắn tin/Webhook, bộ token thử với chủ quản gia hạn, thông tin ký webhook, URL HTTPS, sự kiện đăng ký và tài khoản tương tác thử. Cần triển khai rồi kiểm callback, dedup, gửi theo quyền OA và tình huống token hết hạn. [Zalo OA OpenAPI](https://oa.zalo.me/home/documents/guides/Khoi-tao-ung-dung-va-cap-quyen_117071366476220195) |
+| Facebook Messenger | Conversation nhận webhook đã ký cho một Fanpage và lưu tin văn bản vào Hộp thư theo `CHAT_BRANCH_ID`. Nhân viên tiếp quản và trả lời trong 24 giờ kể từ tin nhắn đến gần nhất. | Áp dụng migration Conversation và khai báo `MESSENGER_PAGE_ID`, `MESSENGER_PAGE_TOKEN`, `MESSENGER_APP_SECRET`, `MESSENGER_VERIFY_TOKEN`, `MESSENGER_GRAPH_VERSION` trong env riêng của máy đích. Trong Messenger API Settings, đăng ký `https://<domain>/webhooks/messenger` và trường Page `messages`. Dùng tài khoản được phép nhắn thử, tiếp quản ở Hộp thư, gửi link khóa học rồi xác nhận link đến Messenger. Trạng thái **Meta đã chấp nhận** dựa trên biên nhận Send API. Khi kết quả gửi chưa rõ, kiểm tra Inbox của Fanpage trước khi gửi lại. Cần App Review phù hợp để phục vụ người dùng ngoài vai trò thử nghiệm. [Meta Webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) · [Messenger Quick Start](https://developers.facebook.com/docs/messenger-platform/getting-started/quick-start) |
+| Zalo OA | Conversation nhận tin chữ `user_send_text` đã ký cho một OA. Hộp thư cho phép nhân viên tiếp quản và trả lời tin Tư vấn trong 48 giờ kể từ tin nhắn đến gần nhất. | Hoàn tất các bước [kết nối và vận hành Zalo OA](#kết-nối-và-vận-hành-zalo-oa). |
+
+Để thử tư vấn tự động trên Messenger, đặt `MESSENGER_AUTO_REPLY_TESTER_ID` bằng ID người thử trong phạm vi Page và cấu hình `CATALOG_URL` cùng `PORTAL_ORIGIN` HTTPS. Với hội thoại đang do nhân viên xử lý, chọn **Bật tư vấn tự động** trong Hộp thư rồi gửi một câu hỏi mới về khóa học. Hệ thống lấy tên, link và trạng thái đăng ký từ danh mục. Câu hỏi ngoài phạm vi và lỗi tra cứu sẽ chuyển về **Chờ tư vấn viên**. Nút **Tiếp quản** dừng tư vấn tự động cho hội thoại.
+
+#### Mở tư vấn Messenger cho khách thật bằng OpenRouter
+
+1. Trong Meta App Review, kiểm tra quyền `pages_messaging` cho người ngoài vai trò app và trạng thái phát hành của ứng dụng.
+2. Sau khi có quyền, đặt `MESSENGER_PUBLIC_AUTO_REPLY=true` và `MESSENGER_OPENROUTER_API_KEY` trong env riêng của Conversation. Cấu hình danh mục cùng URL portal như trên, rồi triển khai lại dịch vụ. Chế độ công khai ưu tiên hơn cấu hình tester.
+3. Khi khách gửi tin mới, hệ thống gửi câu hỏi hiện tại và tên khóa/gói công khai sang OpenRouter. Hệ thống lọc một số thông tin liên hệ nhưng văn bản tự do vẫn có thể chứa dữ liệu cá nhân. Model soạn lời chào hoặc câu hỏi làm rõ và chọn gói phù hợp. Máy chủ điền học phí, số buổi và link từ danh mục.
+4. Nếu khách cần nhân viên hoặc nhà cung cấp gặp lỗi, hệ thống chuyển hội thoại vào hàng chờ và gửi thông báo cho khách trong cửa sổ nhắn tin. Kiểm tra trạng thái gửi trong Hộp thư.
+
+Kiểm tra bằng một tài khoản ngoài vai trò app gửi “Xin chào”, sau đó hỏi về một khóa học. Đối chiếu hội thoại trên Hộp thư, biên nhận **Meta đã chấp nhận** và tin nhắn ở phía người nhận. Hội thoại đang được nhân viên tiếp quản có thể bật lại tư vấn tự động từ Hộp thư. Để tắt chế độ công khai, đặt `MESSENGER_PUBLIC_AUTO_REPLY=false` rồi triển khai lại dịch vụ.
+
+### Kết nối và vận hành Zalo OA
+
+1. Trong OA Manager và Zalo Developers, đối chiếu đúng OA ID và App ID, rồi cấp quyền nhắn tin và webhook cho App. Lấy access token của đúng cặp App/OA qua API Explorer hoặc OAuth v4. Lấy OA Secret Key từ phần Webhook để xác minh chữ ký sự kiện. [Khởi tạo và cấp quyền](https://oa.zalo.me/home/documents/guides/Khoi-tao-ung-dung-va-cap-quyen_117071366476220195) · [Xác thực và ủy quyền](https://stc-developers.zdn.vn/docs/v2/official-account/bat-dau/xac-thuc-va-uy-quyen-cho-ung-dung-new)
+2. Kiểm tra migration Conversation `0005` và cấu hình Caddy chuyển `/webhooks/zalo` tới `conversation:4007`. Trong tệp env riêng của bản triển khai, giới hạn quyền tệp ở `0600` và điền `ZALO_APP_ID`, `ZALO_OA_ID`, `ZALO_OA_SECRET`, `ZALO_OA_ACCESS_TOKEN`. Tạo lại container Conversation bằng lệnh bên dưới.
+3. Trong cấu hình App, đăng ký `https://<domain>/webhooks/zalo` và bật `user_send_text`. Một POST không có chữ ký phải trả `403 ZALO_FORBIDDEN` khi kênh đã bật. Đăng nhập Hộp thư bằng tài khoản tư vấn viên thuộc `CHAT_BRANCH_ID`. Dùng Zalo cá nhân gửi một tin có dấu hiệu nhận biết, tìm tin đó trong Hộp thư, chọn **Tiếp quản**, gửi một link khóa học công khai và xác nhận chính link đó xuất hiện trong Zalo. Trạng thái **Zalo đã chấp nhận** chỉ xác nhận biên nhận từ Send API. [Sự kiện tin nhắn đến](https://stc-developers.zdn.vn/docs/v2/official-account/webhook/tin-nhan/su-kien-nguoi-dung-gui-tin-nhan?lang=vi)
+4. Ghi thời điểm hết hạn và người phụ trách khi cấp token. Theo tài liệu Zalo, access token có hiệu lực 25 giờ. Nếu dùng OAuth, refresh token chỉ dùng một lần. Lưu refresh token mới vào nơi quản lý bí mật ngay sau khi đổi và cập nhật access token trong env. Token cũ hết hiệu lực khi token mới được cấp, nên thực hiện cập nhật và tạo lại container trong cùng lượt vận hành. Kiểm tra health, phản hồi webhook và một lượt gửi tư vấn sau khi đổi. [Thời hạn và cách làm mới token](https://stc-developers.zdn.vn/docs/v2/official-account/bat-dau/xac-thuc-va-uy-quyen-cho-ung-dung-new)
+
+Chạy từ thư mục bản triển khai đang hoạt động. Đặt `COMPOSE_PROJECT` và `DEPLOY_ENV_FILE` theo tên dự án và tệp env của VPS.
+
+~~~sh
+docker compose -p "$COMPOSE_PROJECT" --env-file "$DEPLOY_ENV_FILE" \
+  -f compose.deploy.yml -f compose.deploy.edge.yml \
+  up -d --no-deps --force-recreate --wait --wait-timeout 60 conversation
+~~~
 
 ## Chạy lát cắt LMS Python
 

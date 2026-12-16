@@ -15,6 +15,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
     "db:seed:open-courses": "node --env-file-if-exists=.env scripts/import-open-courses.mjs",
+    "db:index:offers": "tsx --env-file-if-exists=.env src/db/index-offers.ts",
     "demo:messaging": "node --env-file-if-exists=.env dist/messaging-demo.js"
   },
   "dependencies": {

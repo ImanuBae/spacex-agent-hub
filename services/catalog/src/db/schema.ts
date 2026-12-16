@@ -12,6 +12,7 @@ export const courses = pgTable(
         description: text("description").notNull().default(""),
         policyText: text("policy_text").notNull().default(""),
         goal: varchar("goal", { length: 500 }).notNull(),
+        field: varchar("field", { length: 80 }).notNull().default(""),
         level: varchar("level", { length: 20 }).notNull(),
         deliveryModes: text("delivery_modes").array().notNull(),
         branchIds: uuid("branch_ids").array().notNull().default(sql`'{}'::uuid[]`),

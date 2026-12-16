@@ -36,6 +36,9 @@
 .contact-branch p { font-size: .875rem; }
 .contact-page .btn { min-height: 44px; }
 .contact-content .btn { margin-top: 18px; }
+.contact-zalo-qr { margin-top: 12px; }
+.contact-zalo-qr summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.contact-zalo-qr img { display: block; max-width: 100%; height: auto; margin-top: 10px; border-radius: 8px; }
 .contact-page .contact-text-link { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; width: fit-content; font-weight: 600; }
 .contact-text-link:hover { color: var(--accent); }
 @media (max-width: 680px) {

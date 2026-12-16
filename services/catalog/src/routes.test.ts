@@ -70,6 +70,33 @@ describe.skipIf(!testDatabaseUrl)("catalog CRUD API (PostgreSQL)", () => {
         await new Promise<void>(resolve => identity.close(() => resolve()));
     });
 
+    it("searches by published field and goal within the branch and budget, then reflects edits and hiding", async () => {
+        const [branchId, otherBranch] = [crypto.randomUUID(), crypto.randomUUID()];
+        const course = courseBody("arbitrary", { name: "Chuyên đề Ánh sao", field: "Toán", goal: "Giải hệ phương trình Diophantine",
+            status: "active", branchIds: [branchId] });
+        const { body: { data: created } } = await call("POST", "/api/v1/courses", course);
+        const offer = packageBody(created.id, "boundary", { status: "active", priceVnd: 1_000_000 });
+        const { body: { data: pack } } = await call("POST", "/api/v1/packages", offer);
+        await call("POST", "/api/v1/packages", { ...offer, code: `${prefix}-duplicate`, priceVnd: 1_200_000 });
+        const find = async (query: string, options = {}) => {
+            const result = await call("POST", "/internal/catalog/offer-search", { query, branchId, ...options });
+            expect(result.status).toBe(200);
+            return result.body.data.map((item: { packageId: string }) => item.packageId);
+        };
+        expect(await find("bên bạn có khóa học nào liên quan đến toán ko")).toContain(pack.id);
+        expect(await find("phuong trinh diophantine")).toEqual([pack.id]);
+        expect(await find("toi muon hoc chuyen de anh sao")).toEqual([pack.id]);
+        expect(await find("phuong trinh diophantine", { branchId: otherBranch })).toEqual([]);
+        expect(await find("Toán", { budget: { ceiling: 1_000_000, exclusive: true } })).not.toContain(pack.id);
+        expect(await find("Toán", { budget: { ceiling: 1_000_000, exclusive: false } })).toContain(pack.id);
+
+        expect((await call("PUT", `/api/v1/courses/${created.id}`, { ...course, field: undefined, goal: "Tìm số Fibonacci" })).body.data.field).toBe("Toán");
+        expect(await find("phuong trinh diophantine")).toEqual([]);
+        expect(await find("Fibonacci")).toEqual([pack.id]);
+        await call("PUT", `/api/v1/courses/${created.id}`, { ...course, goal: "Tìm số Fibonacci", status: "closed" });
+        expect(await find("Fibonacci")).toEqual([]);
+    });
+
     describe("courses", () => {
         it("creates a course and returns price as a number", async () => {
             const { status, body } = await call("POST", "/api/v1/courses", courseBody("create"));

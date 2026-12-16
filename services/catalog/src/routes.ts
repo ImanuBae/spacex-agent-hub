@@ -2,11 +2,13 @@ import type { Express } from "express";
 import { and, count, desc, eq, ilike, sql } from "drizzle-orm";
 import { z } from "zod";
 import { authenticateDomain, principal, allowRoles, authConfig, verifyCommand, bearer, type AuthConfig } from "@spacex/auth";
-import { CourseInput, CoursePackageInput, ListQuery, type CurriculumModule, type PublicOfferDetail } from "@spacex/contracts";
+import { CourseInput, CoursePackageInput, ListQuery, PublicOfferSearch, type CurriculumModule, type PublicOfferDetail } from "@spacex/contracts";
 import { HttpError } from "./app.js";
 import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
+import { effectiveOffer, publicOfferColumns } from "./public-offers.js";
+import { searchPublicOffers } from "./offer-search.js";
 
 const IdParam = z.string().uuid();
 const CatalogQuery = ListQuery.extend({
@@ -38,7 +40,7 @@ function throwPackageError(error: unknown): never {
 }
 
 
-export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL) {
+export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string) {
     async function liveQuote(id: string, branchId: string) {
         const { rows } = await pool.query("SELECT p.id AS \"packageId\",p.course_id AS \"courseId\",p.price_vnd AS \"priceVnd\",p.session_count AS \"sessionCount\",p.policy_version AS \"packageVersion\",c.policy_version AS \"courseVersion\",p.policy_text AS \"packagePolicy\",c.policy_text AS \"coursePolicy\",p.effective_at AS \"effectiveAt\",statement_timestamp() AS \"quotedAt\" FROM course_packages p JOIN courses c ON c.id=p.course_id WHERE p.id=$1 AND p.status='active' AND c.status='active' AND c.code NOT LIKE 'OER-%' AND p.effective_at<=statement_timestamp() AND c.effective_at<=statement_timestamp() AND (cardinality(c.branch_ids)=0 OR $2::uuid=ANY(c.branch_ids))", [id, branchId]);
         if (!rows[0]) throw new HttpError(409, "NOT_SELLABLE", "Offer inactive or outside branch");
@@ -46,13 +48,10 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
     }
     app.get("/api/v1/public-offers{/:id}", async (req, res) => {
         const id = IdParam.optional().parse(req.params.id);
-        const { rows } = await pool.query(`SELECT p.id AS "packageId",p.code AS "packageCode",p.name AS "packageName",
-          c.id AS "courseId",c.code AS "courseCode",c.name AS "courseName",c.goal,c.description,c.level,
-          c.delivery_modes AS "deliveryModes",c.branch_ids AS "branchIds",p.price_vnd AS "priceVnd",
-          p.session_count AS "sessionCount",(c.status='active' AND p.status='active' AND p.price_vnd>0 AND c.code NOT LIKE 'OER-%') AS sellable
+        const { rows } = await pool.query(`SELECT ${publicOfferColumns}
           FROM course_packages p JOIN courses c ON c.id=p.course_id
-          WHERE p.status<>'draft' AND c.status<>'draft' AND p.effective_at<=statement_timestamp()
-          AND c.effective_at<=statement_timestamp() AND ($1::uuid IS NULL AND p.status='active' AND c.status='active' OR p.id=$1)
+          WHERE p.status<>'draft' AND c.status<>'draft' AND ${effectiveOffer}
+          AND ($1::uuid IS NULL AND p.status='active' AND c.status='active' OR p.id=$1)
           ORDER BY c.name,p.name,p.id`, [id ?? null]);
         const offers = rows.map(row => ({ ...row, priceVnd: Number(row.priceVnd) }));
         if (id && !offers.length) throw new HttpError(404, "NOT_FOUND", "Không tìm thấy gói học.");
@@ -66,6 +65,10 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
             return;
         }
         res.json({ data: id ? offers[0] : offers });
+    });
+    app.post("/internal/catalog/offer-search", async (req, res) => {
+        const input = PublicOfferSearch.parse(req.body);
+        res.json({ data: await searchPublicOffers(pool, input, embeddingOrigin) });
     });
     app.get("/public/catalog/quotes/:id", async (req, res) => {
         res.json({ data: await liveQuote(IdParam.parse(req.params.id), IdParam.parse(req.query.branchId)) });

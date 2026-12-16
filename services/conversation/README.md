@@ -2,6 +2,9 @@
 
 ## Local AI with the root dev command
 
+Với `WEB_CHAT_CATALOG_REPLIES=true`, web chat sử dụng tìm kiếm khóa học của Catalog.
+[Cấu hình tìm kiếm và lập chỉ mục local](../catalog/README.md#tìm-khóa-học-qua-chat-local).
+
 `npm run dev` starts Ollama and enables local course advice. Qwen3 matches the
 question to a course from the public Catalog. Conversation assembles fees,
 package links and open schedules from the public Catalog and Class APIs.
@@ -92,12 +95,12 @@ Class, joins course/package/mode and filters closed registration/full snapshots.
 not a hold, a guarantee of sale, or an atomic cross-service snapshot. More than 100 source
 rows triggers a handoff instead of silently treating a truncated page as a complete result.
 
-`CHAT_PROVIDER_DATA_POLICY` defaults to blocked. Only an isolated deployment with
+For the WF-02 web-chat provider, `CHAT_PROVIDER_DATA_POLICY` defaults to blocked. Only an isolated deployment with
 `NODE_ENV=test` **and** `CHAT_PROVIDER_DATA_POLICY=synthetic-only` may export synthetic
 prose. Unknown/missing values and every non-test environment remain blocked. This is
 an operator declaration about the entire isolated dataset, not a PII classifier;
 never connect this deployment to customer ingress or real Catalog data. There is no
-customer-data approval mode in this implementation. `AI_FREE_MODEL_READY=true` alone
+customer-data approval mode for WF-02. Messenger's separate opt-in is documented in the [deployment runbook](../../docs/runbook-demo-python.md). `AI_FREE_MODEL_READY=true` alone
 does not open the gate. With the gate closed, the first guest message commits HUMAN
 mode and a handoff event atomically. WF-01 observes the inbound event and WF-03 observes
 the handoff. In-flight WF-02 requests still receive `DATA_POLICY_BLOCKED` and an empty
