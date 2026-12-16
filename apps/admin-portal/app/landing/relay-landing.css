@@ -17,7 +17,7 @@
   --radius: 24px;
   --relay-panel: #242932;
   --relay-high: #2e343f;
-  --relay-title: "Sora", Arial, sans-serif;
+  --relay-title: "Sora", "Source Sans 3", Arial, sans-serif;
   position: relative;
   font-family: "Source Sans 3", Arial, sans-serif;
   font-size: 15px;

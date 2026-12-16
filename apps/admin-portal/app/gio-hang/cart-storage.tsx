@@ -35,5 +35,10 @@ export function AddOnlinePackage({ packageId }: { packageId: string }) {
 }
 export function CartLink({ current }: { current?: boolean }) {
   const ids = useCart();
-  return <Link href="/gio-hang" aria-current={current ? "page" : undefined}>Giỏ hàng{ids.length > 0 && ` (${ids.length})`}</Link>;
+  return <Link href="/gio-hang" className="public-cart" aria-current={current ? "page" : undefined}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 4h2l3 11h10l3-8H6" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" />
+    </svg>
+    <span className="public-cart-label">Giỏ hàng</span>{ids.length > 0 && <span>({ids.length})</span>}
+  </Link>;
 }

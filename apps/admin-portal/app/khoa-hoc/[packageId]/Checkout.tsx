@@ -23,9 +23,9 @@ type Field = keyof typeof empty;
 type Errors = Partial<Record<Field, string>>;
 type CartCheckout = {
   selections: { packageId: string; classId: string }[];
-  amountDue: number;
   blocked: boolean;
   content: ReactNode;
+  summary: ReactNode;
   complete: (packageIds: string[]) => void;
 };
 type CheckoutProps = { offer: PublicOffer; classes: PublicClass[] | null; cart?: never } |
@@ -150,14 +150,17 @@ export default function Checkout({ offer, classes, cart }: CheckoutProps) {
   } : undefined} resume={() => { setOrder(undefined); move(preview ? "review" : "form"); }} reset={reset} />;
 
   const classInfo = available.find(cls => cls.id === classId);
-  return <section className="checkout-panel" aria-labelledby="checkout-title" aria-busy={busy}>
+  return <section className="checkout-panel" data-phase={phase} aria-labelledby="checkout-title" aria-busy={busy}>
     <CheckoutProgress step={phase === "classes" ? 0 : phase === "form" ? 1 : 2} />
     <h2 id="checkout-title" ref={heading} tabIndex={-1}>{phase === "classes" ? cart ? "Gói học đã chọn" : "Lớp đang mở đăng ký" : phase === "form" ? "Thông tin học viên" : "Kiểm tra đăng ký"}</h2>
     {error && <p className="checkout-error" role="alert">{error}</p>}
-    {phase === "classes" && (cart ? <>
-      {cart.content}
-      <button className="btn btn-primary" type="button" onClick={() => move("form")} disabled={cart.blocked}>Nhập thông tin học viên</button>
-    </> : offer && <>
+    {phase === "classes" && (cart ? <div className="checkout-columns">
+      <div className="checkout-card">{cart.content}</div>
+      <aside className="checkout-card">
+        {cart.summary}
+        <button className="btn btn-primary" type="button" onClick={() => move("form")} disabled={cart.blocked}>Nhập thông tin học viên</button>
+      </aside>
+    </div> : offer && <>
       {available.length > 0 ? <>
         <p className="checkout-description">{offer.selfStudy ? "Chọn lớp tự học để đăng ký. Bạn có thể học theo tiến độ cá nhân." : "Chọn lịch phù hợp để tiếp tục đăng ký."}</p>
         <fieldset className="checkout-classes">
@@ -177,54 +180,62 @@ export default function Checkout({ offer, classes, cart }: CheckoutProps) {
         <ChatButton className="btn btn-ghost">Hỏi tư vấn</ChatButton>
       </>}
     </>)}
-    {phase === "form" && <form noValidate onSubmit={review}>
-      {cart ? <p className="checkout-class-name">{cart.selections.length} gói online · Học phí dự kiến <strong>{money(cart.amountDue)}</strong></p>
-        : classInfo && offer && <p className="checkout-class-name">{classInfo.name} · {classInfo.code}<br />Học phí dự kiến <strong>{money(offer.priceVnd)}</strong></p>}
-      <div className="checkout-fields">
-        {fields.map(field => {
-          const { name, label, max } = field;
-          const id = `checkout-${name}`;
-          const shared = { id, name, maxLength: max, value: values[name], "aria-invalid": !!errors[name],
-            "aria-describedby": errors[name] ? id + "-error" : undefined };
-          function change(value: string) {
-            setValues(current => ({ ...current, [name]: value }));
-            if (errors[name]) setErrors(current => ({ ...current, [name]: undefined }));
-          }
-          return <div key={name} className={name === "notes" ? "checkout-wide" : ""}>
-            <label htmlFor={id}>{label} {("required" in field) ? <span aria-hidden="true">*</span> : <small>(không bắt buộc)</small>}</label>
-            {name === "notes" ? <textarea {...shared} rows={3} onChange={event => change(event.target.value)} /> :
-              <input {...shared} type={field.type} required={"required" in field} autoComplete={"autoComplete" in field ? field.autoComplete : undefined}
-                inputMode={name === "birthYear" ? "numeric" : undefined} onChange={event => change(event.target.value)} />}
-            {errors[name] && <p className="checkout-error" id={id + "-error"}>{errors[name]}</p>}
-          </div>;
-        })}
+    {phase === "form" && <div className="checkout-columns">
+      <form className="checkout-card" noValidate onSubmit={review}>
+        {classInfo && offer && <p className="checkout-class-name">{classInfo.name} · {classInfo.code}<br />Học phí dự kiến <strong>{money(offer.priceVnd)}</strong></p>}
+        <div className="checkout-fields">
+          {fields.map(field => {
+            const { name, label, max } = field;
+            const id = `checkout-${name}`;
+            const shared = { id, name, maxLength: max, value: values[name], "aria-invalid": !!errors[name],
+              "aria-describedby": [name === "email" ? "checkout-email-hint" : "", errors[name] ? id + "-error" : ""].filter(Boolean).join(" ") || undefined };
+            function change(value: string) {
+              setValues(current => ({ ...current, [name]: value }));
+              if (errors[name]) setErrors(current => ({ ...current, [name]: undefined }));
+            }
+            return <div key={name} className={name === "phone" || name === "birthYear" ? undefined : "checkout-wide"}>
+              <label htmlFor={id}>{label} {("required" in field) ? <span aria-hidden="true">*</span> : <small>(không bắt buộc)</small>}</label>
+              {name === "notes" ? <textarea {...shared} rows={3} onChange={event => change(event.target.value)} /> :
+                <input {...shared} type={field.type} required={"required" in field} autoComplete={"autoComplete" in field ? field.autoComplete : undefined}
+                  inputMode={name === "birthYear" ? "numeric" : undefined} onChange={event => change(event.target.value)} />}
+              {name === "email" && <p className="checkout-hint" id="checkout-email-hint">Dùng email này để xác minh và đăng nhập sau khi đơn được xác nhận.</p>}
+              {errors[name] && <p className="checkout-error" id={id + "-error"}>{errors[name]}</p>}
+            </div>;
+          })}
+        </div>
+        <div className="checkout-actions">
+          <button className="btn btn-primary" disabled={busy || (cart ? cart.blocked : !classInfo)}>Kiểm tra đăng ký</button>
+          <button className="btn btn-outline" type="button" disabled={busy} onClick={() => move("classes")}>{cart ? "Sửa giỏ hàng" : "Đổi lớp"}</button>
+        </div>
+      </form>
+      {cart?.summary && <aside className="checkout-card">{cart.summary}</aside>}
+    </div>}
+    {phase === "review" && preview && <form className="checkout-columns" onSubmit={confirm}>
+      <div className="checkout-card">
+        <div className="checkout-terms">
+          <h3>Điều khoản đăng ký</h3><p>{preview.terms}</p>
+          {[...new Set((preview.items ?? [preview]).flatMap(item => [item.coursePolicy, item.packagePolicy]))].filter(Boolean).map(policy => <p key={policy}>{policy}</p>)}
+        </div>
+        <label className="checkout-consent"><input type="checkbox" required checked={accepted} disabled={stale || busy} onChange={event => setAccepted(event.target.checked)} />
+          <span>Tôi đồng ý với điều khoản đăng ký. {preview.registrationConsent} {preview.courseNoticesConsent}</span>
+        </label>
+        <div className="checkout-actions">
+          {stale ? <><button className="btn btn-primary" type="button" onClick={reset}>Kiểm tra lại</button><ChatButton className="btn btn-outline">Hỏi tư vấn</ChatButton></> :
+            <button className="btn btn-primary" disabled={!accepted || busy}>{busy ? "Đang xác nhận…" : "Xác nhận và thanh toán"}</button>}
+          <button className="btn btn-outline" type="button" disabled={busy} onClick={() => move("form")}>Sửa thông tin</button>
+        </div>
       </div>
-      <div className="checkout-actions">
-        <button className="btn btn-primary" disabled={busy || (cart ? cart.blocked : !classInfo)}>Kiểm tra đăng ký</button>
-        <button className="btn btn-outline" type="button" disabled={busy} onClick={() => move("classes")}>{cart ? "Sửa giỏ hàng" : "Đổi lớp"}</button>
-      </div>
-    </form>}
-    {phase === "review" && preview && <form onSubmit={confirm}>
-      <dl className="checkout-summary">
-        <dt>Gói học</dt><dd>{preview.items ? <ul className="checkout-item-list">{preview.items.map(item =>
-          <li key={item.classCode}><strong>{item.courseName} · {item.packageName}</strong><br />{item.className} · {money(item.amountDue)}</li>
-        )}</ul> : preview.packageName}</dd>
-        {!preview.items && <><dt>Lớp</dt><dd>{preview.className} · {preview.classCode}</dd></>}
-        <dt>Email đăng nhập</dt><dd>{values.email.trim().toLowerCase()}</dd>
-        <dt>Tổng tiền</dt><dd><strong>{money(preview.amountDue)}</strong></dd>
-      </dl>
-      <div className="checkout-terms">
-        <h3>Điều khoản đăng ký</h3><p>{preview.terms}</p>
-        {[...new Set((preview.items ?? [preview]).flatMap(item => [item.coursePolicy, item.packagePolicy]))].filter(Boolean).map(policy => <p key={policy}>{policy}</p>)}
-      </div>
-      <label className="checkout-consent"><input type="checkbox" required checked={accepted} disabled={stale || busy} onChange={event => setAccepted(event.target.checked)} />
-        <span>Tôi đồng ý với điều khoản đăng ký. {preview.registrationConsent} {preview.courseNoticesConsent}</span>
-      </label>
-      <div className="checkout-actions">
-        {stale ? <><button className="btn btn-primary" type="button" onClick={reset}>Kiểm tra lại</button><ChatButton className="btn btn-outline">Hỏi tư vấn</ChatButton></> :
-          <button className="btn btn-primary" disabled={!accepted || busy}>{busy ? "Đang xác nhận…" : "Xác nhận và thanh toán"}</button>}
-        <button className="btn btn-outline" type="button" disabled={busy} onClick={() => move("form")}>Sửa thông tin</button>
-      </div>
+      <aside className="checkout-card checkout-review-summary">
+        <h3>Chi tiết đăng ký</h3>
+        <dl className="checkout-summary">
+          <dt>Gói học</dt><dd>{preview.items ? <ul className="checkout-item-list">{preview.items.map(item =>
+            <li key={item.classCode}><b>{item.courseName} · {item.packageName}</b><br />{item.className} · {money(item.amountDue)}</li>
+          )}</ul> : preview.packageName}</dd>
+          {!preview.items && <><dt>Lớp</dt><dd>{preview.className} · {preview.classCode}</dd></>}
+          <dt>Email đăng nhập</dt><dd>{values.email.trim().toLowerCase()}</dd>
+          <dt>Tổng tiền</dt><dd><strong>{money(preview.amountDue)}</strong></dd>
+        </dl>
+      </aside>
     </form>}
     {phase === "classes" && offer && <p className="checkout-login"><Link href={`${studentLoginPath(studentCoursePath(offer.courseCode))}${available.length ? "&package=" + offer.packageId : ""}`}>Đã có quyền? Đăng nhập để mở khóa học</Link></p>}
   </section>;

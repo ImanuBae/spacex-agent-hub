@@ -5,6 +5,7 @@ import Link from "next/link";
 import { conflictingClasses, type PublicClass, type PublicOffer } from "@spacex/contracts";
 import { dateTime, money } from "../../lib/services/classes";
 import Checkout from "../khoa-hoc/[packageId]/Checkout";
+import CourseCover from "../khoa-hoc/CourseCover";
 import { removeCartPackages, useCart } from "./cart-storage";
 
 async function fetchData<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -50,16 +51,26 @@ export default function OnlineCart() {
 
   return <Checkout cart={{
     selections: classes.map(cls => ({ packageId: cls.packageId, classId: cls.id })),
-    amountDue,
     blocked: !lines.length || lines.length !== classes.length || Boolean(conflict),
     complete: removeCartPackages,
+    summary: lines.length > 0 && <>
+      <h3>Tóm tắt giỏ hàng</h3>
+      <dl className="cart-prices">
+        {lines.map(({ packageId, offer }) => <div key={packageId}>
+          <dt>{offer?.courseName ?? "Gói chưa tải được"}</dt><dd>{offer ? money(offer.priceVnd) : "—"}</dd>
+        </div>)}
+      </dl>
+      <p className="cart-total">Tổng học phí dự kiến <strong>{money(amountDue)}</strong></p>
+    </>,
     content: <>
+      {conflict && <p className="cart-conflict" role="alert">{conflict[0].cls.name} và {conflict[1].cls.name} trùng lịch lúc {dateTime(conflict[1].startsAt)}. Hãy đổi lớp hoặc bỏ một gói.</p>}
       {!ids ? <p>Giỏ hàng đang trống. <Link href="/khoa-hoc">Xem các lớp online</Link></p>
         : !lines.length ? <p role="status">Đang tải gói học và lịch lớp…</p> : <ul className="cart-items">
           {lines.map(line => {
             const cls = selectedClass(line);
             return <li key={line.packageId}>
               <div className="cart-item-heading">
+                {line.offer && <CourseCover code={line.offer.courseCode} />}
                 <div>{line.offer ? <>
                   <h3><Link href={`/khoa-hoc/${line.packageId}`}>{line.offer.courseName}</Link></h3>
                   <p>{line.offer.packageName} · {money(line.offer.priceVnd)}</p>
@@ -83,8 +94,6 @@ export default function OnlineCart() {
             </li>;
           })}
         </ul>}
-      {conflict && <p className="checkout-error" role="alert">{conflict[0].cls.name} và {conflict[1].cls.name} trùng lịch lúc {dateTime(conflict[1].startsAt)}. Hãy đổi lớp hoặc bỏ một gói.</p>}
-      {lines.length > 0 && <p className="cart-total">Tổng học phí dự kiến <strong>{money(amountDue)}</strong></p>}
     </>,
   }} />;
 }

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import PublicHeader from "../ui/PublicHeader";
-import { inter } from "../ui/fonts";
+import PublicHeader, { PublicFooter } from "../ui/PublicHeader";
 import { zaloContactUrl } from "../ui/zalo-contact";
 import BranchConsultation from "./BranchConsultation";
 import "../landing/landing.css";
@@ -15,12 +14,12 @@ export const metadata: Metadata = {
 };
 
 export default function ContactPage() {
-  return <div className={`ascend public-page contact-page ${inter.className}`}>
+  return <div className="ascend public-page contact-page">
     <a className="skip-link" href="#contact-main">Đến nội dung chính</a>
     <PublicHeader current="contact" />
     <main className="public-frame contact-main" id="contact-main" tabIndex={-1}>
-      <div className="public-orbit contact-hero">
-        <h1 className="public-display">Liên hệ <em>tư vấn</em></h1>
+      <div className="contact-hero">
+        <h1 className="public-display">Liên hệ tư vấn</h1>
         <p>Trao đổi qua chat về nội dung khóa học, học phí và lịch của chi nhánh bạn quan tâm.</p>
       </div>
       <div className="contact-content">
@@ -44,5 +43,6 @@ export default function ContactPage() {
         </section>
       </div>
     </main>
+    <PublicFooter />
   </div>;
 }

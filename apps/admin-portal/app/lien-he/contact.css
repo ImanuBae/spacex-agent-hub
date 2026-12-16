@@ -1,8 +1,8 @@
 .public-page .contact-main { padding-block: 28px 96px; }
-.contact-page .contact-hero { padding: clamp(24px, 6vw, 76px); }
+.contact-page .contact-hero { padding-block: clamp(10px, 3vw, 26px); }
 .contact-page .contact-hero p {
-  max-width: 45ch;
-  margin-top: 18px;
+  max-width: 68ch;
+  margin-top: 8px;
   color: var(--muted);
   font-size: clamp(1rem, 2vw, 1.125rem);
 }
@@ -15,13 +15,13 @@
 }
 .contact-content section {
   padding: clamp(20px, 4vw, 40px);
-  background: #0c1428;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.contact-content h2 { font-size: clamp(1.35rem, 2.5vw, 1.8rem); font-weight: 720; letter-spacing: -.035em; line-height: 1.2; }
+.contact-content h2 { font-size: clamp(1.35rem, 2.5vw, 1.75rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 .contact-content p { color: var(--muted); margin-top: 8px; line-height: 1.6; }
-.contact-content .contact-branch { margin-top: 24px; }
+.contact-content .contact-branch { margin-top: 20px; }
 .contact-branch label { display: block; margin-bottom: 6px; font-weight: 650; }
 .contact-branch select {
   width: 100%;

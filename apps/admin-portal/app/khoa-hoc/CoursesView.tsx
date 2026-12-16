@@ -2,10 +2,8 @@ import { isOpenCourse, type PublicClass, type PublicOffer } from "@spacex/contra
 import Link from "next/link";
 import { connection } from "next/server";
 import { gatewayFetch } from "../../lib/server-session";
-import PublicHeader from "../ui/PublicHeader";
-import { inter } from "../ui/fonts";
+import PublicHeader, { PublicFooter } from "../ui/PublicHeader";
 import DemoCatalog from "./DemoCatalog";
-import OrbitArt from "../ui/OrbitArt";
 import "../landing/landing.css";
 import "../ui/theme.css";
 import "./courses.css";
@@ -36,15 +34,13 @@ export default async function CoursesView({ backdrop = false, registration = fal
   const listed = registration ? offers?.filter(offer => (upcoming[offer.packageId]?.online || upcoming[offer.packageId]?.onsite)) : offers;
   const unavailable = Object.values(upcoming).some(cls => cls === null);
   return (
-    <div className={`ascend public-page course-page ${inter.className}`}>
+    <div className="ascend public-page course-page">
       {!backdrop && <a className="skip-link" href="#course-main">Đến nội dung chính</a>}
       <PublicHeader current="courses" backdrop={backdrop} />
       <Content id="course-main" tabIndex={-1}>
-        <div className={`public-frame public-orbit course-intro ${backdrop ? "" : "orbit-hero"}`}>
-          {!backdrop && <OrbitArt />}
-          <Title className="public-display">{registration ? <>Đăng ký <em>học</em></> : <>Khám phá <em>khóa học</em></>}</Title>
+        <div className="public-frame course-intro">
+          <Title className="public-display">{registration ? "Đăng ký học" : "Khám phá khóa học"}</Title>
           <p>{registration ? "Chọn gói có lớp còn chỗ để xem lịch, giữ chỗ và thanh toán." : "Chọn khóa học phù hợp với mục tiêu, lịch học và ngân sách của bạn."}</p>
-          {!backdrop && <a className="btn btn-outline" href="#course-results">{registration ? "Xem lớp nhận đăng ký" : "Xem danh mục"} <span aria-hidden="true">↓</span></a>}
         </div>
         {registration && listed?.length === 0 ? <section className="public-frame public-status" id="course-results">
           <h2>{unavailable ? "Chưa kiểm tra được lịch lớp" : "Chưa có lớp đang nhận đăng ký"}</h2>
@@ -59,9 +55,7 @@ export default async function CoursesView({ backdrop = false, registration = fal
           <form action={registration ? "/student/register" : "/khoa-hoc"}><button className="btn btn-outline" type="submit">Tải lại danh mục</button></form>
         </div>}
       </Content>
-      {!backdrop && <footer className="public-footer"><div className="public-frame">
-        <Link href="/lien-he">Cần gợi ý chọn khóa? Liên hệ tư vấn <span aria-hidden="true">↗</span></Link>
-      </div></footer>}
+      {!backdrop && <PublicFooter />}
     </div>
   );
 }

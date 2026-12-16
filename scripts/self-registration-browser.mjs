@@ -614,11 +614,41 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
   let checkoutKey, checkoutId, order;
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    async function checkStorefront(name, selector, widths = [390, 1440]) {
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.locator(selector).scrollIntoViewIfNeeded();
+        if (selector.startsWith("#cart-main") || name === "catalog") {
+          assert.equal(await page.locator(".public-student:visible").count(), width >= 820 ? 1 : 0);
+        }
+        assert(await page.evaluate(async () => {
+          await document.fonts.ready;
+          const fonts = await document.fonts.load('500 16px "Source Sans 3"', "Tiếng Việt · Đăng ký · ₫");
+          return fonts.length > 0 && fonts.every(font => font.status === "loaded") && document.documentElement.scrollWidth <= innerWidth;
+        }), `${name} needs loaded Vietnamese fonts and a layout that fits at ${width}px`);
+        const { root: { nodeId: documentId } } = await cdp.send("DOM.getDocument");
+        const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: documentId, selector });
+        const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+        assert(fonts.length && fonts.every(font => font.isCustomFont), `${name} fell back to a system font at ${width}px`);
+        await page.screenshot({ path: path.join(h.directory, `storefront-${name}-${width}.png`), animations: "disabled",
+          mask: [page.locator(".checkout-summary code, .checkout-qr"), page.getByText(email, { exact: true })] });
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
     await page.route("https://vietqr.app/**", async route => {
       const png = await QRCode.toBuffer("ISOLATED ONLINE CART", { width: 220 });
       await route.fulfill({ body: png, contentType: "image/png" });
     });
+    await page.goto(origin);
+    await checkStorefront("landing", ".relay-hero h1");
+    await page.goto(origin + "/lien-he");
+    await checkStorefront("contact", ".contact-hero h1");
     await page.goto(origin + "/khoa-hoc");
+    await page.getByRole("heading", { name: "Danh mục khóa học" }).waitFor();
+    await checkStorefront("catalog", ".course-intro h1", [320, 390, 768, 1440]);
     await page.getByRole("button", { name: "Lớp offline" }).click();
     await page.locator(`a[href="/khoa-hoc/${offline.packageId}?mode=onsite#course-registration"]`).click();
     await page.locator("#course-registration").getByRole("button", { name: "Đăng ký học", exact: true }).click();
@@ -630,12 +660,15 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     assert.equal((await rejectedOffline.json()).error.code, "ONLINE_CLASS_REQUIRED");
     for (const selection of items) {
       await page.goto(origin + "/khoa-hoc/" + selection.packageId);
+      if (selection === items[0]) await checkStorefront("course", ".offer-heading h1");
       await page.getByRole("button", { name: "Thêm vào giỏ hàng" }).click();
     }
     await page.getByRole("link", { name: "Giỏ hàng (2)" }).click();
     await page.getByRole("heading", { name: "Giỏ hàng", exact: true }).waitFor();
     await page.getByRole("alert").getByText(/trùng lịch/).waitFor();
-    const continueButton = page.getByRole("button", { name: "Nhập thông tin học viên" });
+    await checkStorefront("cart", "#cart-main h1");
+    const cartPage = page.locator("#cart-main");
+    const continueButton = cartPage.getByRole("button", { name: "Nhập thông tin học viên" });
     assert(await continueButton.isDisabled());
     const rejected = await page.request.post(origin + root + "/preview", { headers: { origin, "x-checkout-key": randomUUID() }, data: { items } });
     assert.equal(rejected.status(), 409);
@@ -646,11 +679,12 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     await page.getByRole("link", { name: "Giỏ hàng (2)" }).click();
     await page.getByText("Tự học theo tiến độ riêng", { exact: true }).waitFor();
     await continueButton.click();
-    await page.getByLabel("Họ và tên").fill("Học viên giỏ online");
-    await page.getByLabel("Email", { exact: false }).first().fill(email);
-    await page.getByLabel("Số điện thoại").fill("0901234567");
+    await checkStorefront("registration", "#cart-main #checkout-title");
+    await cartPage.getByLabel("Họ và tên").fill("Học viên giỏ online");
+    await cartPage.getByLabel("Email", { exact: false }).fill(email);
+    await cartPage.getByLabel("Số điện thoại").fill("0901234567");
     const preview = page.waitForResponse(response => response.url().endsWith(root + "/preview") && response.request().method() === "POST");
-    await page.getByRole("button", { name: "Kiểm tra đăng ký" }).click();
+    await cartPage.getByRole("button", { name: "Kiểm tra đăng ký" }).click();
     const previewResponse = await preview;
     assert.equal(previewResponse.status(), 201);
     const draft = (await previewResponse.json()).data;
@@ -658,9 +692,10 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     assert.equal(draft.items.length, 2);
     checkoutId = draft.id;
     checkoutKey = (await previewResponse.request().allHeaders())["x-checkout-key"];
-    await page.getByRole("checkbox").check();
+    await checkStorefront("review", "#cart-main #checkout-title");
+    await cartPage.getByRole("checkbox").check();
     const confirmed = page.waitForResponse(response => response.url().endsWith(root + "/" + checkoutId + "/confirm"));
-    await page.getByRole("button", { name: "Xác nhận và thanh toán" }).click();
+    await cartPage.getByRole("button", { name: "Xác nhận và thanh toán" }).click();
     assert.equal((await confirmed).status(), 202);
     const proof = { "x-checkout-key": checkoutKey };
     const { cart_items: lines } = (await h.pools.enrollment.query("SELECT cart_items FROM self_registrations WHERE id=$1", [checkoutId])).rows[0];
@@ -676,17 +711,14 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     assert.equal((await readOrder()).status, "PREPARING");
     assert.equal((await readOrder()).payment, null);
     await runCartJobs("WF-05");
-    const qr = page.getByRole("img", { name: "VietQR thanh toán qua SePay" });
+    const qr = cartPage.getByRole("img", { name: "VietQR thanh toán qua SePay" });
     await qr.waitFor();
     assert.equal(await qr.count(), 1);
     order = await readOrder();
     assert.equal(order.status, "AWAITING_PAYMENT");
     assert.equal(order.payment.amountDue, 200000);
     assert.equal(new URL(order.payment.qrImageUrl).searchParams.get("amount"), "200000");
-    for (const width of [390, 768, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    }
+    await checkStorefront("vietqr", "#cart-main .checkout-payment h3", [320, 390, 768, 1440]);
     const receiptId = 260121601;
     const timestamp = String(Math.floor(Date.now() / 1000));
     const body = JSON.stringify({ id: receiptId, accountNumber: h.checkout.account, transferType: "in", transferAmount: 200000, code: order.payment.reference });
@@ -705,15 +737,17 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     assert.equal((await h.pools.payment.query("SELECT count(*)::int AS n FROM payment_ledger WHERE transaction_id=$1", [String(receiptId)])).rows[0].n, 1);
     assert.equal((await readOrder()).status, "CONFIRMING");
     await runCartJobs("WF-06");
-    await page.getByRole("button", { name: "Gửi mã xác minh email" }).click();
+    await cartPage.getByRole("button", { name: "Gửi mã xác minh email" }).click();
+    await cartPage.getByLabel("Mã xác minh").waitFor();
+    await checkStorefront("otp", "#cart-main .checkout-verification h3");
     const code = await wait(async () => {
       const { rows } = await h.pools.notification.query(`SELECT m.body FROM notification_mailbox m JOIN notification_intents i ON i.id=m.intent_id
         WHERE m.recipient=$1 AND i.template='OTP'`, [email]);
       assert(rows.length <= 1);
       return rows[0]?.body.match(/\b\d{6}\b/)?.[0];
     }, "single cart verification email");
-    await page.getByLabel("Mã xác minh").fill(code);
-    await page.getByRole("button", { name: "Xác minh và đăng nhập" }).click();
+    await cartPage.getByLabel("Mã xác minh").fill(code);
+    await cartPage.getByRole("button", { name: "Xác minh và đăng nhập" }).click();
     await page.waitForURL(origin + "/student/hoc-lieu");
     for (const selection of [first, second]) {
       const lesson = await page.request.get(origin + "/api/student-library?course=" + selection.course.code);

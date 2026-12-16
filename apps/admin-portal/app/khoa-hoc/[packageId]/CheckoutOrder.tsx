@@ -64,6 +64,7 @@ function VerifyEmail({ attempt, courseCode, verified }: { attempt: Attempt; cour
   function verify(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void otp("verify"); }
 
   return <div className="checkout-verification">
+    <h3>Xác minh email</h3>
     {!expiresAt ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void otp("request")}>
       {busy ? "Đang gửi mã…" : "Gửi mã xác minh email"}
     </button> : <form onSubmit={verify}>
@@ -114,6 +115,7 @@ export default function CheckoutOrder({ attempt, courseCode, verified, resume, r
     : order?.status === "EXPIRED" || order?.status === "REVIEW" || order?.status === "AWAITING_PAYMENT" ? "warning" : "progress";
   const payment = order?.payment;
   const qr = payment?.qrImageDataUrl ?? payment?.qrImageUrl;
+  const awaitingPayment = order?.status === "AWAITING_PAYMENT" && payment;
   return <section className="checkout-panel" aria-labelledby="checkout-order">
     <CheckoutProgress step={3} complete={order?.status === "CONFIRMED"} />
     <div className="checkout-state" data-tone={tone} role="status" aria-atomic="true">
@@ -123,32 +125,41 @@ export default function CheckoutOrder({ attempt, courseCode, verified, resume, r
         : description}</p>}
     </div>
     {error && <p className="checkout-error" role="alert">{error}</p>}
-    {order && <dl className="checkout-summary">
-      <dt>Gói học</dt><dd>{order.items ? <ul className="checkout-item-list">{order.items.map(item =>
-        <li key={item.classCode}><strong>{item.courseName} · {item.packageName}</strong><br />{item.className} · {money(item.amountDue)}</li>
-      )}</ul> : order.packageName}</dd>
-      {!order.items && <><dt>Lớp</dt><dd>{order.className} · {order.classCode}</dd></>}
-      <dt>Số tiền</dt><dd><strong>{money(order.amountDue)}</strong></dd>
-      {payment && (!order.items || order.status !== "PREPARING") && <><dt>Mã chuyển khoản</dt><dd><code>{payment.reference}</code></dd></>}
-      {order.holdExpiresAt && <><dt>Hạn giữ chỗ</dt><dd>{dateTime(order.holdExpiresAt)}</dd></>}
-    </dl>}
-    {order?.status === "AWAITING_PAYMENT" && payment && <div className="checkout-payment">
-      {qr && (
-        // Payment supplies an already sized QR image for the current request.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="checkout-qr" src={qr} alt={payment.adapter === "SEPAY" ? "VietQR thanh toán qua SePay" : "Mã QR thanh toán mô phỏng"} width={220} height={220} referrerPolicy="no-referrer" />
-      )}
-      <div>
-        <p>{payment.adapter === "SYNTHETIC" ? "Mã QR mô phỏng dành cho kiểm thử." : "Mở ứng dụng ngân hàng để quét mã VietQR."}</p>
-        <button className="btn btn-outline" type="button" onClick={() => void navigator.clipboard.writeText(payment.reference).then(
+    {order && <div className="checkout-columns">
+      {awaitingPayment && <section className="checkout-card checkout-payment">
+        <h3>{awaitingPayment.adapter === "SEPAY" ? "Thanh toán qua VietQR" : "Thanh toán"}</h3>
+        <dl className="checkout-summary checkout-transfer">
+          <dt>Số tiền cần thanh toán</dt><dd className="checkout-amount">{money(order.amountDue)}</dd>
+          <dt>Mã chuyển khoản</dt><dd><code>{awaitingPayment.reference}</code></dd>
+          {order.holdExpiresAt && <><dt>Hạn giữ chỗ</dt><dd>{dateTime(order.holdExpiresAt)}</dd></>}
+        </dl>
+        <button className="btn btn-outline" type="button" onClick={() => void navigator.clipboard.writeText(awaitingPayment.reference).then(
           () => setCopied("Đã sao chép mã."), () => setCopied("Hãy chọn và sao chép mã chuyển khoản ở trên."))}>Sao chép mã</button>
         <p className="checkout-copy" role="status">{copied}</p>
-      </div>
+        {qr && (
+          // Payment supplies an already sized QR image for the current request.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="checkout-qr" src={qr} alt={awaitingPayment.adapter === "SEPAY" ? "VietQR thanh toán qua SePay" : "Mã QR thanh toán mô phỏng"} width={220} height={220} referrerPolicy="no-referrer" />
+        )}
+        <p className="checkout-hint">{awaitingPayment.adapter === "SYNTHETIC" ? "Mã QR mô phỏng dành cho kiểm thử." : "Mở ứng dụng ngân hàng để quét mã VietQR. Đăng ký được xác nhận sau khi hệ thống đối soát giao dịch."}</p>
+      </section>}
+      {order.status === "CONFIRMED" && <section className="checkout-card">
+        {payment?.moneyStatus === "MATCHED_WITH_EXCESS" && <p className="checkout-hint">Khoản chuyển dư đang được đối soát.</p>}
+        <VerifyEmail attempt={attempt} courseCode={courseCode} verified={verified} />
+      </section>}
+      <aside className="checkout-card">
+        <h3>{order.status === "CONFIRMED" ? "Khóa học đã đăng ký" : "Đơn đăng ký"}</h3>
+        <dl className="checkout-summary">
+          <dt>Gói học</dt><dd>{order.items ? <ul className="checkout-item-list">{order.items.map(item =>
+            <li key={item.classCode}><b>{item.courseName} · {item.packageName}</b><br />{item.className} · {money(item.amountDue)}</li>
+          )}</ul> : order.packageName}</dd>
+          {!order.items && <><dt>Lớp</dt><dd>{order.className} · {order.classCode}</dd></>}
+          <dt>Tổng tiền</dt><dd><strong>{money(order.amountDue)}</strong></dd>
+          {!awaitingPayment && payment && (!order.items || order.status !== "PREPARING") && <><dt>Mã chuyển khoản</dt><dd><code>{payment.reference}</code></dd></>}
+          {!awaitingPayment && order.holdExpiresAt && <><dt>Hạn giữ chỗ</dt><dd>{dateTime(order.holdExpiresAt)}</dd></>}
+        </dl>
+      </aside>
     </div>}
-    {order?.status === "CONFIRMED" && <>
-      {payment?.moneyStatus === "MATCHED_WITH_EXCESS" && <p>Khoản chuyển dư đang được đối soát.</p>}
-      <VerifyEmail attempt={attempt} courseCode={courseCode} verified={verified} />
-    </>}
     {order?.status !== "CONFIRMED" && <div className="checkout-actions">
       <button type="button" className="btn btn-outline" onClick={() => setReadCount(current => current + 1)}>Cập nhật trạng thái</button>
       {order?.status === "DRAFT" && <button type="button" className="btn btn-outline" onClick={resume}>Quay lại xác nhận</button>}

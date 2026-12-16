@@ -7,10 +7,8 @@ import { gatewayFetch } from "../../../lib/server-session";
 import { studentCoursePath } from "../../../lib/student-destination";
 import { money } from "../../../lib/services/classes";
 import { ChatButton } from "../../chat/ChatWidget";
-import PublicHeader from "../../ui/PublicHeader";
-import { inter } from "../../ui/fonts";
+import PublicHeader, { PublicFooter } from "../../ui/PublicHeader";
 import { courseRoadmap, courseTopic, levels, modes } from "../course-roadmaps";
-import OrbitArt from "../../ui/OrbitArt";
 import CourseCover from "../CourseCover";
 import CourseLoading from "../CourseLoading";
 import { AddOnlinePackage } from "../../gio-hang/cart-storage";
@@ -52,14 +50,13 @@ async function CourseDetails({ params, searchParams }: CourseProps) {
   const outline = offer?.outline ?? [];
   const audience = roadmap?.audience ?? (open && topic && offer ? `Người muốn tự học ${topic.toLocaleLowerCase("vi")} ở trình độ ${(levels[offer.level] ?? offer.level).toLocaleLowerCase("vi")} bằng bài giảng và tài liệu tiếng Anh.` : null);
 
-  return <div className={`ascend public-page course-page ${inter.className}`}>
+  return <div className="ascend public-page course-page">
     <a className="skip-link" href="#course-main">Đến nội dung chính</a>
     <PublicHeader current="courses" />
     <main className="public-frame course-content course-checkout" id="course-main" tabIndex={-1}>
       <Link className="offer-back" href="/khoa-hoc"><span aria-hidden="true">←</span> Tất cả khóa học</Link>
       {offer ? <>
-        <header className="offer-hero orbit-hero">
-          <OrbitArt />
+        <header className="offer-hero">
           <div className="offer-heading">
             <p className="offer-package">{offer.packageName} · {levels[offer.level] ?? offer.level}</p>
             <h1 className="public-display">{offer.courseName}</h1>
@@ -122,5 +119,6 @@ async function CourseDetails({ params, searchParams }: CourseProps) {
         <ChatButton className="btn btn-ghost">Hỏi tư vấn</ChatButton>
       </section>}
     </main>
+    <PublicFooter />
   </div>;
 }
