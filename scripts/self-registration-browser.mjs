@@ -590,3 +590,131 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
       desktop: true, mobile: true, externalQrImage: "intercepted for fictitious account", moneyMoved: false };
   } finally { await browser.close(); }
 }
+
+export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWorker }) {
+  const [first, second, overlap, offline] = await Promise.all([
+    offer({ priceVnd: 120000, courseCode: "DEMO-PYTHON" }),
+    offer({ priceVnd: 80000, courseCode: "OER-CART-TEST", selfPaced: true }),
+    offer(), offer({ mode: "onsite" }),
+  ]);
+  const items = [first, overlap].map(({ packageId, classId }) => ({ packageId, classId }));
+  for (const selection of [first, second]) {
+    await api("catalog", "/api/v1/courses/" + selection.courseId + "/curriculum", "PUT", {
+      version: 0, publish: true, modules: [{
+        id: randomUUID(), title: "Bài học thử", published: true,
+        lessons: [{ id: randomUUID(), title: selection.course.code + " mở khóa", published: true, body: "Synthetic content", materials: [] }],
+      }],
+    });
+  }
+  const origin = await h.startPortal();
+  const execute = await workflows(h, worker, adjustmentWorker);
+  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const email = "gio-hang-online@automation.test";
+  const root = "/api/v1/public-checkouts";
+  let checkoutKey, checkoutId, order;
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(origin + "/khoa-hoc");
+    await page.getByRole("button", { name: "Lớp offline" }).click();
+    await page.locator(`a[href="/khoa-hoc/${offline.packageId}?mode=onsite#course-registration"]`).click();
+    await page.locator("#course-registration").getByRole("button", { name: "Đăng ký học", exact: true }).click();
+    await page.getByRole("heading", { name: "Thông tin học viên", exact: true }).waitFor();
+    const rejectedOffline = await page.request.post(origin + root + "/preview", {
+      headers: { "x-checkout-key": randomUUID() }, data: { items: [{ packageId: offline.packageId, classId: offline.classId }] },
+    });
+    assert.equal(rejectedOffline.status(), 409);
+    assert.equal((await rejectedOffline.json()).error.code, "ONLINE_CLASS_REQUIRED");
+    for (const selection of items) {
+      await page.goto(origin + "/khoa-hoc/" + selection.packageId);
+      await page.getByRole("button", { name: "Thêm vào giỏ hàng" }).click();
+    }
+    await page.getByRole("link", { name: "Giỏ hàng (2)" }).click();
+    await page.getByRole("heading", { name: "Giỏ hàng", exact: true }).waitFor();
+    await page.getByRole("alert").getByText(/trùng lịch/).waitFor();
+    const continueButton = page.getByRole("button", { name: "Nhập thông tin học viên" });
+    assert(await continueButton.isDisabled());
+    const rejected = await page.request.post(origin + root + "/preview", { headers: { "x-checkout-key": randomUUID() }, data: { items } });
+    assert.equal(rejected.status(), 409);
+    assert.equal((await rejected.json()).error.code, "CLASS_SCHEDULE_CONFLICT");
+    await page.getByRole("button", { name: `Bỏ ${overlap.package.name} khỏi giỏ` }).click();
+    await page.goto(origin + "/khoa-hoc/" + second.packageId);
+    await page.getByRole("button", { name: "Thêm vào giỏ hàng" }).click();
+    await page.getByRole("link", { name: "Giỏ hàng (2)" }).click();
+    await page.getByText("Tự học theo tiến độ riêng", { exact: true }).waitFor();
+    await continueButton.click();
+    await page.getByLabel("Họ và tên").fill("Học viên giỏ online");
+    await page.getByLabel("Email", { exact: false }).first().fill(email);
+    await page.getByLabel("Số điện thoại").fill("0901234567");
+    const preview = page.waitForResponse(response => response.url().endsWith(root + "/preview") && response.request().method() === "POST");
+    await page.getByRole("button", { name: "Kiểm tra đăng ký" }).click();
+    const previewResponse = await preview;
+    assert.equal(previewResponse.status(), 201);
+    const draft = (await previewResponse.json()).data;
+    assert.equal(draft.amountDue, 200000);
+    assert.equal(draft.items.length, 2);
+    checkoutId = draft.id;
+    checkoutKey = (await previewResponse.request().allHeaders())["x-checkout-key"];
+    await page.getByRole("checkbox").check();
+    const confirmed = page.waitForResponse(response => response.url().endsWith(root + "/" + checkoutId + "/confirm"));
+    await page.getByRole("button", { name: "Xác nhận và thanh toán" }).click();
+    assert.equal((await confirmed).status(), 202);
+    const proof = { "x-checkout-key": checkoutKey };
+    const { cart_items: lines } = (await h.pools.enrollment.query("SELECT cart_items FROM self_registrations WHERE id=$1", [checkoutId])).rows[0];
+    const ids = lines.map(line => line.enrollment_id);
+    await execute("WF-05", ids[0]);
+    const readOrder = async () => (await (await page.request.get(origin + root + "/" + checkoutId, { headers: proof })).json()).data;
+    assert.equal((await readOrder()).status, "PREPARING");
+    assert.equal((await readOrder()).payment, null);
+    await execute("WF-05", ids[1]);
+    const qr = page.getByRole("img", { name: "VietQR thanh toán qua SePay" });
+    await qr.waitFor();
+    assert.equal(await qr.count(), 1);
+    order = await readOrder();
+    assert.equal(order.status, "AWAITING_PAYMENT");
+    assert.equal(order.payment.amountDue, 200000);
+    assert.equal(new URL(order.payment.qrImageUrl).searchParams.get("amount"), "200000");
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    }
+    const receiptId = 260121601;
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const body = JSON.stringify({ id: receiptId, accountNumber: h.checkout.account, transferType: "in", transferAmount: 200000, code: order.payment.reference });
+    const signature = createHmac("sha256", h.checkout.sePaySecret).update(timestamp + ".").update(body).digest("hex");
+    for (let replay = 0; replay < 2; replay++) {
+      const response = await fetch(h.urls.payment + "/webhooks/sepay", { method: "POST", headers: {
+        "content-type": "application/json", "x-sepay-timestamp": timestamp, "x-sepay-signature": "sha256=" + signature,
+      }, body });
+      assert.equal(response.status, 200);
+    }
+    const { rows: allocations } = await h.pools.payment.query(`SELECT a.amount::int,p.enrollment_id
+      FROM payment_ledger l JOIN payment_allocations a ON a.ledger_id=l.id JOIN payment_requests p ON p.id=a.payment_id
+      WHERE l.transaction_id=$1 ORDER BY a.amount`, [String(receiptId)]);
+    assert.deepEqual(allocations.map(row => row.amount), [80000, 120000]);
+    assert.deepEqual(new Set(allocations.map(row => row.enrollment_id)), new Set(ids));
+    assert.equal((await h.pools.payment.query("SELECT count(*)::int AS n FROM payment_ledger WHERE transaction_id=$1", [String(receiptId)])).rows[0].n, 1);
+    await execute("WF-06", ids[0]);
+    assert.equal((await readOrder()).status, "CONFIRMING");
+    await execute("WF-06", ids[1]);
+    await page.getByRole("button", { name: "Gửi mã xác minh email" }).click();
+    const code = await wait(async () => {
+      const { rows } = await h.pools.notification.query(`SELECT m.body FROM notification_mailbox m JOIN notification_intents i ON i.id=m.intent_id
+        WHERE m.recipient=$1 AND i.template='OTP'`, [email]);
+      assert(rows.length <= 1);
+      return rows[0]?.body.match(/\b\d{6}\b/)?.[0];
+    }, "single cart verification email");
+    await page.getByLabel("Mã xác minh").fill(code);
+    await page.getByRole("button", { name: "Xác minh và đăng nhập" }).click();
+    await page.waitForURL(origin + "/student/hoc-lieu");
+    for (const selection of [first, second]) {
+      const lesson = await page.request.get(origin + "/api/student-library?course=" + selection.course.code);
+      assert.equal(lesson.status(), 200);
+      assert((await lesson.text()).includes(selection.course.code + " mở khóa"));
+    }
+    assert.equal((await readOrder()).status, "CONFIRMED");
+    const receipt = { items: 2, conflictingSchedule: 409, offlineUsesSingleRegistration: true,
+      ledgerEntries: 1, allocations: [80000, 120000], verificationEmails: 1, coursesOpened: 2 };
+    await writeFile(path.join(h.directory, "online-cart-result.json"), JSON.stringify(receipt, null, 2));
+    return receipt;
+  } finally { await browser.close(); }
+}

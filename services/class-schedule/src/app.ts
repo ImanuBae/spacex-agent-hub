@@ -472,7 +472,9 @@ export function createClassApp(
           if (cls.missingConditions.length) continue;
           classes.push({ id: cls.id, code: cls.code, name: cls.name, branchId: cls.branchId, packageId: cls.packageId,
             courseId: cls.courseId, mode: cls.mode, version: cls.version, sessionCount: cls.sessionCount, selfPaced: cls.selfPaced,
-            startsAt: cls.sessions[0]?.startsAt ?? null, availableSeats: Math.max(0, cls.available) });
+            startsAt: cls.sessions[0]?.startsAt ?? null,
+            sessions: cls.sessions.map(({ startsAt, endsAt }: { startsAt: Date; endsAt: Date }) => ({ startsAt, endsAt })),
+            availableSeats: Math.max(0, cls.available) });
         }
         res.json({ data: classes });
       } finally { c.release(); }

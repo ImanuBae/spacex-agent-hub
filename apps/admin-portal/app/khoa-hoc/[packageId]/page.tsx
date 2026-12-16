@@ -13,17 +13,20 @@ import { courseRoadmap, courseTopic, levels, modes } from "../course-roadmaps";
 import OrbitArt from "../../ui/OrbitArt";
 import CourseCover from "../CourseCover";
 import CourseLoading from "../CourseLoading";
+import { AddOnlinePackage } from "../../gio-hang/cart-storage";
 import Checkout from "./Checkout";
 import "../../landing/landing.css";
 import "../../ui/theme.css";
 import "../courses.css";
 import "./checkout.css";
 
-export default function CoursePage({ params }: { params: Promise<{ packageId: string }> }) {
-  return <Suspense fallback={<CourseLoading>Đang tải chi tiết gói học…</CourseLoading>}><CourseDetails params={params} /></Suspense>;
+type CourseProps = { params: Promise<{ packageId: string }>; searchParams: Promise<{ mode?: string }> };
+
+export default function CoursePage({ params, searchParams }: CourseProps) {
+  return <Suspense fallback={<CourseLoading>Đang tải chi tiết gói học…</CourseLoading>}><CourseDetails params={params} searchParams={searchParams} /></Suspense>;
 }
 
-async function CourseDetails({ params }: { params: Promise<{ packageId: string }> }) {
+async function CourseDetails({ params, searchParams }: CourseProps) {
   await connection();
   const { packageId } = await params;
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(packageId)) notFound();
@@ -39,7 +42,10 @@ async function CourseDetails({ params }: { params: Promise<{ packageId: string }
   ]);
   const classes: PublicClass[] | null = classResponse?.ok ? (await classResponse.json()).data : null;
   const roadmap = offer && courseRoadmap(offer.courseCode);
-  const available = classes?.some(cls => cls.availableSeats > 0);
+  const onsite = (await searchParams).mode === "onsite";
+  const signupClasses = onsite ? classes?.filter(cls => cls.mode === "onsite") ?? null : classes;
+  const available = signupClasses?.some(cls => cls.availableSeats > 0);
+  const canAdd = !onsite && classes?.some(cls => cls.mode === "online" && cls.availableSeats > 0);
   const catalog: PublicOffer[] = catalogResponse?.ok ? (await catalogResponse.json()).data : [];
   const related = catalog.filter(row => row.courseId !== offer?.courseId && courseTopic(row.courseCode) === topic)
     .filter((row, index, all) => all.findIndex(other => other.courseId === row.courseId) === index).slice(0, 4);
@@ -66,8 +72,12 @@ async function CourseDetails({ params }: { params: Promise<{ packageId: string }
             <div className="checkout-actions">
               {accessOnly
                 ? <Link className="btn btn-primary" href={studentCoursePath(offer.courseCode)}>Đăng nhập để mở học liệu</Link>
-                : available ? <a className="btn btn-primary" href="#course-registration">Đăng ký học</a>
-                  : <Link className="btn btn-primary" href="/lien-he">Tư vấn lịch lớp</Link>}
+                : canAdd ? <AddOnlinePackage packageId={offer.packageId} />
+                  : available ? <a className="btn btn-primary" href="#course-registration">Đăng ký học</a>
+                    : <Link className="btn btn-primary" href="/lien-he">Tư vấn lịch lớp</Link>}
+              {canAdd && <a className="btn btn-outline" href="#course-registration">Đăng ký học</a>}
+              {canAdd && classes?.some(cls => cls.mode === "onsite" && cls.availableSeats > 0) &&
+                <Link className="btn btn-outline" href={`/khoa-hoc/${packageId}?mode=onsite#course-registration`}>Đăng ký lớp offline</Link>}
               {open && !accessOnly && <Link className="btn btn-outline" href={studentCoursePath(offer.courseCode)}>Mở học liệu đã có quyền</Link>}
               {(roadmap || outline.length > 0) && <a className="btn btn-outline" href="#offer-roadmap">Xem nội dung khóa học <span aria-hidden="true">↓</span></a>}
             </div>
@@ -103,7 +113,7 @@ async function CourseDetails({ params }: { params: Promise<{ packageId: string }
           </div>
           {accessOnly
             ? <aside className="checkout-panel"><h2>Nhận quyền học liệu</h2><p>Liên hệ trung tâm và cho biết tên khóa học để được hướng dẫn cấp quyền. Khi đã có quyền, đăng nhập bằng email đã xác minh để mở bài giảng.</p><ChatButton className="btn btn-outline">Hỏi tư vấn</ChatButton></aside>
-            : <div id="course-registration" tabIndex={-1}><Checkout offer={offer} classes={classes} /></div>}
+            : <div id="course-registration" tabIndex={-1}><Checkout offer={offer} classes={signupClasses} /></div>}
         </div>
       </> : <section className="public-status">
         <h1 className="public-display">Chi tiết gói học</h1>

@@ -20,5 +20,9 @@ if (!(await c.query("SELECT 1 FROM schema_migrations WHERE version='0004'")).row
   await c.query(await readFile(new URL("../migrations/0004_self_registration.sql", import.meta.url), "utf8"));
   await c.query("INSERT INTO schema_migrations VALUES('0004')");
 }
+if (!(await c.query("SELECT 1 FROM schema_migrations WHERE version='0005_online_checkout'")).rowCount) {
+  await c.query(await readFile(new URL("../migrations/0005_online_checkout.sql", import.meta.url), "utf8"));
+  await c.query("INSERT INTO schema_migrations VALUES('0005_online_checkout')");
+}
 await c.query("COMMIT");console.log("Enrollment migration completed");
 }catch(error){await c.query("ROLLBACK");throw error;}finally{c.release();await pool.end();}

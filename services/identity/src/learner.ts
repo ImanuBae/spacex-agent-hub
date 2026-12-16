@@ -18,7 +18,8 @@ function otpBudget(row: { count: number; retry_after: number | null }) {
   if (row.count >= 3) throw new HttpError(429, "OTP_RATE_LIMIT", "Bạn đã yêu cầu nhiều mã. Hãy thử lại sau ít phút.", Math.max(1, row.retry_after ?? 900));
 }
 const checkoutProof = SelfRegistrationBrowserProof.extend({ challengeSessionId: z.uuid() });
-const checkoutLearner = z.object({ enrollmentId: z.uuid(), learnerId: z.uuid(), branchId: z.uuid(), email: z.email().toLowerCase(), name: z.string().trim().min(1).max(120) });
+const checkoutEnrollment = z.object({ enrollmentId: z.uuid(), learnerId: z.uuid(), branchId: z.uuid() });
+const checkoutLearner = checkoutEnrollment.extend({ enrollments: z.array(checkoutEnrollment).min(1).optional(), email: z.email().toLowerCase(), name: z.string().trim().min(1).max(120) });
 export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig, config: LearnerConfig | undefined,
   live: (token: string) => Promise<Principal>, issue: (c: PoolClient, account: Account) => Promise<unknown>) {
   function configured() { if (!config || config.notificationSecret.length < 32) throw new HttpError(503, "LEARNER_NOT_CONFIGURED", "Learner verification unavailable"); return config; }
@@ -131,15 +132,19 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
         [randomUUID(), source.email, source.name, password, [source.branchId]])).rows[0];
         if (!account) throw new HttpError(409, "ACCOUNT_CHANGED", "Tài khoản vừa thay đổi. Hãy thử xác minh lại.");
       }
-      if (!account.branch_ids.includes(source.branchId)) {
-        account = (await c.query<Account>("UPDATE accounts SET branch_ids=array_append(branch_ids,$2) WHERE id=$1 RETURNING *", [account.id, source.branchId])).rows[0];
+      const enrollments = source.enrollments ?? [source];
+      const branches = [...new Set([...account.branch_ids, ...enrollments.map(item => item.branchId)])];
+      if (branches.length !== account.branch_ids.length) {
+        account = (await c.query<Account>("UPDATE accounts SET branch_ids=$2 WHERE id=$1 RETURNING *", [account.id, branches])).rows[0];
       }
-      const added = await c.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by,enrollment_id) VALUES($1,$2,$3,$1,$4)
-        ON CONFLICT (learner_id) DO NOTHING`, [account.id, source.learnerId, source.branchId, source.enrollmentId]);
-      const mapping = (await c.query("SELECT * FROM learner_identities WHERE learner_id=$1", [source.learnerId])).rows[0];
-      if (mapping?.account_id !== account.id || mapping?.branch_id !== source.branchId || (mapping.enrollment_id && mapping.enrollment_id !== source.enrollmentId)) throw denied();
-      if (!mapping.enrollment_id) await c.query("UPDATE learner_identities SET enrollment_id=$2 WHERE learner_id=$1", [source.learnerId, source.enrollmentId]);
-      if (added.rowCount || !mapping.enrollment_id) await audit(c, account.id, "learner.checkout_verified", source.enrollmentId);
+      for (const item of enrollments) {
+        const added = await c.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by,enrollment_id) VALUES($1,$2,$3,$1,$4)
+          ON CONFLICT (learner_id) DO NOTHING`, [account.id, item.learnerId, item.branchId, item.enrollmentId]);
+        const mapping = (await c.query("SELECT * FROM learner_identities WHERE learner_id=$1", [item.learnerId])).rows[0];
+        if (mapping?.account_id !== account.id || mapping?.branch_id !== item.branchId || (mapping.enrollment_id && mapping.enrollment_id !== item.enrollmentId)) throw denied();
+        if (!mapping.enrollment_id) await c.query("UPDATE learner_identities SET enrollment_id=$2 WHERE learner_id=$1", [item.learnerId, item.enrollmentId]);
+        if (added.rowCount || !mapping.enrollment_id) await audit(c, account.id, "learner.checkout_verified", item.enrollmentId);
+      }
       await c.query("UPDATE checkout_otp_challenges SET consumed_at=clock_timestamp() WHERE id=$1", [input.challengeId]);
       return issue(c, account);
     });

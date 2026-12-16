@@ -21,17 +21,20 @@ export default async function CoursesView({ backdrop = false, registration = fal
       if (response.ok) offers = (await response.json()).data;
     } catch { /* The customer can still open the consultation. */ }
   }
-  const nextClasses = Object.fromEntries(await Promise.all((offers ?? [])
+  const classesByPackage = Object.fromEntries(await Promise.all((offers ?? [])
     .filter(offer => offer.sellable)
     .map(async ({ packageId }) => {
       const response = await gatewayFetch(`/api/v1/public-checkouts/classes/${packageId}`).catch(() => null);
       const classes: PublicClass[] | null = response?.ok ? (await response.json()).data : null;
-      const next = classes?.filter(cls => cls.availableSeats > 0)
-        .sort((a, b) => (a.startsAt ? Date.parse(a.startsAt) : Infinity) - (b.startsAt ? Date.parse(b.startsAt) : Infinity))[0];
-      return [packageId, classes ? next : null] as const;
+      return [packageId, classes] as const;
     })));
-  const listed = registration ? offers?.filter(offer => nextClasses[offer.packageId]) : offers;
-  const unavailable = Object.values(nextClasses).some(cls => cls === null);
+  const upcoming = Object.fromEntries(Object.entries(classesByPackage).map(([packageId, classes]) => {
+    const open = classes?.filter(cls => cls.availableSeats > 0)
+      .sort((a, b) => (a.startsAt ? Date.parse(a.startsAt) : Infinity) - (b.startsAt ? Date.parse(b.startsAt) : Infinity));
+    return [packageId, open ? { online: open.find(cls => cls.mode === "online"), onsite: open.find(cls => cls.mode === "onsite") } : null];
+  }));
+  const listed = registration ? offers?.filter(offer => (upcoming[offer.packageId]?.online || upcoming[offer.packageId]?.onsite)) : offers;
+  const unavailable = Object.values(upcoming).some(cls => cls === null);
   return (
     <div className={`ascend public-page course-page ${inter.className}`}>
       {!backdrop && <a className="skip-link" href="#course-main">Đến nội dung chính</a>}
@@ -49,7 +52,9 @@ export default async function CoursesView({ backdrop = false, registration = fal
             ? "Danh mục hiện chỉ có học liệu mở. Liên hệ trung tâm để được hướng dẫn nhận quyền học."
             : "Liên hệ trung tâm để được tư vấn lịch lớp và cách nhận quyền học."}</p>
           <Link className="btn btn-primary" href="/lien-he">Liên hệ tư vấn</Link>
-        </section> : listed ? <DemoCatalog catalog={listed} nextClasses={nextClasses} registration={registration} /> : !backdrop && <div className="public-frame public-status" id="course-results">
+        </section> : listed ? <DemoCatalog catalog={listed} nextClasses={upcoming} classCodes={Object.fromEntries(
+          Object.entries(classesByPackage).map(([packageId, classes]) => [packageId, classes?.map(cls => cls.code) ?? []]),
+        )} registration={registration} /> : !backdrop && <div className="public-frame public-status" id="course-results">
           <p role="alert">Chưa tải được danh sách khóa học.</p>
           <form action={registration ? "/student/register" : "/khoa-hoc"}><button className="btn btn-outline" type="submit">Tải lại danh mục</button></form>
         </div>}

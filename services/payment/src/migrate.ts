@@ -20,5 +20,9 @@ if (!(await c.query("SELECT 1 FROM schema_migrations WHERE version='0011_excess_
   await c.query(await readFile(new URL("../migrations/0011_excess_review.sql", import.meta.url), "utf8"));
   await c.query("INSERT INTO schema_migrations VALUES('0011_excess_review')");
 }
+if (!(await c.query("SELECT 1 FROM schema_migrations WHERE version='0012_online_checkout'")).rowCount) {
+  await c.query(await readFile(new URL("../migrations/0012_online_checkout.sql", import.meta.url), "utf8"));
+  await c.query("INSERT INTO schema_migrations VALUES('0012_online_checkout')");
+}
 await c.query("COMMIT");console.log("Payment migration completed");
 }catch(error){await c.query("ROLLBACK");throw error;}finally{c.release();await pool.end();}

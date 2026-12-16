@@ -153,3 +153,5 @@
   .course-page .course-search { max-width: none; }
   .course-page .course-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.course-delivery-filters { margin-block: 0 16px; }

@@ -2,29 +2,46 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { isOpenCourse, type PublicClass, type PublicOffer } from "@spacex/contracts";
 import { dateTime, money } from "../../lib/services/classes";
+import { AddOnlinePackage } from "../gio-hang/cart-storage";
 import CourseCover from "./CourseCover";
 import { courseTopic, levels, modes } from "./course-roadmaps";
 
 const categories = ["Tất cả", "Lập trình", "Dữ liệu", "Toán", "Kinh doanh", "Thiết kế"] as const;
 const searchText = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
 
-export default function DemoCatalog({ catalog, nextClasses, registration }: {
-  catalog: PublicOffer[]; nextClasses: Record<string, PublicClass | null | undefined>; registration: boolean;
+export default function DemoCatalog({ catalog, nextClasses, classCodes, registration }: {
+  catalog: PublicOffer[]; nextClasses: Record<string, { online?: PublicClass; onsite?: PublicClass } | null | undefined>;
+  classCodes: Record<string, string[]>; registration: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<(typeof categories)[number]>("Tất cả");
+  const params = useSearchParams();
+  const [query, setQuery] = useState(() => (params.get("q") ?? "").slice(0, 100));
+  const [category, setCategory] = useState(() => categories.find(item => item === params.get("topic")) ?? "Tất cả");
+  const [mode, setMode] = useState<"online" | "onsite">("online");
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const normalized = searchText(query.trim());
   const offers = catalog.filter(offer =>
+    (registration ? Boolean(nextClasses[offer.packageId]?.[mode]) : offer.deliveryModes.includes(mode)) &&
     (category === "Tất cả" || courseTopic(offer.courseCode) === category) &&
-    searchText(`${offer.courseName} ${offer.packageName} ${offer.courseCode} ${offer.packageCode}`).includes(normalized)
-  ).sort((a, b) => Number(Boolean(nextClasses[b.packageId])) - Number(Boolean(nextClasses[a.packageId])));
+    searchText([offer.courseName, offer.packageName, offer.courseCode, offer.packageCode,
+      ...(classCodes[offer.packageId] ?? [])].join(" ")).includes(normalized)
+  ).sort((a, b) => Number(Boolean(nextClasses[b.packageId]?.[mode])) - Number(Boolean(nextClasses[a.packageId]?.[mode])));
+
+  function updateFilters(query: string, category: (typeof categories)[number]) {
+    setQuery(query);
+    setCategory(category);
+    const url = new URL(window.location.href);
+    if (query) url.searchParams.set("q", query);
+    else url.searchParams.delete("q");
+    if (category !== "Tất cả") url.searchParams.set("topic", category);
+    else url.searchParams.delete("topic");
+    window.history.replaceState(null, "", url);
+  }
 
   function resetFilters() {
-    setQuery("");
-    setCategory("Tất cả");
+    updateFilters("", "Tất cả");
     resultsHeading.current?.focus();
   }
 
@@ -37,6 +54,10 @@ export default function DemoCatalog({ catalog, nextClasses, registration }: {
           </h2>
           <p role="status">{offers.length} gói học</p>
         </div>
+        <div className="course-filters course-delivery-filters" role="group" aria-label="Hình thức học">
+          <button type="button" aria-pressed={mode === "online"} onClick={() => { setMode("online"); updateFilters(query, "Tất cả"); }}>Lớp online</button>
+          <button type="button" aria-pressed={mode === "onsite"} onClick={() => { setMode("onsite"); updateFilters(query, "Tất cả"); }}>Lớp offline</button>
+        </div>
         <div className="course-toolbar">
           <div className="course-filters" role="group" aria-label="Lọc theo chủ đề">
             {categories.filter(item => item === "Tất cả" || catalog.some(offer => courseTopic(offer.courseCode) === item)).map(item => (
@@ -44,14 +65,14 @@ export default function DemoCatalog({ catalog, nextClasses, registration }: {
                 key={item}
                 type="button"
                 aria-pressed={item === category}
-                onClick={() => setCategory(item)}
+                onClick={() => updateFilters(query, item)}
               >
                 {item}
               </button>
             ))}
           </div>
           <label className="course-search">
-            <span className="sr-only">Tìm theo tên, mã khóa hoặc mã gói</span>
+            <span className="sr-only">Tìm theo tên, mã khóa, mã gói hoặc mã lớp</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6.5" />
               <path d="m16 16 4 4" />
@@ -61,14 +82,14 @@ export default function DemoCatalog({ catalog, nextClasses, registration }: {
               maxLength={100}
               placeholder="Tìm theo tên hoặc mã"
               value={query}
-              onChange={event => setQuery(event.target.value)}
+              onChange={event => updateFilters(event.target.value, category)}
             />
           </label>
         </div>
         {offers.length ? (
           <ul className="course-grid" role="list">
             {offers.map(offer => {
-              const next = nextClasses[offer.packageId];
+              const next = nextClasses[offer.packageId]?.[mode];
               return (
                 <li key={offer.packageId}>
                   <article className="course-card">
@@ -83,7 +104,11 @@ export default function DemoCatalog({ catalog, nextClasses, registration }: {
                       </div>
                       {next?.startsAt && <p className="course-next">Khai giảng {dateTime(next.startsAt)} · Còn {next.availableSeats} chỗ</p>}
                       <Link className="course-detail-link" href={`/khoa-hoc/${offer.packageId}`}>Xem chi tiết<span className="sr-only"> {offer.packageName}</span><span aria-hidden="true">↗</span></Link>
-                      {next && <Link className="btn btn-primary" href={`/khoa-hoc/${offer.packageId}#course-registration`} scroll={false}>Đăng ký học<span className="sr-only"> {offer.packageName}</span></Link>}
+                      {next?.mode === "online" && <>
+                        <AddOnlinePackage packageId={offer.packageId} />
+                        {registration && <Link className="course-detail-link" href={`/khoa-hoc/${offer.packageId}#course-registration`} scroll={false}>Đăng ký học</Link>}
+                      </>}
+                      {next?.mode === "onsite" && <Link className="btn btn-primary" href={`/khoa-hoc/${offer.packageId}?mode=onsite#course-registration`} scroll={false}>Đăng ký học<span className="sr-only"> {offer.packageName}</span></Link>}
                     </div>
                   </article>
                 </li>
@@ -91,7 +116,7 @@ export default function DemoCatalog({ catalog, nextClasses, registration }: {
             })}
           </ul>
         ) : <p className="course-empty">{catalog.length ? "Không tìm thấy khóa học phù hợp với bộ lọc." : "Chưa có khóa học công khai."}</p>}
-        {!offers.length && !!catalog.length && (
+        {!offers.length && (query || category !== "Tất cả") && (
           <button type="button" className="btn btn-outline course-reset" onClick={resetFilters}>Xem tất cả gói</button>
         )}
       </section>

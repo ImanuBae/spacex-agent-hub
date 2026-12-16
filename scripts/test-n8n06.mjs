@@ -13,7 +13,7 @@ import { responsiveAcceptance, startPortal } from "./n8n06-portal.mjs";
 import { runN8n05ReviewCases } from "./n8n05-review-cases.mjs";
 import { reconciliationAcceptance } from "./portal-follow-up-cases.mjs";
 import { paymentDemoAcceptance } from "./portal-payment-demo.mjs";
-import { selfRegistrationAcceptance } from "./self-registration-browser.mjs";
+import { onlineCartAcceptance, selfRegistrationAcceptance } from "./self-registration-browser.mjs";
 import { messagingSchema } from "@spacex/messaging";
 
 const bindings=[
@@ -29,9 +29,9 @@ const args=process.argv.slice(2);
 assert(args.every(arg=>["--n8n06-only","--regression-only","--headed"].includes(arg)||/^--case=[A-Z0-9_-]+$/.test(arg)), "Use --case=ID for each selected N8N06 case");
 const selected=new Set(args.filter(arg=>arg.startsWith("--case=")).map(arg=>arg.slice("--case=".length)));
 const targeted=selected.size>0, regressionOnly=args.includes("--regression-only"), n8n06Only=args.includes("--n8n06-only");
-const checkoutCase = [...selected].find(id => ["SELF-REGISTRATION", "SELF-REGISTRATION-EDGES", "PYTHON-LMS"].includes(id));
+const checkoutCase = [...selected].find(id => ["SELF-REGISTRATION", "SELF-REGISTRATION-EDGES", "PYTHON-LMS", "ONLINE-CART"].includes(id));
 const selfRegistration = !!checkoutCase;
-const learning = checkoutCase === "PYTHON-LMS";
+const learning = checkoutCase === "PYTHON-LMS" || checkoutCase === "ONLINE-CART";
 assert(!selfRegistration || selected.size === 1, "Run the self-registration case alone so the runtime can use the isolated SePay adapter");
 assert(!args.includes("--headed") || selfRegistration, "--headed applies to the self-registration browser cases");
 assert(!regressionOnly||(!targeted&&!n8n06Only),"--regression-only cannot be combined with N8N06 selection");
@@ -98,14 +98,16 @@ await withN8n06Runtime(async h=>{
   await h.startService("notification",{SOURCE_CLIENT_ID:notificationSource.id,SOURCE_CLIENT_SECRET:notificationSource.clientSecret,NOTIFICATION_OWNER_ID:staff.id});
   await writeFile(path.join(h.directory,"fixture-credentials-private.json"),JSON.stringify({password,staff,second,director,accountant,outsider,otherDirector,worker,adjustmentWorker,notificationSource,sourceEnrollment,sourcePayment,sourceChannel}),{mode:0o600});
 
-  async function offer({capacity=3,status="OPEN",priceVnd=100000,seededOffer}={}){
+  async function offer({capacity=3,status="OPEN",priceVnd=100000,seededOffer,courseCode,selfPaced=false,mode="online"}={}){
     const tag=`DEMO-${++sequence}`;
-    const course=seededOffer ? {id:seededOffer.courseId,code:seededOffer.courseCode,name:seededOffer.courseName,goal:seededOffer.goal} : await api("catalog","/api/v1/courses","POST",{code:tag,name:tag,goal:"DEMO local acceptance",level:"beginner",deliveryModes:["online"],branchIds:[branch],priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
-    const pkg=seededOffer ? {id:seededOffer.packageId,name:seededOffer.packageName,priceVnd:seededOffer.priceVnd,sessionCount:seededOffer.sessionCount} : await api("catalog","/api/v1/packages","POST",{courseId:course.id,code:tag,name:tag,sessionCount:1,priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
-    const classId=randomUUID(),teacher=randomUUID();
+    const course=seededOffer ? {id:seededOffer.courseId,code:seededOffer.courseCode,name:seededOffer.courseName,goal:seededOffer.goal} : await api("catalog","/api/v1/courses","POST",{code:courseCode ?? tag,name:tag,goal:"DEMO local acceptance",level:"beginner",deliveryModes:[mode],branchIds:[branch],priceVnd,status:"active",policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
+    const pkg=seededOffer ? {id:seededOffer.packageId,name:seededOffer.packageName,priceVnd:seededOffer.priceVnd,sessionCount:seededOffer.sessionCount} : await api("catalog","/api/v1/packages","POST",{courseId:course.id,code:tag,name:tag,sessionCount:1,priceVnd,status:"active",...(selfPaced && {selfStudy:true}),policyText:"DEMO-N8N05-2026-11-14-v1"},undefined,201);
+    const classId=randomUUID(),teacher=selfPaced ? null : randomUUID();
+    const classDb=h.pools["class-schedule"],roomId=mode === "onsite" ? randomUUID() : null;
+    if (roomId) await classDb.query("INSERT INTO rooms(id,branch_id,name,capacity) VALUES($1,$2,$3,$4)",[roomId,branch,tag,capacity]);
     // Fixture is a valid, labelled Class input; every enrollment/hold/QR/commit below uses the real API.
-    await h.pools["class-schedule"].query("INSERT INTO classes(id,code,name,course_id,package_id,branch_id,teacher_id,mode,online_url,capacity,minimum_size,registration_closes_at,decision_at,status,session_count) VALUES($1,$2,$2,$3,$4,$5,$6,'online','https://example.test/demo',$7,0,clock_timestamp()+interval '10 days',clock_timestamp()+interval '11 days',$8,$9)",[classId,tag,course.id,pkg.id,branch,teacher,capacity,status,pkg.sessionCount]);
-    await h.pools["class-schedule"].query("INSERT INTO sessions(id,class_id,teacher_id,starts_at,ends_at) SELECT gen_random_uuid(),$1,$2,start_at,start_at+interval '1 hour' FROM generate_series(now()+interval '12 days',now()+interval '12 days'+($3::int-1)*interval '1 day',interval '1 day') AS start_at",[classId,teacher,pkg.sessionCount]);
+    await classDb.query("INSERT INTO classes(id,code,name,course_id,package_id,branch_id,teacher_id,mode,room_id,online_url,capacity,minimum_size,registration_closes_at,decision_at,status,session_count,self_paced) VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,clock_timestamp()+interval '10 days',clock_timestamp()+interval '11 days',$11,$12,$13)",[classId,tag,course.id,pkg.id,branch,teacher,mode,roomId,mode === "online" ? "https://example.test/demo" : null,capacity,status,pkg.sessionCount,selfPaced]);
+    if (!selfPaced) await classDb.query("INSERT INTO sessions(id,class_id,teacher_id,starts_at,ends_at,room_id) SELECT gen_random_uuid(),$1,$2,start_at,start_at+interval '1 hour',$4 FROM generate_series(now()+interval '12 days',now()+interval '12 days'+($3::int-1)*interval '1 day',interval '1 day') AS start_at",[classId,teacher,pkg.sessionCount,roomId]);
     return {classId,className:tag,packageId:pkg.id,courseId:course.id,course,package:pkg};
   }
   async function customer(){
@@ -185,11 +187,13 @@ await withN8n06Runtime(async h=>{
     assert.deepEqual((await upgrade.query("SELECT * FROM enrollments WHERE id=$1",[purchased.id])).rows[0],before);
     await assert.rejects(upgrade.query("UPDATE enrollments SET snapshot='{}' WHERE id=$1",[purchased.id]),/Immutable confirmed snapshot/);
     const versions=(await upgrade.query("SELECT version FROM schema_migrations ORDER BY version")).rows.map(r=>r.version);
-    assert.deepEqual(versions,["0001","0002","0003","0004"]);
+    assert.deepEqual(versions,["0001","0002","0003","0004","0005_online_checkout"]);
     return {versions,id:purchased.id,holdId:before.hold_id,paymentId:before.payment_id,status:before.status,snapshotSha256:sha(JSON.stringify(before.snapshot)),priorSchemaSha256:sha(versionOne)};
   });
   if (!regressionOnly) {
-    if (checkoutCase) await test(checkoutCase, "Browser registration in the isolated SePay runtime", async () =>
+    if (checkoutCase === "ONLINE-CART") await test(checkoutCase, "Multiple online offers share one signed VietQR transfer and one verified login", () =>
+      onlineCartAcceptance({ h, api, offer, worker, adjustmentWorker }));
+    else if (checkoutCase) await test(checkoutCase, "Browser registration in the isolated SePay runtime", async () =>
       selfRegistrationAcceptance({ h, api, offer, customer, staff, branch, password, worker, adjustmentWorker,
         lmsAdmin: learning ? await account("center_director", []) : undefined,
         edgesOnly: checkoutCase === "SELF-REGISTRATION-EDGES", headed: args.includes("--headed") }));

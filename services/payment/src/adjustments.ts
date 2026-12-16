@@ -150,10 +150,15 @@ export function registerPaymentAdjustments(app: Express, pool: Pool, auth: AuthC
       if (!source.authorized) throw conflict("ADJUSTMENT_NOT_AUTHORIZED");
       if (delta < 0 && r.status !== "RESERVED") {
         const totals = (await c.query(`SELECT
-          COALESCE((SELECT SUM(l.amount) FROM payment_ledger l WHERE l.payment_id=$1 AND (
-            EXISTS(SELECT 1 FROM payment_allocations a WHERE a.ledger_id=l.id AND a.payment_id=$1 AND a.amount=l.amount) OR
-            EXISTS(SELECT 1 FROM payment_reviews v WHERE v.ledger_id=l.id AND v.payment_id=$1 AND v.status='REFUND_PENDING' AND
-              EXISTS(SELECT 1 FROM payment_review_decisions d WHERE d.review_id=v.id AND d.payload->>'decision'='REFUND_PENDING')))),0) AS allocated,
+          COALESCE((SELECT SUM(CASE WHEN p.snapshot ? 'onlineCheckout'
+            THEN COALESCE(a.amount, CASE WHEN l.payment_id = p.id AND l.amount <= p.amount_due AND v.refund_approved THEN l.amount ELSE 0 END)
+            WHEN a.amount = l.amount OR v.refund_approved THEN l.amount ELSE 0 END)
+            FROM payment_requests p
+            JOIN payment_ledger l ON l.payment_id=p.id OR EXISTS(SELECT 1 FROM payment_allocations x WHERE x.payment_id=p.id AND x.ledger_id=l.id)
+            LEFT JOIN payment_allocations a ON a.payment_id=p.id AND a.ledger_id=l.id
+            LEFT JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM payment_reviews v WHERE v.ledger_id=l.id AND v.payment_id=p.id AND v.status='REFUND_PENDING' AND
+              EXISTS(SELECT 1 FROM payment_review_decisions d WHERE d.review_id=v.id AND d.payload->>'decision'='REFUND_PENDING')) AS refund_approved) v ON true
+            WHERE p.id=$1),0) AS allocated,
           COALESCE((SELECT SUM(x.amount) FROM synthetic_payment_executions x JOIN payment_adjustments a ON a.id=x.adjustment_id WHERE a.payment_id=$1 AND x.direction='CHARGE'),0) AS captured,
           COALESCE((SELECT SUM(x.amount) FROM synthetic_payment_executions x JOIN payment_adjustments a ON a.id=x.adjustment_id WHERE a.payment_id=$1 AND x.direction='REVERSAL'),0) AS reversed,
           COALESCE((SELECT SUM(-amount_delta) FROM payment_adjustments WHERE payment_id=$1 AND id<>$2 AND amount_delta<0 AND status IN ('RESERVED','UNKNOWN','EXECUTED')),0) AS refunds`, [pay.id, id])).rows[0];

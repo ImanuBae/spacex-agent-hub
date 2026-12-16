@@ -24,7 +24,7 @@ type Order = Preview & {
   payment: { id: string; reference: string; adapter: string; moneyStatus: string; qrImageDataUrl?: string; qrImageUrl?: string } | null;
 };
 
-function VerifyEmail({ attempt, courseCode }: { attempt: Attempt; courseCode: string }) {
+function VerifyEmail({ attempt, courseCode, verified }: { attempt: Attempt; courseCode?: string; verified?: () => void }) {
   const router = useRouter();
   const [expiresAt, setExpiresAt] = useState("");
   const [code, setCode] = useState("");
@@ -48,7 +48,8 @@ function VerifyEmail({ attempt, courseCode }: { attempt: Attempt; courseCode: st
       });
       if (action === "verify") {
         sessionStorage.removeItem(storage);
-        router.replace(studentCoursePath(courseCode));
+        verified?.();
+        router.replace(courseCode ? studentCoursePath(courseCode) : "/student/hoc-lieu");
       } else {
         sessionStorage.setItem(storage, data.expiresAt);
         setExpiresAt(data.expiresAt); setCode("");
@@ -79,7 +80,7 @@ function VerifyEmail({ attempt, courseCode }: { attempt: Attempt; courseCode: st
   </div>;
 }
 
-export default function CheckoutOrder({ attempt, courseCode, resume, reset }: { attempt: Attempt; courseCode: string; resume: () => void; reset: () => void }) {
+export default function CheckoutOrder({ attempt, courseCode, verified, resume, reset }: { attempt: Attempt; courseCode?: string; verified?: () => void; resume: () => void; reset: () => void }) {
   const [order, setOrder] = useState<Order>();
   const [error, setError] = useState("");
   const [readCount, setReadCount] = useState(0);
@@ -117,14 +118,18 @@ export default function CheckoutOrder({ attempt, courseCode, resume, reset }: { 
     <CheckoutProgress step={3} complete={order?.status === "CONFIRMED"} />
     <div className="checkout-state" data-tone={tone} role="status" aria-atomic="true">
       <h2 id="checkout-order" tabIndex={-1} ref={heading}>{title}</h2>
-      {description && <p className="checkout-description">{description}</p>}
+      {description && <p className="checkout-description">{order?.items && order.status === "CONFIRMED"
+        ? "Đơn đã được xác nhận. Xác minh email để mở các khóa đã đăng ký."
+        : description}</p>}
     </div>
     {error && <p className="checkout-error" role="alert">{error}</p>}
     {order && <dl className="checkout-summary">
-      <dt>Gói học</dt><dd>{order.packageName}</dd>
-      <dt>Lớp</dt><dd>{order.className} · {order.classCode}</dd>
+      <dt>Gói học</dt><dd>{order.items ? <ul className="checkout-item-list">{order.items.map(item =>
+        <li key={item.classCode}><strong>{item.courseName} · {item.packageName}</strong><br />{item.className} · {money(item.amountDue)}</li>
+      )}</ul> : order.packageName}</dd>
+      {!order.items && <><dt>Lớp</dt><dd>{order.className} · {order.classCode}</dd></>}
       <dt>Số tiền</dt><dd><strong>{money(order.amountDue)}</strong></dd>
-      {payment && <><dt>Mã chuyển khoản</dt><dd><code>{payment.reference}</code></dd></>}
+      {payment && (!order.items || order.status !== "PREPARING") && <><dt>Mã chuyển khoản</dt><dd><code>{payment.reference}</code></dd></>}
       {order.holdExpiresAt && <><dt>Hạn giữ chỗ</dt><dd>{dateTime(order.holdExpiresAt)}</dd></>}
     </dl>}
     {order?.status === "AWAITING_PAYMENT" && payment && <div className="checkout-payment">
@@ -142,7 +147,7 @@ export default function CheckoutOrder({ attempt, courseCode, resume, reset }: { 
     </div>}
     {order?.status === "CONFIRMED" && <>
       {payment?.moneyStatus === "MATCHED_WITH_EXCESS" && <p>Khoản chuyển dư đang được đối soát.</p>}
-      <VerifyEmail attempt={attempt} courseCode={courseCode} />
+      <VerifyEmail attempt={attempt} courseCode={courseCode} verified={verified} />
     </>}
     {order?.status !== "CONFIRMED" && <div className="checkout-actions">
       <button type="button" className="btn btn-outline" onClick={() => setReadCount(current => current + 1)}>Cập nhật trạng thái</button>

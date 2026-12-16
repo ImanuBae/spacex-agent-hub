@@ -25,7 +25,7 @@ export function listTransactions(pool: Pool): RequestHandler {
             WHEN a.ledger_id IS NOT NULL THEN 'ALLOCATED' ELSE 'RECEIVED' END AS status
         FROM payment_ledger l
         LEFT JOIN payment_requests p ON p.id = l.payment_id
-        LEFT JOIN payment_allocations a ON a.ledger_id = l.id
+        LEFT JOIN LATERAL (SELECT l.id AS ledger_id WHERE EXISTS (SELECT 1 FROM payment_allocations a WHERE a.ledger_id = l.id)) a ON true
         LEFT JOIN LATERAL (
           SELECT v.id, v.status FROM payment_reviews v
           WHERE v.ledger_id = l.id AND ($1 OR v.branch_id = ANY($2::uuid[])
