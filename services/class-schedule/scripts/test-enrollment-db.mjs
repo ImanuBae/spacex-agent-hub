@@ -62,7 +62,7 @@ async function counts(id) {
 try {
   assert.equal((await pool.query("SELECT to_regclass('classes') AS existing")).rows[0].existing, null, "Fresh dedicated DB required");
   await pool.query("BEGIN");
-  for (const migration of ["0001", "0002_teacher_time", "0003_messaging", "0004_lifecycle", "0005_automation", "0006_enrollment"])
+  for (const migration of ["0001", "0002_teacher_time", "0003_messaging", "0004_lifecycle", "0005_automation", "0006_enrollment", "0007_changes", "0011_self_paced"])
     await pool.query(migration === "0003_messaging" ? messagingSchema : await readFile(new URL(`../migrations/${migration}.sql`, import.meta.url), "utf8"));
   await pool.query("COMMIT");
   const authority = await listen(createApp("synthetic-seat-input", app => {

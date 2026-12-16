@@ -614,6 +614,10 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
   let checkoutKey, checkoutId, order;
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route("https://vietqr.app/**", async route => {
+      const png = await QRCode.toBuffer("ISOLATED ONLINE CART", { width: 220 });
+      await route.fulfill({ body: png, contentType: "image/png" });
+    });
     await page.goto(origin + "/khoa-hoc");
     await page.getByRole("button", { name: "Lớp offline" }).click();
     await page.locator(`a[href="/khoa-hoc/${offline.packageId}?mode=onsite#course-registration"]`).click();
@@ -661,11 +665,17 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     const proof = { "x-checkout-key": checkoutKey };
     const { cart_items: lines } = (await h.pools.enrollment.query("SELECT cart_items FROM self_registrations WHERE id=$1", [checkoutId])).rows[0];
     const ids = lines.map(line => line.enrollment_id);
-    await execute("WF-05", ids[0]);
+    const runCartJobs = async workflow => {
+      for (const id of ids) {
+        const job = (await h.pool.query(`SELECT status FROM automation_jobs WHERE workflow_id=$1 AND entity->>'id'=$2
+          ORDER BY created_at DESC LIMIT 1`, [workflow, id])).rows[0];
+        if (job?.status !== "DONE") await execute(workflow, id);
+      }
+    };
     const readOrder = async () => (await (await page.request.get(origin + root + "/" + checkoutId, { headers: proof })).json()).data;
     assert.equal((await readOrder()).status, "PREPARING");
     assert.equal((await readOrder()).payment, null);
-    await execute("WF-05", ids[1]);
+    await runCartJobs("WF-05");
     const qr = page.getByRole("img", { name: "VietQR thanh toán qua SePay" });
     await qr.waitFor();
     assert.equal(await qr.count(), 1);
@@ -693,9 +703,8 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     assert.deepEqual(allocations.map(row => row.amount), [80000, 120000]);
     assert.deepEqual(new Set(allocations.map(row => row.enrollment_id)), new Set(ids));
     assert.equal((await h.pools.payment.query("SELECT count(*)::int AS n FROM payment_ledger WHERE transaction_id=$1", [String(receiptId)])).rows[0].n, 1);
-    await execute("WF-06", ids[0]);
     assert.equal((await readOrder()).status, "CONFIRMING");
-    await execute("WF-06", ids[1]);
+    await runCartJobs("WF-06");
     await page.getByRole("button", { name: "Gửi mã xác minh email" }).click();
     const code = await wait(async () => {
       const { rows } = await h.pools.notification.query(`SELECT m.body FROM notification_mailbox m JOIN notification_intents i ON i.id=m.intent_id
