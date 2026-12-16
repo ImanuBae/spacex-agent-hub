@@ -139,7 +139,15 @@ export function createPaymentApp(pool:Pool,auth:AuthConfig,config:PaymentConfig)
       await verifyReportingMachine(auth,bearer(req.get("authorization")),"payment");
       const {start,end}=ReportPeriod.parse(req.query);
       const {rows}=await pool.query(`WITH movements AS (
-        SELECT l.received_at AS happened_at,p.branch_id,l.amount,false AS refund FROM payment_ledger l LEFT JOIN payment_requests p ON p.id=l.payment_id
+        SELECT l.received_at AS happened_at,p.branch_id,l.amount-COALESCE(a.amount,0) AS amount,false AS refund
+        FROM payment_ledger l LEFT JOIN payment_requests p ON p.id=l.payment_id
+        LEFT JOIN LATERAL (SELECT sum(allocated.amount) AS amount FROM payment_allocations allocated
+          WHERE allocated.ledger_id=l.id AND p.snapshot ? 'onlineCheckout') a ON true
+        WHERE l.amount>COALESCE(a.amount,0)
+        UNION ALL
+        SELECT l.received_at,p.branch_id,a.amount,false
+        FROM payment_allocations a JOIN payment_ledger l ON l.id=a.ledger_id JOIN payment_requests p ON p.id=a.payment_id
+        WHERE p.snapshot ? 'onlineCheckout'
         UNION ALL
         SELECT x.created_at,a.branch_id,x.amount,x.direction<>'CHARGE' FROM synthetic_payment_executions x JOIN payment_adjustments a ON a.id=x.adjustment_id
         WHERE (a.status='EXECUTED' AND a.receipt_id=x.id AND x.direction IN ('CHARGE','REFUND'))

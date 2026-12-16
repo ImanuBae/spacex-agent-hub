@@ -620,7 +620,7 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     await page.locator("#course-registration").getByRole("button", { name: "Đăng ký học", exact: true }).click();
     await page.getByRole("heading", { name: "Thông tin học viên", exact: true }).waitFor();
     const rejectedOffline = await page.request.post(origin + root + "/preview", {
-      headers: { "x-checkout-key": randomUUID() }, data: { items: [{ packageId: offline.packageId, classId: offline.classId }] },
+      headers: { origin, "x-checkout-key": randomUUID() }, data: { items: [{ packageId: offline.packageId, classId: offline.classId }] },
     });
     assert.equal(rejectedOffline.status(), 409);
     assert.equal((await rejectedOffline.json()).error.code, "ONLINE_CLASS_REQUIRED");
@@ -633,7 +633,7 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     await page.getByRole("alert").getByText(/trùng lịch/).waitFor();
     const continueButton = page.getByRole("button", { name: "Nhập thông tin học viên" });
     assert(await continueButton.isDisabled());
-    const rejected = await page.request.post(origin + root + "/preview", { headers: { "x-checkout-key": randomUUID() }, data: { items } });
+    const rejected = await page.request.post(origin + root + "/preview", { headers: { origin, "x-checkout-key": randomUUID() }, data: { items } });
     assert.equal(rejected.status(), 409);
     assert.equal((await rejected.json()).error.code, "CLASS_SCHEDULE_CONFLICT");
     await page.getByRole("button", { name: `Bỏ ${overlap.package.name} khỏi giỏ` }).click();

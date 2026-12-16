@@ -17,22 +17,28 @@ export function listTransactions(pool: Pool): RequestHandler {
     const { q, status, id, page, pageSize } = query.parse(req.query);
     const { rows: [result] } = await pool.query(`
       WITH transactions AS (
-        SELECT l.id, l.transaction_id AS "transactionId", l.reference, l.amount,
+        SELECT l.id, l.transaction_id AS "transactionId", l.reference,
+          CASE WHEN $1 OR NOT COALESCE(p.snapshot ? 'onlineCheckout',false) THEN l.amount
+            ELSE COALESCE(a.branch_amount,l.amount) END AS amount,
           l.received_at AS "receivedAt", l.received_at AS sort_at, l.provider = 'SYNTHETIC' AS demo,
           'INCOMING' AS kind, r.id AS "reviewId", NULL::uuid AS "receiptRef",
           CASE WHEN r.status = 'REFUND_PENDING' THEN 'REFUND_PENDING'
             WHEN r.id IS NOT NULL THEN 'REVIEW'
-            WHEN a.ledger_id IS NOT NULL THEN 'ALLOCATED' ELSE 'RECEIVED' END AS status
+            WHEN a.total IS NOT NULL THEN 'ALLOCATED' ELSE 'RECEIVED' END AS status
         FROM payment_ledger l
         LEFT JOIN payment_requests p ON p.id = l.payment_id
-        LEFT JOIN LATERAL (SELECT l.id AS ledger_id WHERE EXISTS (SELECT 1 FROM payment_allocations a WHERE a.ledger_id = l.id)) a ON true
+        LEFT JOIN LATERAL (
+          SELECT sum(a.amount) AS total, sum(a.amount) FILTER (WHERE member.branch_id=ANY($2::uuid[])) AS branch_amount
+          FROM payment_allocations a JOIN payment_requests member ON member.id=a.payment_id WHERE a.ledger_id=l.id
+        ) a ON true
         LEFT JOIN LATERAL (
           SELECT v.id, v.status FROM payment_reviews v
           WHERE v.ledger_id = l.id AND ($1 OR v.branch_id = ANY($2::uuid[])
             OR (v.branch_id IS NULL AND v.owner_id = $3))
           ORDER BY (v.status = 'REFUND_PENDING') DESC, v.deadline_at DESC, v.id LIMIT 1
         ) r ON true
-        WHERE $1 OR p.branch_id = ANY($2::uuid[]) OR (p.id IS NULL AND r.id IS NOT NULL)
+        WHERE $1 OR p.branch_id = ANY($2::uuid[]) OR (p.snapshot ? 'onlineCheckout' AND a.branch_amount IS NOT NULL)
+          OR (p.id IS NULL AND r.id IS NOT NULL)
         UNION ALL
         -- Refund receipts belong to a payment request, which can have several incoming transfers.
         SELECT a.id, COALESCE(x.id, a.id)::text, p.reference, -a.amount_delta,
