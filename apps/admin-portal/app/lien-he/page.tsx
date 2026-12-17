@@ -1,3 +1,4 @@
+import RelayStream from "../landing/RelayStream";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -14,7 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default function ContactPage() {
-  return <div className="ascend public-page contact-page">
+  return <div className="ascend public-page contact-page relay-lit">
+    <RelayStream ambient />
     <a className="skip-link" href="#contact-main">Đến nội dung chính</a>
     <PublicHeader current="contact" />
     <main className="public-frame contact-main" id="contact-main" tabIndex={-1}>

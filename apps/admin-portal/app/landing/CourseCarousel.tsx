@@ -1,9 +1,7 @@
-import { isOpenCourse, type PublicOffer } from "@spacex/contracts";
+import type { PublicOffer } from "@spacex/contracts";
 import { connection } from "next/server";
 import { cache } from "react";
 import { gatewayFetch } from "../../lib/server-session";
-import { money } from "../../lib/services/classes";
-import { levels, modes } from "../khoa-hoc/course-roadmaps";
 import CourseCarouselCards from "./CourseCarouselCards";
 import CourseOrbit from "./CourseOrbit";
 import Roadmap from "./Roadmap";
@@ -28,14 +26,14 @@ const getCourses = cache(async () => {
 });
 
 const featured = [
-  ["OER-DATA-CS50SQL", "SQL", "database"],
-  ["OER-MATH-LINEAR-ALGEBRA", "Đại số", "functions"],
-  ["OER-MATH-CALCULUS", "Giải tích", "show_chart"],
-  ["OER-DATA-DEEP-LEARNING", "Học sâu", "hub"],
-  ["OER-CODE-CS50P", "Python", "code"],
-  ["OER-DATA-CS50AI", "AI Python", "neurology"],
-  ["OER-CODE-CS50WEB", "Web Dev", "web"],
-  ["OER-CODE-CS50CYBER", "An ninh", "shield"],
+  ["OER-DATA-CS50SQL", "SQL"],
+  ["OER-MATH-LINEAR-ALGEBRA", "Đại số"],
+  ["OER-MATH-CALCULUS", "Giải tích"],
+  ["OER-DATA-DEEP-LEARNING", "Học sâu"],
+  ["OER-CODE-CS50P", "Python"],
+  ["OER-DATA-CS50AI", "AI Python"],
+  ["OER-CODE-CS50WEB", "Web Dev"],
+  ["OER-CODE-CS50CYBER", "An ninh"],
 ] as const;
 
 function primaryPackage(packages: PublicOffer[]) {
@@ -57,26 +55,13 @@ export async function FeaturedCourses() {
   if (!groups?.length) {
     return <p className="relay-panel relay-orbit-status">{groups ? "Chưa có khóa học công khai." : "Chưa tải được khóa học cho vòng xoay."}</p>;
   }
-  const featuredOffers = featured.flatMap(([code, label, icon]) => {
-    const packages = groups.find(([offer]) => offer.courseCode === code);
-    return packages ? [{ offer: primaryPackage(packages), label, icon }] : [];
+  const entries = featured.flatMap(([code, label]) => {
+    const offers = groups.find(([offer]) => offer.courseCode === code);
+    return offers ? [{ offers, label }] : [];
   });
-  const entries = featuredOffers.length ? featuredOffers : groups.slice(0, 8).map((packages) => ({
-    offer: primaryPackage(packages), label: packages[0].courseName, icon: "school",
-  }));
-  return <CourseOrbit courses={entries.map(({ offer, label, icon }) => {
-    const openCourse = isOpenCourse(offer.courseCode);
-    return {
-      code: offer.courseCode,
-      label,
-      icon,
-      name: offer.courseName,
-      level: levels[offer.level] ?? offer.level,
-      meta: [`${offer.sessionCount} ${openCourse ? "bài" : "buổi"}`, ...offer.deliveryModes.map((mode) => modes[mode] ?? mode)].join(" · "),
-      summary: offer.description ?? null,
-      price: !openCourse || ("selfStudy" in offer && offer.selfStudy) ? money(offer.priceVnd) : "Học liệu mở",
-    };
-  })} />;
+  return <CourseOrbit courses={entries.length ? entries : groups.slice(0, 8).map(offers => ({
+    offers, label: offers[0].courseName,
+  }))} />;
 }
 
 export async function FeaturedRoadmap() {

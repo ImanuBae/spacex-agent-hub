@@ -1,22 +1,19 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-
-const strands = 54;
-const steps = 190;
+import "./relay-stream.css";
 
 function cubic(a: number, b: number, c: number, d: number, t: number) {
   const u = 1 - t;
   return u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d;
 }
 
-export default function RelayStream() {
+export default function RelayStream({ ambient = false }: { ambient?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
-    const root = canvas?.parentElement;
-    if (!canvas || !root) return;
+    if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       canvas.dataset.fallback = "";
@@ -24,7 +21,9 @@ export default function RelayStream() {
     }
 
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
-    const particles = Array.from({ length: 1400 }, (_, index) => {
+    const strands = ambient ? 29 : 54;
+    const steps = ambient ? 110 : 190;
+    const particles = Array.from({ length: ambient ? 270 : 1400 }, (_, index) => {
       const glitter = index % 3 === 0;
       return {
         t: Math.random(),
@@ -40,6 +39,7 @@ export default function RelayStream() {
     let request = 0;
     let time = 0;
     let last = 0;
+    let visible = true;
 
     function point(t: number) {
       if (t < 0.34) {
@@ -86,7 +86,7 @@ export default function RelayStream() {
 
     function draw(now: number) {
       if (!ctx) return;
-      if (!preference.matches) request = requestAnimationFrame(draw);
+      if (visible && !preference.matches) request = requestAnimationFrame(draw);
       const elapsed = last ? now - last : 16.7;
       if (last && elapsed < 28 && !preference.matches) return;
       last = now;
@@ -158,9 +158,9 @@ export default function RelayStream() {
       draw(performance.now());
     }
     function resize() {
-      if (!canvas || !root || !ctx) return;
-      width = root.clientWidth;
-      height = root.clientHeight;
+      if (!canvas || !ctx) return;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
       const ratio = Math.min(window.devicePixelRatio, 2, 4096 / Math.max(width, height, 1));
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
@@ -170,15 +170,22 @@ export default function RelayStream() {
     }
 
     const observer = new ResizeObserver(resize);
-    observer.observe(root);
+    observer.observe(canvas);
+    const intersection = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) restart();
+      else cancelAnimationFrame(request);
+    });
+    intersection.observe(canvas);
     preference.addEventListener("change", restart);
     resize();
     return () => {
       cancelAnimationFrame(request);
       observer.disconnect();
+      intersection.disconnect();
       preference.removeEventListener("change", restart);
     };
-  }, []);
+  }, [ambient]);
 
-  return <canvas ref={ref} className="relay-stream" aria-hidden="true" />;
+  return <canvas ref={ref} className={ambient ? "relay-stream relay-stream-ambient" : "relay-stream"} aria-hidden="true" />;
 }

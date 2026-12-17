@@ -1,15 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { inter } from "../ui/fonts";
 import CourseCarousel, { FeaturedCourses, FeaturedRoadmap } from "./CourseCarousel";
 import RelayIcon from "./RelayIcon";
 import RelayStream from "./RelayStream";
 import Roadmap from "./Roadmap";
 import "./landing.css";
 import "./course-carousel.css";
-import "./relay-fonts/fonts.css";
 import "./relay-landing.css";
-
-const districts = ["Quận 1", "Thủ Đức", "Tân Bình", "Bình Thạnh", "Quận 7"];
 
 function Brand() {
   return <a className="relay-brand" href="#top"><RelayIcon name="change_history" filled />SpaceX Agent Hub</a>;
@@ -17,7 +15,7 @@ function Brand() {
 
 export default function Landing() {
   return (
-    <div className="ascend relay-6d" id="top">
+    <div className={`ascend relay-6d ${inter.variable}`} id="top">
       <RelayStream />
       <a className="skip-link" href="#main-content">Đến nội dung chính</a>
       <header className="relay-shell relay-header">
@@ -34,9 +32,8 @@ export default function Landing() {
       <main className="relay-shell" id="main-content" tabIndex={-1}>
         <section className="relay-hero" aria-labelledby="relay-hero-title">
           <div className="relay-hero-copy">
-            <span className="relay-label relay-chip"><i aria-hidden="true" />RELAY EMERALD · 3D XOAY THEO CHUỘT</span>
             <h1 id="relay-hero-title">Tìm khóa học <em>phù hợp</em> với bạn</h1>
-            <p>Di chuyển chuột để xoay vòng khóa học 3D, xem học phí, số buổi và khám phá lộ trình học tại TP.HCM.</p>
+            <p>Khám phá khóa học trực tuyến và tại TP.HCM. Xem lộ trình, học phí và nội dung từng khóa.</p>
             <div className="relay-actions">
               <a className="relay-button relay-primary" href="#courses">Xem khóa học</a>
               <a className="relay-button relay-secondary" href="#roadmap"><RelayIcon name="route" /> Lộ trình 3D</a>
@@ -48,10 +45,6 @@ export default function Landing() {
           </Suspense>
         </section>
         <div className="relay-sections">
-          <section className="relay-panel relay-areas" aria-labelledby="relay-areas-title">
-            <div><span className="relay-label relay-accent">PHẠM VI TỔ CHỨC DỰ KIẾN</span><h2 id="relay-areas-title">Trung tâm TP.HCM</h2></div>
-            <ul role="list">{districts.map((district) => <li className="relay-label" key={district}>{district}</li>)}</ul>
-          </section>
           <section id="courses" className="relay-courses" aria-labelledby="relay-courses-title">
             <div className="relay-panel relay-course-heading" id="features">
               <div>

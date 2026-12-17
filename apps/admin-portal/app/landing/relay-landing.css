@@ -1,8 +1,9 @@
 @font-face {
-  font-family: "Dancing Script";
-  src: url("./DancingScript.ttf") format("truetype");
-  font-weight: 400 700;
-  font-display: swap;
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url(./relay-fonts/material-symbols.woff2) format('woff2');
 }
 
 .ascend.relay-6d {
@@ -17,9 +18,9 @@
   --radius: 24px;
   --relay-panel: #242932;
   --relay-high: #2e343f;
-  --relay-title: "Sora", "Source Sans 3", Arial, sans-serif;
+  --relay-title: var(--font-inter);
   position: relative;
-  font-family: "Source Sans 3", Arial, sans-serif;
+  font-family: var(--font-inter);
   font-size: 15px;
   line-height: 22px;
   color-scheme: dark;
@@ -33,7 +34,6 @@
   color: var(--accent-ink);
 }
 
-.relay-stream,
 .relay-6d::before {
   position: absolute;
   z-index: -1;
@@ -41,10 +41,6 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-.relay-stream[data-fallback] {
-  background: url("/landing/relay-stream.webp") center / 100% 100% no-repeat;
 }
 
 .relay-6d::before {
@@ -89,7 +85,7 @@
 }
 
 .relay-label {
-  font: 500 12px / 16px "Source Code Pro", monospace;
+  font: 500 12px / 16px var(--relay-title);
   letter-spacing: 0.4px;
 }
 
@@ -227,14 +223,25 @@
 }
 
 .relay-hero-copy {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 24px;
 }
 
-.relay-hero-copy > .relay-chip {
-  color: var(--muted);
+.relay-hero-copy::before {
+  position: absolute;
+  z-index: -1;
+  inset: -30px -32px;
+  background: radial-gradient(ellipse at center, rgb(22 25 30 / 80%), rgb(22 25 30 / 55%) 48%, transparent 76%);
+  pointer-events: none;
+  content: "";
+}
+
+.relay-hero-copy > :is(h1, p, span) {
+  text-shadow: 0 1px 3px #16191e, 0 0 9px rgb(22 25 30 / 90%);
 }
 
 .relay-hero h1 {
@@ -245,8 +252,7 @@
 
 .relay-hero h1 em {
   color: var(--accent);
-  font: 600 34px / 38px "Dancing Script", cursive;
-  letter-spacing: -0.25px;
+  font-style: normal;
   white-space: nowrap;
 }
 
@@ -280,7 +286,7 @@
 
 .relay-6d .relay-orbit-status {
   display: grid;
-  min-height: 544px;
+  min-height: 400px;
   place-items: center;
   padding: 20px;
   color: var(--muted);
@@ -296,20 +302,21 @@
   backdrop-filter: blur(12px);
 }
 
-.relay-orbit-head,
-.relay-orbit-foot,
-.relay-orbit-head > div,
-.relay-orbit-meta {
+.relay-6d .relay-orbit-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-}
-
-.relay-6d .relay-orbit-head {
   justify-content: space-between;
+  gap: 8px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid rgb(69 77 91 / 70%);
+}
+
+.relay-orbit-head > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 
 .relay-6d .relay-orbit-head .relay-chip {
@@ -318,19 +325,10 @@
   background: var(--relay-high);
 }
 
-.relay-6d .relay-orbit-foot {
-  justify-content: space-between;
-  padding-top: 8px;
-  border-top: 1px solid rgb(69 77 91 / 70%);
-}
-
-.relay-orbit-foot button {
-  color: var(--accent);
-  cursor: pointer;
-}
-
-.relay-orbit-foot button:hover {
-  text-decoration: underline;
+@media (hover: none), (pointer: coarse) {
+  .relay-orbit-desktop-hint {
+    display: none;
+  }
 }
 
 .relay-6d .relay-orbit-stage {
@@ -346,6 +344,17 @@
   background: rgb(29 33 40 / 60%);
   perspective: 1100px;
   transform-style: preserve-3d;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+.relay-orbit-stage[data-orbit-ready] {
+  cursor: grab;
+}
+
+.relay-6d .relay-orbit-stage[data-dragging],
+.relay-6d .relay-orbit-stage[data-dragging] .relay-orbit-card {
+  cursor: grabbing;
 }
 
 .relay-orbit-stage:not([data-orbit-ready]) {
@@ -369,6 +378,7 @@
   height: 128px;
   border: 1px solid rgb(92 225 211 / 30%);
   border-radius: 50%;
+  transform: rotateX(68deg);
   pointer-events: none;
 }
 
@@ -415,10 +425,16 @@
   cursor: pointer;
 }
 
-.relay-6d .relay-orbit-card:hover,
 .relay-6d .relay-orbit-card:focus-visible {
   z-index: 50 !important;
   border-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .relay-6d .relay-orbit-card:hover {
+    z-index: 50 !important;
+    border-color: var(--accent);
+  }
 }
 
 .relay-orbit-card .course-cover {
@@ -435,58 +451,6 @@
   white-space: nowrap;
 }
 
-.relay-6d .relay-orbit-detail {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 99px;
-  padding: 14px;
-  border: 1px solid rgb(92 225 211 / 40%);
-  border-radius: 16px;
-  background: rgb(46 52 63 / 80%);
-}
-
-.relay-orbit-info {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.relay-orbit-detail-icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  place-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  background: var(--relay-panel);
-  color: var(--accent);
-}
-
-.relay-orbit-meta,
-.relay-orbit-info p {
-  color: var(--muted);
-}
-
-.relay-orbit-info p {
-  display: -webkit-box;
-  overflow: hidden;
-  text-wrap: pretty;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.relay-orbit-actions {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-
 .relay-6d .relay-sections {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -494,7 +458,7 @@
   padding-block: 16px 64px;
 }
 
-.relay-6d :is(.relay-areas, .relay-course-heading, .relay-staff) {
+.relay-6d :is(.relay-course-heading, .relay-staff) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -502,32 +466,7 @@
   gap: 16px;
 }
 
-.relay-6d .relay-areas {
-  padding: 16px;
-  background: rgb(36 41 50 / 90%);
-}
-
-.relay-areas > div,
-.relay-areas ul {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  list-style: none;
-}
-
-.relay-areas > div {
-  gap: 12px;
-}
-
-.relay-6d .relay-areas li {
-  padding: 4px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--bg-2);
-}
-
-.relay-6d :is(.relay-areas h2, .relay-orbit-info h2, .relay-stage strong, .relay-stage-detail h3) {
+.relay-6d :is(.relay-stage strong, .relay-stage-detail h3) {
   font: 600 16px / 24px var(--relay-title);
 }
 
@@ -584,7 +523,7 @@
   border-radius: 999px;
   background: var(--bg-2);
   color: var(--accent);
-  font: 500 12px / 16px "Source Code Pro", monospace;
+  font: 500 12px / 16px var(--relay-title);
 }
 
 .relay-6d :is(.course-carousel-card:is(:hover, :focus-visible), .course-carousel-close button, .course-carousel-arrow) {
@@ -601,17 +540,18 @@
   background: var(--bg-2);
 }
 
-.relay-6d .course-carousel-pause {
-  position: static;
-  margin-bottom: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--relay-high);
-  font: 500 12px / 16px "Source Code Pro", monospace;
+.relay-6d .course-carousel-dialog .course-preview-level {
+  margin-block: 0 5px;
+  color: var(--accent);
+  font-weight: 600;
 }
 
-.relay-6d .course-carousel-pause:not(:focus-visible) {
-  clip-path: none;
+.relay-6d .course-carousel-dialog .course-cover {
+  clear: both;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  margin-block: 14px 12px;
+  border-radius: 12px;
 }
 
 .relay-roadmap {
@@ -739,23 +679,6 @@
   color: var(--ink);
 }
 
-body:has(.relay-6d) .chat-launcher {
-  padding: 10px 16px;
-  box-shadow: none;
-  background: #5ce1d3;
-  color: #062825;
-  font: 600 15px / 20px "Source Sans 3", Arial, sans-serif;
-}
-
-body:has(.relay-6d) .chat-zalo-launcher {
-  width: 48px;
-  height: 48px;
-  border: 1px solid #454d5b;
-  background: #242932;
-  box-shadow: none;
-  font: 500 12px / 16px "Source Code Pro", monospace;
-}
-
 @media (min-width: 768px) {
   .relay-hero h1 {
     font-size: 56px;
@@ -763,28 +686,10 @@ body:has(.relay-6d) .chat-zalo-launcher {
     letter-spacing: -1px;
   }
 
-  .relay-hero h1 em {
-    font-size: 60px;
-    line-height: 64px;
-    letter-spacing: -0.5px;
-  }
-
   .relay-6d .relay-footer-grid {
     grid-template-columns: 5fr 2fr 2fr 3fr;
   }
 
-  .relay-6d .course-carousel-pause {
-    position: absolute;
-    inset: auto 196px calc(100% + 53px) auto;
-    min-height: 36px;
-    margin: 0;
-  }
-}
-
-@media (max-width: 1023px) {
-  .relay-hero-copy > :is(h1, p, span) {
-    text-shadow: 0 1px 3px #16191e, 0 0 9px rgb(22 25 30 / 95%);
-  }
 }
 
 @media (min-width: 1024px) {
@@ -799,10 +704,6 @@ body:has(.relay-6d) .chat-zalo-launcher {
   .relay-6d .relay-orbit,
   .relay-6d .relay-orbit-status {
     justify-self: end;
-  }
-
-  .relay-6d .relay-orbit-foot {
-    padding-inline-end: 34px;
   }
 
   .relay-roadmap {
@@ -841,11 +742,6 @@ body:has(.relay-6d) .chat-zalo-launcher {
     padding: 12px;
   }
 
-  .relay-orbit-head,
-  .relay-orbit-head > div {
-    flex-wrap: nowrap;
-  }
-
   .relay-6d .relay-orbit-stage {
     min-height: 310px;
   }
@@ -856,21 +752,6 @@ body:has(.relay-6d) .chat-zalo-launcher {
     padding: 6px;
     border-radius: 16px;
     font-size: 12px;
-  }
-
-  .relay-6d .relay-orbit-detail {
-    flex-wrap: wrap;
-  }
-
-  .relay-orbit-actions {
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .relay-orbit-instruction {
-    display: none;
   }
 
   .relay-6d .relay-sections {
@@ -893,11 +774,5 @@ body:has(.relay-6d) .chat-zalo-launcher {
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .relay-stage:hover {
     transform: perspective(900px) rotateX(var(--relay-tilt-x, 0deg)) rotateY(var(--relay-tilt-y, 0deg)) translateZ(8px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .relay-6d :is(.course-carousel-pause, .relay-orbit-foot button, .relay-orbit-instruction) {
-    display: none;
   }
 }

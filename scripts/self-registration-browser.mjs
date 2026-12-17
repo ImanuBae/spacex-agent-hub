@@ -332,11 +332,13 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
       });
       if (edgesOnly) continue;
       await page.goto(origin);
-      const open = page.getByRole("button", { name: "Tư vấn", exact: true });
+      const open = page.getByRole("button", { name: "Kênh tư vấn", exact: true });
+      const spacex = page.getByRole("button", { name: "Mở chat SpaceX Agent Hub" });
       const dialog = page.getByRole("dialog", { name: "Tư vấn khóa học" });
       await wait(async () => {
         if (await dialog.isVisible()) return true;
-        await open.press("Enter");
+        if (!(await spacex.isVisible())) await open.press("Enter");
+        if (await spacex.isVisible()) await spacex.press("Enter");
         return false;
       }, "Consultation dialog");
       await dialog.getByRole("button", { name: "Bắt đầu tư vấn" }).click();
@@ -358,6 +360,7 @@ export async function selfRegistrationAcceptance({ h, api, offer, customer, staf
       await dialog.waitFor({ state: "hidden" });
       assert(await open.evaluate(button => button === document.activeElement));
       await open.click();
+      await spacex.click();
       await dialog.getByText("Tôi muốn hỏi lịch học.", { exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Đóng tư vấn" }).click();
       assert(await fit(page));

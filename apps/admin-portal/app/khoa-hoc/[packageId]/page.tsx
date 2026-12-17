@@ -1,3 +1,4 @@
+import RelayStream from "../../landing/RelayStream";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -50,7 +51,8 @@ async function CourseDetails({ params, searchParams }: CourseProps) {
   const outline = offer?.outline ?? [];
   const audience = roadmap?.audience ?? (open && topic && offer ? `Người muốn tự học ${topic.toLocaleLowerCase("vi")} ở trình độ ${(levels[offer.level] ?? offer.level).toLocaleLowerCase("vi")} bằng bài giảng và tài liệu tiếng Anh.` : null);
 
-  return <div className="ascend public-page course-page">
+  return <div className="ascend public-page course-page relay-lit">
+    <RelayStream ambient />
     <a className="skip-link" href="#course-main">Đến nội dung chính</a>
     <PublicHeader current="courses" />
     <main className="public-frame course-content course-checkout" id="course-main" tabIndex={-1}>

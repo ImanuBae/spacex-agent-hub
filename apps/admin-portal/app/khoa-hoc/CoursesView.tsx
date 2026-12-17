@@ -1,3 +1,4 @@
+import RelayStream from "../landing/RelayStream";
 import { isOpenCourse, type PublicClass, type PublicOffer } from "@spacex/contracts";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -34,7 +35,8 @@ export default async function CoursesView({ backdrop = false, registration = fal
   const listed = registration ? offers?.filter(offer => (upcoming[offer.packageId]?.online || upcoming[offer.packageId]?.onsite)) : offers;
   const unavailable = Object.values(upcoming).some(cls => cls === null);
   return (
-    <div className="ascend public-page course-page">
+    <div className={`ascend public-page course-page${backdrop ? "" : " relay-lit"}`}>
+      {!backdrop && <RelayStream ambient />}
       {!backdrop && <a className="skip-link" href="#course-main">Đến nội dung chính</a>}
       <PublicHeader current="courses" backdrop={backdrop} />
       <Content id="course-main" tabIndex={-1}>
