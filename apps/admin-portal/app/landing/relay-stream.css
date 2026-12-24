@@ -22,28 +22,15 @@
   visibility: hidden;
 }
 
+.relay-stream-cosmic:not([data-ready]) {
+  background: none;
+}
+
 .relay-lit {
   position: relative;
 }
 
 .relay-stream-ambient {
-  inset-block-start: 72px;
-  inset-inline-start: auto;
-  width: min(82%, 1080px);
-  height: min(700px, 85vh);
-  opacity: 0.31;
-  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
-}
-
-.relay-stream-ambient .relay-stream {
-  position: static;
-  height: 100%;
-}
-
-@media (max-width: 640px) {
-  .relay-stream-ambient {
-    width: 100%;
-    height: 520px;
-    opacity: 0.24;
-  }
+  width: min(100%, 1440px);
+  margin-inline: auto;
 }

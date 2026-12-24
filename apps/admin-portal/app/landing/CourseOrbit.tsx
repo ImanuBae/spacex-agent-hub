@@ -7,9 +7,25 @@ import CoursePreview from "./CoursePreview";
 import RelayIcon from "./RelayIcon";
 import LearningOrbitMark from "./LearningOrbitMark";
 
+function makeGlowSprite(size: number, stops: [number, string][]) {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const gctx = c.getContext("2d");
+  if (gctx) {
+    const h = size * 0.5;
+    const g = gctx.createRadialGradient(h, h, 0, h, h, h);
+    for (const [stop, color] of stops) g.addColorStop(stop, color);
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, size, size);
+  }
+  return c;
+}
+
 export default function CourseOrbit({ courses }: { courses: { offers: PublicOffer[]; label: string }[] }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const particlesRef = useRef<HTMLCanvasElement>(null);
   const angle = useRef(-Math.PI * 2 / courses.length);
   const redraw = useRef<() => void>(null);
   const gesture = useRef<{ id: number; x: number; angle: number } | null>(null);
@@ -23,15 +39,94 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
     if (!frame || !stage) return;
     const cards = stage.querySelectorAll<HTMLButtonElement>(".relay-orbit-card");
     const rings = stage.querySelectorAll<HTMLElement>(".relay-orbit-ring");
+    const particlesCanvas = particlesRef.current;
+    const pCtx = particlesCanvas ? particlesCanvas.getContext("2d", { alpha: true }) : null;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const coreAuraSprite = pCtx
+      ? makeGlowSprite(192, [
+          [0, "rgba(96,165,250,0.36)"],
+          [0.42, "rgba(37,99,235,0.15)"],
+          [0.76, "rgba(250,204,21,0.06)"],
+          [1, "rgba(6,13,30,0)"],
+        ])
+      : null;
+    const bokehSprites = pCtx
+      ? {
+          gold: makeGlowSprite(48, [[0, "rgba(250,204,21,0.9)"], [0.35, "rgba(250,204,21,0.3)"], [1, "rgba(250,204,21,0)"]]),
+          blue: makeGlowSprite(48, [[0, "rgba(96,165,250,0.9)"], [0.35, "rgba(96,165,250,0.28)"], [1, "rgba(96,165,250,0)"]]),
+          white: makeGlowSprite(48, [[0, "rgba(224,242,254,0.92)"], [0.35, "rgba(191,219,254,0.28)"], [1, "rgba(191,219,254,0)"]]),
+        }
+      : null;
+    const orbitMotes = bokehSprites
+      ? Array.from({ length: 180 }, (_, i) => {
+          const ringBand = i < 120;
+          return {
+            theta: Math.random() * Math.PI * 2,
+            radius: ringBand ? 105 + Math.random() * 145 : 40 + Math.random() * 205,
+            yOff: ringBand ? (Math.random() - 0.5) * 26 : (Math.random() - 0.5) * 175,
+            speed: (0.00045 + Math.random() * 0.00085) * (i % 5 === 0 ? -0.7 : 1),
+            size: 1.1 + Math.random() * 2.1,
+            fill: i % 4 === 0 ? "rgba(250,204,21,0.85)" : i % 2 === 0 ? "rgba(96,165,250,0.82)" : "rgba(224,242,254,0.85)",
+            sprite: i % 4 === 0 ? bokehSprites.gold : i % 2 === 0 ? bokehSprites.blue : bokehSprites.white,
+            glow: i % 9 === 0,
+          };
+        })
+      : [];
     let visible = false;
     let request = 0;
     let last = 0;
+    let lastOrbitP = 0;
+    let stageW = 0;
+    let stageH = 0;
     let radius = 0;
     let targetX = 0;
     let targetY = 0;
     let steerX = 0;
     let steerY = 0;
+
+    function resizeOrbitCanvas() {
+      if (!particlesCanvas || !pCtx || !stage) return;
+      stageW = stage.clientWidth;
+      stageH = stage.clientHeight;
+      if (!stageW || !stageH) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      particlesCanvas.width = Math.max(1, Math.floor(stageW * dpr));
+      particlesCanvas.height = Math.max(1, Math.floor(stageH * dpr));
+      pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawOrbitParticles(now: number, elapsed: number, force: boolean) {
+      if (!particlesCanvas || !pCtx || !coreAuraSprite || !stageW || !stageH) return;
+      if (!force && now - lastOrbitP < 33) return;
+      lastOrbitP = now;
+      const cx = stageW * 0.5;
+      const cy = stageH * 0.5;
+      pCtx.clearRect(0, 0, stageW, stageH);
+      pCtx.globalCompositeOperation = "lighter";
+      pCtx.drawImage(coreAuraSprite, cx - 175, cy - 175, 350, 350);
+
+      const tiltFactor = 0.34 + steerY * 0.14;
+      const stepMs = Math.min(48, elapsed);
+      for (let i = 0; i < orbitMotes.length; i++) {
+        const m = orbitMotes[i];
+        if (!motion.matches && !force) m.theta += m.speed * stepMs;
+        const ang = m.theta + angle.current * 0.35;
+        const x3 = Math.sin(ang) * m.radius;
+        const z3 = Math.cos(ang) * m.radius;
+        const y3 = z3 * tiltFactor + m.yOff;
+        const scale = 560 / (560 - z3 * 0.8);
+        const sx = cx + x3 * scale;
+        const sy = cy + y3 * scale;
+        const s = m.size * scale;
+        if (m.glow && z3 > 10) {
+          const hs = s * 6.5;
+          pCtx.drawImage(m.sprite, sx - hs * 0.5, sy - hs * 0.5, hs, hs);
+        } else {
+          pCtx.fillStyle = m.fill;
+          pCtx.fillRect(sx - s * 0.5, sy - s * 0.5, s, s);
+        }
+      }
+    }
 
     function position() {
       if (!frame) return;
@@ -66,6 +161,7 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
         angle.current += elapsed * 0.00027;
       }
       position();
+      drawOrbitParticles(now, elapsed, false);
       request = requestAnimationFrame(animate);
     }
 
@@ -77,6 +173,7 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
         steerY = 0;
       }
       position();
+      drawOrbitParticles(performance.now(), 0, true);
       if (visible && !motion.matches) request = requestAnimationFrame(animate);
     }
 
@@ -95,10 +192,15 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
       if (!stage) return;
       const width = stage.clientWidth;
       radius = Math.min(210, width * 0.36, Math.max(32, width * 0.5 - 70));
+      resizeOrbitCanvas();
       position();
+      drawOrbitParticles(performance.now(), 0, true);
     }
 
-    redraw.current = position;
+    redraw.current = () => {
+      position();
+      drawOrbitParticles(performance.now(), 0, true);
+    };
     stage.dataset.orbitReady = "";
     measure();
     const resize = new ResizeObserver(measure);
@@ -170,6 +272,7 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
       >
         <div className="relay-orbit-ring" aria-hidden="true" />
         <div className="relay-orbit-ring" aria-hidden="true" />
+        <canvas ref={particlesRef} className="relay-orbit-particles" aria-hidden="true" />
         <div className="relay-orbit-core" aria-hidden="true">
           <LearningOrbitMark size={32} />
           <strong>SpaceX</strong>

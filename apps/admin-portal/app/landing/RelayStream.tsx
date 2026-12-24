@@ -8,9 +8,24 @@ function cubic(a: number, b: number, c: number, d: number, t: number) {
   return u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d;
 }
 
+function makeGlowSprite(size: number, stops: [number, string][]) {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const gctx = c.getContext("2d");
+  if (gctx) {
+    const h = size * 0.5;
+    const g = gctx.createRadialGradient(h, h, 0, h, h, h);
+    for (const [stop, color] of stops) g.addColorStop(stop, color);
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, size, size);
+  }
+  return c;
+}
+
 export default function RelayStream({
   ambient = false,
-  variant = "default",
+  variant = "cosmic",
 }: {
   ambient?: boolean;
   variant?: "default" | "cosmic";
@@ -26,6 +41,7 @@ export default function RelayStream({
     if (!ctx) return;
 
     const cosmic = variant === "cosmic";
+    const showField3D = cosmic && !ambient;
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const strands = ambient ? 29 : 54;
     const steps = ambient ? 110 : 190;
@@ -43,6 +59,28 @@ export default function RelayStream({
         color: `rgba(${tone},${alpha})`,
       };
     });
+    const bokehSprites = showField3D
+      ? {
+          gold: makeGlowSprite(48, [[0, "rgba(250,204,21,0.9)"], [0.35, "rgba(250,204,21,0.3)"], [1, "rgba(250,204,21,0)"]]),
+          blue: makeGlowSprite(48, [[0, "rgba(96,165,250,0.9)"], [0.35, "rgba(96,165,250,0.28)"], [1, "rgba(96,165,250,0)"]]),
+          white: makeGlowSprite(48, [[0, "rgba(224,242,254,0.92)"], [0.35, "rgba(191,219,254,0.28)"], [1, "rgba(191,219,254,0)"]]),
+        }
+      : null;
+    const particles3D = bokehSprites
+      ? Array.from({ length: 220 }, (_, i) => ({
+          x: (Math.random() - 0.5) * 2.1,
+          y: Math.random(),
+          z: 0.14 + Math.random() * 1.58,
+          vz: 0.0007 + Math.random() * 0.0013,
+          vx: (Math.random() - 0.5) * 0.00016,
+          baseSize: 1.1 + Math.random() * 2.4,
+          sprite: i % 5 === 0 ? bokehSprites.gold : i % 2 === 0 ? bokehSprites.blue : bokehSprites.white,
+          fill: i % 5 === 0 ? "rgba(250,204,21,0.78)" : i % 2 === 0 ? "rgba(96,165,250,0.74)" : "rgba(224,242,254,0.72)",
+          bokeh: i % 7 === 0,
+        }))
+      : [];
+    let mouseNX = 0;
+    let mouseNY = 0;
     let width = 0;
     let height = 0;
     let viewHeight = 0;
@@ -195,6 +233,32 @@ export default function RelayStream({
         ctx.arc(x, y, size, 0, Math.PI * 2);
         ctx.fill();
       });
+      if (particles3D.length) {
+        for (let i = 0; i < particles3D.length; i++) {
+          const p = particles3D[i];
+          if (advance) {
+            p.z -= p.vz * advance;
+            p.x += p.vx * advance;
+            if (p.z < 0.14) {
+              p.z = 1.72;
+              p.x = Math.sin(i * 12.9898 + time) * 0.95;
+            }
+          }
+          const persp = 0.72 / (p.z + 0.25);
+          const sy = p.y * height + mouseNY * 24 * persp;
+          if (sy < top - 32 || sy > top + viewHeight + 32) continue;
+          const sx = width * 0.5 + (p.x + mouseNX * 0.08 * (1.5 - p.z)) * width * 0.52 * persp;
+          if (sx < -32 || sx > width + 32) continue;
+          const size = p.baseSize * persp;
+          if (p.bokeh && persp > 0.62) {
+            const halo = size * 7.5;
+            ctx.drawImage(p.sprite, sx - halo * 0.5, sy - halo * 0.5, halo, halo);
+          } else {
+            ctx.fillStyle = p.fill;
+            ctx.fillRect(sx - size * 0.5, sy - size * 0.5, size, size);
+          }
+        }
+      }
       if (!surface.hasAttribute("data-ready")) surface.dataset.ready = "";
     }
 
@@ -203,7 +267,7 @@ export default function RelayStream({
     }
     function updateView() {
       if (!surface) return;
-      top = ambient ? 0 : Math.max(0, Math.min(-surface.getBoundingClientRect().top, height - viewHeight));
+      top = Math.max(0, Math.min(-surface.getBoundingClientRect().top, height - viewHeight));
       needsPaint = true;
       schedule();
     }
@@ -235,6 +299,16 @@ export default function RelayStream({
       restart();
     }
 
+    function onPointerMove(event: PointerEvent) {
+      if (event.pointerType !== "mouse") return;
+      mouseNX = event.clientX / Math.max(window.innerWidth, 1) - 0.5;
+      mouseNY = event.clientY / Math.max(window.innerHeight, 1) - 0.5;
+    }
+    function onPointerLeave() {
+      mouseNX = 0;
+      mouseNY = 0;
+    }
+
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     observer.observe(surface);
@@ -243,7 +317,11 @@ export default function RelayStream({
       if (visible) restart();
     });
     intersection.observe(surface);
-    if (!ambient) window.addEventListener("scroll", updateView, { passive: true });
+    window.addEventListener("scroll", updateView, { passive: true });
+    if (showField3D) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    }
     preference.addEventListener("change", restart);
     document.addEventListener("visibilitychange", restart);
     canvas.addEventListener("contextlost", showPoster);
@@ -254,6 +332,10 @@ export default function RelayStream({
       observer.disconnect();
       intersection.disconnect();
       window.removeEventListener("scroll", updateView);
+      if (showField3D) {
+        window.removeEventListener("pointermove", onPointerMove);
+        document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+      }
       preference.removeEventListener("change", restart);
       document.removeEventListener("visibilitychange", restart);
       canvas.removeEventListener("contextlost", showPoster);
@@ -262,11 +344,11 @@ export default function RelayStream({
     };
   }, [ambient, variant]);
 
-  const className = ambient
-    ? "relay-stream-surface relay-stream-ambient"
-    : variant === "cosmic"
-      ? "relay-stream-surface relay-stream-cosmic"
-      : "relay-stream-surface";
+  const className = [
+    "relay-stream-surface",
+    variant === "cosmic" && "relay-stream-cosmic",
+    ambient && "relay-stream-ambient",
+  ].filter(Boolean).join(" ");
 
   return (
     <div className={className} aria-hidden="true">
