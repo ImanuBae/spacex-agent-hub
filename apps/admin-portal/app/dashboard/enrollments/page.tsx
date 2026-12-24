@@ -25,6 +25,7 @@ function Enrollments() {
   const resource = learnerId ? `enrollments?learnerId=${learnerId}` : "enrollments";
   const [people, setPeople] = useState<PersonView[]>([]), [classes, setClasses] = useState<ClassView[]>([]), [packages, setPackages] = useState<Package[]>([]);
   const [rows, setRows] = useState<Enrollment[]>([]), [confirmation, setConfirmation] = useState<EnrollmentConfirmation | null>(null);
+  const [learnerContact, setLearnerContact] = useState<{ id: string; person?: PersonView }>();
   const [selection, setSelection] = useState({ contactId: "", learnerId: "", payerId: "", classId: "", packageId: "" });
   const [accepted, setAccepted] = useState(false), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState<unknown>(null);
   const previewIntent = useRef<{ payload: string; key: string } | null>(null);
@@ -44,6 +45,17 @@ function Enrollments() {
     void load();
   }, [load]);
   const confirmationId = confirmation?.id, confirmationStatus = confirmation?.status;
+  const detailLearnerId = confirmation?.snapshot.learnerId;
+  useEffect(() => {
+    if (!detailLearnerId) return;
+    let active = true;
+    void api<{ person: PersonView }>(`crm/people/${detailLearnerId}`).then(({ data }) => {
+      if (active) setLearnerContact({ id: detailLearnerId, person: data.person });
+    }).catch(() => {
+      if (active) setLearnerContact({ id: detailLearnerId });
+    });
+    return () => { active = false; };
+  }, [detailLearnerId]);
   const enrollmentStatus = confirmation?.enrollment?.status;
   useEffect(() => {
     if (!confirmationId || !["CONFIRMED", "CONSUMED"].includes(confirmationStatus ?? "") || ["CONFIRMED", "CANCELLED", "EXPIRED", "REFUND_PENDING", "NEEDS_CONFIRMATION"].includes(enrollmentStatus ?? "")) return;
@@ -113,6 +125,7 @@ function Enrollments() {
   const learnerName = (id: string) => people.find(p => p.id === id)?.fullName ?? id;
   const className = (id: string) => classes.find(c => c.id === id)?.name ?? id;
   const enrollment = confirmation?.enrollment, payment = enrollment?.paymentRequest;
+  const contact = learnerContact?.id === detailLearnerId ? learnerContact : undefined;
   const draft = confirmation?.status === "DRAFT";
   const openClasses = classes.filter(c => c.status === "OPEN" && (!packageId || c.packageId === packageId));
   const paymentState = enrollment?.moneyStatus;
@@ -139,7 +152,9 @@ function Enrollments() {
         <h2 ref={resultHeading} tabIndex={-1}>{enrollment ? "Tiền và chỗ học" : "Xác nhận báo giá"}</h2>
         {!confirmation ? <p>Chọn đúng người liên hệ, học viên, người trả tiền và lớp để xem điều khoản trước khi xác nhận.</p> : <>
           {!enrollment && <p><strong>{confirmationStates[confirmation.status] ?? confirmation.status}</strong></p>}
-          <dl><dt>Học viên</dt><dd>{learnerName(confirmation.snapshot.learnerId)}</dd><dt>Lớp</dt><dd>{className(confirmation.snapshot.classId)}</dd>
+          <dl><dt>Học viên</dt><dd>{contact?.person?.fullName ?? learnerName(confirmation.snapshot.learnerId)}</dd><dt>Lớp</dt><dd>{className(confirmation.snapshot.classId)}</dd>
+            <dt>Email học viên</dt><dd>{contact ? contact.person?.email || "Chưa có thông tin" : "Đang tải thông tin…"}</dd>
+            <dt>Số điện thoại học viên</dt><dd>{contact ? contact.person?.phone || "Chưa có thông tin" : "Đang tải thông tin…"}</dd>
             {!enrollment && <><dt>Số tiền</dt><dd>{money(confirmation.snapshot.amountDue)}</dd><dt>Chính sách</dt><dd>{confirmation.snapshot.policyVersion} · {confirmation.snapshot.termsVersion}</dd><dt>Hạn xác nhận</dt><dd>{dateTime(confirmation.expiresAt)}</dd></>}
           </dl>
           {draft && <>

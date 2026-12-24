@@ -9,7 +9,7 @@ import Brand from "../../landing/Brand";
 
 const navigationSections = [
   { label: "Tuyển sinh", paths: ["overview", "mailbox", "leads", "enrollments"] },
-  { label: "Đào tạo", paths: ["courses", "schedule", "classes", "availability", "class-changes", "adjustments", "notifications"] },
+  { label: "Đào tạo", paths: ["courses", "course-analytics", "study-progress", "schedule", "classes", "availability", "class-changes", "adjustments", "notifications"] },
   { label: "Tài chính", paths: ["finance", "reconciliation", "refunds"] },
   { label: "Quản trị" },
 ];
@@ -93,7 +93,7 @@ export default function Sidebar({
         aria-label="Điều hướng chính"
       >
         <div className="hub-brand">
-          <Brand href={menu[0]?.href} onClick={onClose} />
+          <Brand onClick={onClose} />
           <button
             className="hub-icon-button hub-menu-close"
             aria-label="Đóng menu"

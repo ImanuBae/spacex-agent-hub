@@ -93,8 +93,16 @@ describe.skipIf(!testDatabaseUrl)("catalog CRUD API (PostgreSQL)", () => {
         expect((await call("PUT", `/api/v1/courses/${created.id}`, { ...course, field: undefined, goal: "Tìm số Fibonacci" })).body.data.field).toBe("Toán");
         expect(await find("phuong trinh diophantine")).toEqual([]);
         expect(await find("Fibonacci")).toEqual([pack.id]);
+        const learning = { aliases: ["StellarLab"], skills: ["Stellar Analysis"], hours: 40 };
+        expect((await call("PUT", `/api/v1/courses/${created.id}`, { ...course, learning })).status).toBe(200);
+        expect(await find("StellarLab")).toEqual([pack.id]);
+        expect((await call("PUT", `/api/v1/packages/${pack.id}`, { ...offer, priceVnd: 800000 })).status).toBe(200);
+        const changed = await call("POST","/internal/catalog/offer-search",{query:"StellarLab",branchId});
+        expect(changed.body.data[0]).toMatchObject({learning, priceVnd:800000});
+        expect((await call("PUT", `/api/v1/courses/${created.id}`, { ...course, learning:{ ...learning, hours:-1 } })).status).toBe(400);
         await call("PUT", `/api/v1/courses/${created.id}`, { ...course, goal: "Tìm số Fibonacci", status: "closed" });
         expect(await find("Fibonacci")).toEqual([]);
+        expect(await find("StellarLab")).toEqual([]);
     });
 
     describe("courses", () => {
@@ -106,11 +114,11 @@ describe.skipIf(!testDatabaseUrl)("catalog CRUD API (PostgreSQL)", () => {
             expect(typeof body.data.priceVnd).toBe("number");
             expect(Number.isNaN(Date.parse(body.data.createdAt))).toBe(false);
         });
-        it("rejects invalid data with field details", async () => {
-            const { status, body } = await call("POST", "/api/v1/courses", { name: "", priceVnd: -1 });
+        it.each([-1, 999_999_999_999])("rejects course tuition %s with a Vietnamese field error", async priceVnd => {
+            const { status, body } = await call("POST", "/api/v1/courses", courseBody("invalid-price", { priceVnd }));
             expect(status).toBe(400);
             expect(body.error.code).toBe("VALIDATION_ERROR");
-            expect(body.error.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: "priceVnd" })]));
+            expect(body.error.details).toEqual([expect.objectContaining({ path: "priceVnd", message: expect.stringContaining("Học phí") })]);
         });
         it("returns 409 for a duplicate code", async () => {
             const { status, body } = await call("POST", "/api/v1/courses", courseBody("a"));

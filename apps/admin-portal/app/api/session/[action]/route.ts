@@ -3,9 +3,16 @@ import { NextResponse } from "next/server";
 import { apiError, authenticatedFetch, checkOrigin, clearTokens, gatewayFetch, saveTokens } from "../../../../lib/server-session";
 
 export async function GET(_request: Request, context: { params: Promise<{ action: string }> }) {
-  if ((await context.params).action !== "me") return apiError(404, "NOT_FOUND", "Not found");
+  const { action } = await context.params;
+  if (action !== "me" && action !== "current") return apiError(404, "NOT_FOUND", "Not found");
   try {
+    const guest = () => NextResponse.json({ data: null }, { headers: { "cache-control": "no-store" } });
+    if (action === "current") {
+      const jar = await cookies();
+      if (!jar.has("hub_access") && !jar.has("hub_refresh")) return guest();
+    }
     const response = await authenticatedFetch("/api/v1/auth/me");
+    if (action === "current" && response.status === 401) return guest();
     return new NextResponse(await response.text(), { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-correlation-id": response.headers.get("x-correlation-id") ?? "" } });
   } catch { return apiError(503, "IDENTITY_UNAVAILABLE", "Không kết nối được dịch vụ đăng nhập."); }
 }

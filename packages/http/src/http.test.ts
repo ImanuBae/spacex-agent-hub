@@ -17,3 +17,17 @@ it("propagates a valid trace, replaces invalid contexts and counts route pattern
   expect(invalid.headers.get("traceparent")).not.toContain("00000000000000000000000000000000");
   expect(app.locals.httpMetrics()).toEqual([expect.objectContaining({ route: "GET /objects/:id", count: 2, errors: 0 })]);
 });
+it("keeps the normal body limit and bounds explicitly selected internal roster requests", async () => {
+  const app = createApp("body-limit-test", app => {
+    app.post(["/normal", "/internal/roster"], (_req, res) => res.json({ ok: true }));
+  }, undefined, ["/internal/roster"]);
+  const local = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => local.once("listening", resolve));
+  const url = "http://127.0.0.1:" + (local.address() as AddressInfo).port;
+  const send = (path: string, size: number) => fetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: "x".repeat(size) }) });
+  try {
+    expect((await send("/normal", 120000)).status).toBe(413);
+    expect((await send("/internal/roster", 120000)).status).toBe(200);
+    expect((await send("/internal/roster", 2100000)).status).toBe(413);
+  } finally { await new Promise<void>(resolve => local.close(() => resolve())); }
+});

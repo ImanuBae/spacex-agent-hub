@@ -1,3 +1,5 @@
+import { pythonLessonTitles } from "@spacex/contracts";
+
 export type Lesson = {
   id: string; title: string; body: string;
   practice: string; module?: string; resources?: { id?: string; title: string; href: string }[];
@@ -9,7 +11,7 @@ export type LessonCourse = { lessons: Lesson[] };
 const courses: Record<string, LessonCourse> = {
   "DEMO-PYTHON": { lessons: [
     {
-      id: "lists", title: "Biến, kiểu dữ liệu và danh sách",
+      id: "lists", title: pythonLessonTitles.lists,
       body: "Danh sách lưu các giá trị theo thứ tự. Chỉ số bắt đầu từ 0, vì vậy registrations[0] là số lượt của ngày đầu tiên. Ví dụ bên dưới tính tổng số lượt đăng ký bằng cách cộng lần lượt giá trị của mỗi ngày.",
       example: "registrations = [3, 5, 2]\ntotal = 0\nfor count in registrations:\n    total += count\nprint(total, total / len(registrations))",
       practice: "Thêm một ngày có 4 lượt đăng ký. Trước khi chạy lại, thử tính tổng và trung bình bằng tay.",
@@ -18,7 +20,7 @@ const courses: Record<string, LessonCourse> = {
       video: { title: "CS50P · Biến và hàm", embed: "https://video.cs50.io/JP7ITIXGpHk", source: "https://cs50.harvard.edu/python/weeks/0/" },
     },
     {
-      id: "loops", title: "Điều kiện, vòng lặp và hàm",
+      id: "loops", title: pythonLessonTitles.loops,
       body: "Vòng lặp for xét từng phần tử trong danh sách. Dùng điều kiện if để chọn các ngày đạt ngưỡng. Đưa vòng lặp vào hàm để có thể tái sử dụng cho nhiều danh sách.",
       example: "def count_busy_days(registrations, minimum):\n    total = 0\n    for count in registrations:\n        if count >= minimum:\n            total += 1\n    return total",
       practice: "Chạy hàm với [3, 5, 2, 8] và ngưỡng 5. Thử lại với ngưỡng 8 và với danh sách rỗng.",
@@ -28,7 +30,7 @@ const courses: Record<string, LessonCourse> = {
       video: { title: "CS50P · Vòng lặp", embed: "https://video.cs50.io/-7xg8pGcP6w", source: "https://cs50.harvard.edu/python/weeks/2/" },
     },
     {
-      id: "csv", title: "Đọc tệp CSV và tổng hợp dữ liệu",
+      id: "csv", title: pythonLessonTitles.csv,
       body: "csv.DictReader dùng hàng tiêu đề làm tên cột. Giá trị đọc vào là chuỗi, nên hãy chuyển số lượt sang số nguyên trước khi cộng.",
       example: "import csv\n\nwith open('dang-ky.csv', encoding='utf-8', newline='') as f:\n    rows = csv.DictReader(f)\n    print(sum(int(row['registrations']) for row in rows))",
       practice: "Tải tệp mẫu ở mục Tài nguyên. Sửa một dòng, chạy lại và kiểm tra số tổng thay đổi đúng như dự đoán.",
@@ -64,12 +66,17 @@ export function studentLessons(code: string): LessonCourse | undefined {
   return Object.hasOwn(courses, code) ? courses[code] : undefined;
 }
 
+export const quizVersion = 1;
 const pythonQuiz = [
-  { prompt: "Với danh sách counts = [3, 5, 2], counts[0] trả về giá trị nào?", choices: ["0", "3", "5"], answer: 1,
+  // Stable identifiers are independent of the order and wording of the questions.
+  { id: "first-index", skill: "python.list.index",
+    prompt: "Với danh sách counts = [3, 5, 2], counts[0] trả về giá trị nào?", choices: ["0", "3", "5"], answer: 1,
     explanation: "Chỉ số 0 trỏ tới phần tử đầu tiên, có giá trị 3." },
-  { prompt: "Điều kiện nào lọc các ngày có ít nhất 5 lượt đăng ký?", choices: ["count == 5", "count > 5", "count >= 5"], answer: 2,
+  { id: "threshold", skill: "python.condition",
+    prompt: "Điều kiện nào lọc các ngày có ít nhất 5 lượt đăng ký?", choices: ["count == 5", "count > 5", "count >= 5"], answer: 2,
     explanation: "Toán tử >= lấy cả trường hợp bằng 5 và lớn hơn 5." },
-  { prompt: "Cần làm gì với cột registrations khi tính tổng các dòng đọc bằng csv.DictReader?", choices: ["Chuyển mỗi giá trị sang số nguyên", "Nối trực tiếp các chuỗi", "Sắp xếp các dòng trước khi cộng"], answer: 0,
+  { id: "csv-number", skill: "python.csv",
+    prompt: "Cần làm gì với cột registrations khi tính tổng các dòng đọc bằng csv.DictReader?", choices: ["Chuyển mỗi giá trị sang số nguyên", "Nối trực tiếp các chuỗi", "Sắp xếp các dòng trước khi cộng"], answer: 0,
     explanation: "CSV trả giá trị ở dạng chuỗi. Dùng int để lấy số trước khi cộng." },
 ];
 

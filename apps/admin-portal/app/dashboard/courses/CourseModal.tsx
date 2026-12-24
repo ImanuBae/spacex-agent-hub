@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LearningMetadata, maxTuitionVnd, tuitionValidationMessage } from "@spacex/contracts";
 import { OperationDialog } from "../components/OperationUI";
 import type { FormEvent } from "react";
 import type {
@@ -26,6 +27,7 @@ export default function CourseModal({
     initialData?.description ?? "",
   );
   const [goal, setGoal] = useState(initialData?.goal ?? "");
+  const [metadata, setMetadata] = useState(JSON.stringify(initialData?.learning ?? {}, null, 2));
   const [field, setField] = useState(initialData?.field ?? "");
   const [policyText, setPolicyText] = useState(initialData?.policyText ?? "");
   const [level, setLevel] = useState<Course["level"]>(
@@ -57,7 +59,10 @@ export default function CourseModal({
     setSubmitError(null);
 
     try {
+      const learning = LearningMetadata.safeParse(JSON.parse(metadata || "{}"));
+      if (!learning.success) throw new Error("Kiểm tra dữ liệu tư vấn tại " + learning.error.issues[0].path.join("."));
       await onSubmit({
+        ...(initialData?.learning || metadata !== "{}" ? {learning: learning.data} : {}),
         code,
         name,
         description,
@@ -187,9 +192,15 @@ export default function CourseModal({
               <input
                 id="course-price"
                 type="number"
-                step="1" min="0" required
+                step="1" min={0} max={maxTuitionVnd} required
                 value={priceVnd}
-                onChange={(event) => setPriceVnd(event.target.value)}
+                onChange={(event) => {
+                  event.currentTarget.setCustomValidity("");
+                  setPriceVnd(event.target.value);
+                }}
+                onInvalid={(event) => event.currentTarget.setCustomValidity(
+                  event.currentTarget.validity.valueMissing ? "Nhập học phí." : tuitionValidationMessage,
+                )}
                 placeholder="VD: 1500000"
                 className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm"
               />
@@ -222,6 +233,11 @@ export default function CourseModal({
             />
           </div>
 
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold">Dữ liệu tư vấn công khai (JSON)</summary>
+            <p className="my-2 text-xs">Chỉ nhập dữ liệu đã xác minh. Ví dụ <code>{'{"tracks":[{"name":"Phân tích","order":1}],"skills":["SQL"],"aliases":["truy vấn"]}'}</code></p>
+            <textarea aria-label="Dữ liệu tư vấn" className="w-full rounded-lg border p-2 font-mono text-xs" rows={7} value={metadata} onChange={e=>setMetadata(e.target.value)} />
+          </details>
           <fieldset>
             <legend className="mb-2 block text-xs font-semibold text-slate-600">
               Hình thức học

@@ -5,11 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Brand from "../landing/Brand";
 import HubIcon from "../dashboard/components/HubIcon";
-import { inter } from "../ui/fonts";
 import { ErrorMessage } from "../dashboard/components/OperationUI";
 import type { StudentAccount, StudentNotice } from "../../lib/student-portal";
 import { studentLoginPath } from "../../lib/student-destination";
 import { useStudentResource } from "./portal-data";
+import { StudyProvider } from "./StudyToday";
 import "../ui/orbit.css";
 
 const nav = [
@@ -70,7 +70,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [menu, setMenu] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<unknown>();
   const online = useOnline();
@@ -97,7 +97,7 @@ function Workspace({ children }: { children: ReactNode }) {
         const { data } = await response.json() as { data: StudentAccount };
         if (controller.signal.aborted) return;
         if (data.role !== "student" || !data.active) { router.replace("/student/403"); return; }
-        try { setDark(localStorage.getItem("spacex-student-theme") === "dark"); } catch { /* Theme is optional. */ }
+        try { setDark(localStorage.getItem("spacex-student-theme") !== "light"); } catch { /* Theme is optional. */ }
         setAccount(data);
       } catch (failure) {
         if (!controller.signal.aborted) setError(failure);
@@ -122,7 +122,7 @@ function Workspace({ children }: { children: ReactNode }) {
     try { localStorage.setItem("spacex-student-theme", next ? "dark" : "light"); } catch { /* Keep the current tab usable. */ }
   }
 
-  return <div className={`hub-theme student-portal ${inter.className}`} data-theme={dark ? "dark" : "light"} data-ui>
+  return <div className="hub-theme student-portal" data-theme={dark ? "dark" : "light"}>
     <a className="sp-skip" href="#student-main">Đến nội dung chính</a>
     <aside className="sp-sidebar" data-open={menu} onKeyDown={event => {
       if (menu && event.key === "Escape") {
@@ -130,7 +130,7 @@ function Workspace({ children }: { children: ReactNode }) {
         menuButton.current?.focus();
       }
     }}>
-      <div className="sp-brand"><Brand href="/student" onClick={() => setMenu(false)} /><span>Cổng học viên</span></div>
+      <div className="sp-brand"><Brand onClick={() => setMenu(false)} /><span>Cổng học viên</span></div>
       <div className="sp-header-actions">
         <Link className="sp-home-link portal-home-link" href="/" aria-label="Trang chủ" title="Trang chủ">
           <HubIcon name="home" size={17} /><span>Trang chủ</span>
@@ -164,7 +164,7 @@ function Workspace({ children }: { children: ReactNode }) {
     <main id="student-main" className="sp-main" tabIndex={-1}>
       {!online && <p className="sp-offline" role="status">Bạn đang ngoại tuyến. <Link href="/student/offline">Xem hướng dẫn</Link></p>}
       <ErrorMessage error={logoutError} />
-      {account ? <Context.Provider value={{ account, notices, dark, toggleTheme }}>{children}</Context.Provider>
+      {account ? <Context.Provider value={{ account, notices, dark, toggleTheme }}><StudyProvider key={account.id}>{children}</StudyProvider></Context.Provider>
         : error ? <div className="sp-empty"><h1>Chưa mở được cổng học viên</h1><ErrorMessage error={error} retry={() => { setError(undefined); setAttempt(value => value + 1); }} /></div>
           : <div className="sp-empty" role="status">Đang kiểm tra phiên học viên…</div>}
     </main>

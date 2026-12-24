@@ -4,8 +4,7 @@ import { cache } from "react";
 import { gatewayFetch } from "../../lib/server-session";
 import CourseCarouselCards from "./CourseCarouselCards";
 import CourseOrbit from "./CourseOrbit";
-import Roadmap from "./Roadmap";
-import { roadmapStages } from "./roadmap-stages";
+import LessonShowcaseReel from "./LessonShowcaseReel";
 
 const getCourses = cache(async () => {
   let offers: PublicOffer[] | null = null;
@@ -36,10 +35,6 @@ const featured = [
   ["OER-CODE-CS50CYBER", "An ninh"],
 ] as const;
 
-function primaryPackage(packages: PublicOffer[]) {
-  return packages.find((offer) => "selfStudy" in offer && offer.selfStudy) ?? packages[0];
-}
-
 export default async function CourseCarousel() {
   await connection();
   const courses = await getCourses();
@@ -64,17 +59,8 @@ export async function FeaturedCourses() {
   }))} />;
 }
 
-export async function FeaturedRoadmap() {
+export async function FeaturedShowcase() {
   await connection();
   const courses = await getCourses();
-  const lessons = roadmapStages.map((stage) => {
-    let count = 0;
-    for (const code of stage.codes) {
-      const packages = courses?.find(([course]) => course.courseCode === code);
-      if (!packages) return null;
-      count += primaryPackage(packages).sessionCount;
-    }
-    return count;
-  });
-  return <Roadmap lessons={lessons} />;
+  return <LessonShowcaseReel courses={courses ?? []} />;
 }

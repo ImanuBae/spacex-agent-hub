@@ -1,7 +1,6 @@
 import Link from "next/link";
 import Brand from "../landing/Brand";
 import HubIcon from "../dashboard/components/HubIcon";
-import { inter } from "../ui/fonts";
 
 const states = {
   "403": ["Bạn chưa có quyền truy cập", "Trang này yêu cầu tài khoản học viên hoặc quyền học tương ứng.", "/student/login", "Đăng nhập học viên"],
@@ -27,6 +26,6 @@ export function StudentState({ state, retry }: { state: keyof typeof states; ret
     </div>
     {["forgot-password", "reset-password", "maintenance", "verify-email"].includes(state) && <Link className="sp-text-link" href="/lien-he">Liên hệ trung tâm →</Link>}
   </section>;
-  if (state === "404") return <div className={`hub-theme sp-auth ${inter.className}`}><Brand />{stateCard}</div>;
-  return <main className={`hub-theme sp-auth ${inter.className}`}><Brand />{stateCard}</main>;
+  if (state === "404") return <div className="hub-theme sp-auth"><Brand />{stateCard}</div>;
+  return <main className="hub-theme sp-auth"><Brand />{stateCard}</main>;
 }

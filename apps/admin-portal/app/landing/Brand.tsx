@@ -1,16 +1,15 @@
 import Link from "next/link";
+import LearningOrbitMark from "./LearningOrbitMark";
 
-export default function Brand({ href = "/", onClick }: { href?: string; onClick?: () => void }) {
+export default function Brand({ onClick }: { onClick?: () => void }) {
   return (
     <Link
-      href={href}
+      href="/"
       className="hub-brand-link"
-      aria-label={href === "/" ? "SpaceX Agent Hub — Trang chủ" : "SpaceX Agent Hub — Trang làm việc"}
+      aria-label="SpaceX Agent Hub — Trang chủ"
       onClick={onClick}
     >
-      <span className="hub-brand-mark" aria-hidden="true">
-        ▲
-      </span>
+      <span className="hub-brand-mark" aria-hidden="true"><LearningOrbitMark size={22} /></span>
       <span>SpaceX Agent Hub</span>
     </Link>
   );

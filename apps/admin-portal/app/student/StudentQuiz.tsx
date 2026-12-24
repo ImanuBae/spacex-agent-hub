@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 export type QuizQuestion = { prompt: string; choices: string[] };
 type Result = { score: number; feedback: { correct: boolean; explanation: string }[] };
@@ -10,15 +10,17 @@ export default function StudentQuiz({ course, questions }: { course: string; que
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const attempt = useRef<string | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
+      attempt.current ??= crypto.randomUUID();
       const response = await fetch("/api/student-library?course=" + encodeURIComponent(course), {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "idempotency-key": attempt.current },
         body: JSON.stringify(answers),
       });
       if (response.status === 401) window.dispatchEvent(new Event("hub:unauthorized"));
@@ -49,7 +51,7 @@ export default function StudentQuiz({ course, questions }: { course: string; que
     {error && <p role="alert">{error}</p>}
     {result ? <div className="sp-actions">
       <strong role="status">Đúng {result.score}/{questions.length} câu</strong>
-      <button type="button" className="sp-button" onClick={() => { setResult(undefined); setAnswers(questions.map(() => null)); }}>Làm lại</button>
+      <button type="button" className="sp-button" onClick={() => { attempt.current = null; setResult(undefined); setAnswers(questions.map(() => null)); }}>Làm lại</button>
     </div> : <button type="submit" className="sp-button sp-primary" disabled={busy || answers.includes(null)}>
       {busy ? "Đang chấm…" : "Nộp quiz tự luyện"}
     </button>}

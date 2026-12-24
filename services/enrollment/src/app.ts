@@ -7,6 +7,7 @@ import { createApp, HttpError } from "@spacex/http";
 import { enqueueEvent, enqueueReportingRefresh } from "@spacex/messaging";
 import { registerAdjustments } from "./adjustments.js";
 import { registerSelfRegistration } from "./self-registration.js";
+import { registerEnrollmentInsights } from "./insights.js";
 
 export interface EnrollmentConfig { catalogUrl: string; classUrl: string; crmUrl: string; paymentUrl: string; sourceClientId: string; sourceClientSecret: string; notificationUrl?: string; reportingEnabled?: boolean; bankTransfer?: boolean; selfRegistrationCrmSecret?: string; selfRegistrationIamSecret?: string; selfRegistrationPaymentSecret?: string; }
 // Database rows are converted at the HTTP boundary.
@@ -73,6 +74,7 @@ export function createEnrollmentApp(pool: Pool, auth: AuthConfig, config: Enroll
     await enqueueEvent(c,RegistrationTrigger.parse({id:eventId,type,version:1,occurredAt:new Date().toISOString(),correlationId:r.correlation_id,entityId:r.id,entityVersion:r.version,payload:{entity,inputRef,contextRef}}));
   }
   return createApp("enrollment", app => {
+    registerEnrollmentInsights(app, pool, auth);
     registerErasureTarget(app, auth, pool, async (c, scope) => {
       const { rows:[row] } = await c.query(`SELECT EXISTS(SELECT 1 FROM confirmations WHERE branch_id=$1
         AND $2::text IN (snapshot->>'learnerId',snapshot->>'contactId',snapshot->>'payerId')) AS found`, [scope.branchId,scope.personId]);
@@ -116,7 +118,7 @@ export function createEnrollmentApp(pool: Pool, auth: AuthConfig, config: Enroll
         const cls=await api(config.classUrl,`/api/v1/classes/${input.classId}`,token);checkBranch(u,people.branchId);
         if(cls.branchId!==people.branchId||cls.packageId!==input.packageId||cls.status!=="OPEN")throw conflict("CLASS_NOT_SELLABLE");
         const quote=await api(config.catalogUrl,`/api/v1/packages/${input.packageId}/quote`,token);
-        if(quote.courseId!==cls.courseId||quote.sessionCount!==(cls.selfPaced?cls.sessionCount:cls.sessions.length)||!Number.isSafeInteger(quote.priceVnd)||quote.priceVnd<=0)throw conflict("QUOTE_MISMATCH");
+        if(quote.courseId!==cls.courseId||quote.sessionCount!==cls.sessions.length||!Number.isSafeInteger(quote.priceVnd)||quote.priceVnd<=0)throw conflict("QUOTE_MISMATCH");
         const snapshot={...input,classVersion:cls.version,actorId:u.sub,branchId:people.branchId,amountDue:quote.priceVnd,currency:"VND",quoteId:quoteVersion(quote),quoteVersion:quoteVersion(quote),policyVersion:`${quote.courseVersion}:${quote.packageVersion}`,termsVersion,terms,quote,crm:people};
         await iamRequest(auth.identityUrl,"/api/v1/auth/introspect",token,{});
         const r=(await c.query("INSERT INTO confirmations(id,enrollment_id,actor_id,session_id,branch_id,snapshot,payload,operation_key,event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[randomUUID(),randomUUID(),u.sub,u.sid,people.branchId,snapshot,input,key,randomUUID()])).rows[0];
@@ -240,8 +242,8 @@ export function createEnrollmentApp(pool: Pool, auth: AuthConfig, config: Enroll
             if(!seat.committed||seat.hold?.status!=="COMMITTED"||r.status!=="CONFIRMING")throw conflict("COMMIT_REQUIRED");
             const match=await api(config.paymentUrl,`/internal/payment/matches/${r.match_ref}/enrollment-authority`,token);
             if(!match.eligible||match.enrollmentId!==id)throw conflict("VERIFIED_MATCH_REQUIRED");
-            r=(await c.query("UPDATE enrollments SET status='CONFIRMED',hold_id=$2,release_authorized=false,version=version+1 WHERE id=$1 RETURNING *",[id,seat.hold.id])).rows[0];
-            const confirmed=EnrollmentConfirmedEvent.parse({id:randomUUID(),type:"enrollment.confirmed",version:1,occurredAt:new Date().toISOString(),correlationId:r.correlation_id,causationId:match.eventId,entityId:id,entityVersion:r.version,payload:{enrollmentId:id,confirmationId:r.confirmation_id,learnerId:r.learner_id,contactId:r.snapshot.contactId,payerId:r.snapshot.payerId,classId:r.class_id,courseId:r.snapshot.quote.courseId,packageId:r.snapshot.packageId,holdId:r.hold_id,matchRef:r.match_ref,paymentRequestId:r.payment_id,branchId:r.branch_id,amountDue:r.snapshot.amountDue,currency:"VND",snapshotVersion:r.snapshot.quoteVersion,policyVersion:r.snapshot.policyVersion,termsVersion:r.snapshot.termsVersion,automationJobId:d.jobId}});
+            r=(await c.query("UPDATE enrollments SET status='CONFIRMED',confirmed_at=coalesce(confirmed_at,clock_timestamp()),hold_id=$2,release_authorized=false,version=version+1 WHERE id=$1 RETURNING *",[id,seat.hold.id])).rows[0];
+            const confirmed=EnrollmentConfirmedEvent.parse({id:randomUUID(),type:"enrollment.confirmed",version:1,occurredAt:r.confirmed_at.toISOString(),correlationId:r.correlation_id,causationId:match.eventId,entityId:id,entityVersion:r.version,payload:{enrollmentId:id,confirmationId:r.confirmation_id,learnerId:r.learner_id,contactId:r.snapshot.contactId,payerId:r.snapshot.payerId,classId:r.class_id,courseId:r.snapshot.quote.courseId,packageId:r.snapshot.packageId,holdId:r.hold_id,matchRef:r.match_ref,paymentRequestId:r.payment_id,branchId:r.branch_id,amountDue:r.snapshot.amountDue,currency:"VND",snapshotVersion:r.snapshot.quoteVersion,policyVersion:r.snapshot.policyVersion,termsVersion:r.snapshot.termsVersion,automationJobId:d.jobId}});
             await enqueueEvent(c,confirmed);
             if(config.reportingEnabled)await enqueueReportingRefresh(c,[new Date(confirmed.occurredAt)],confirmed);
           }else{

@@ -1,38 +1,83 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { inter } from "../ui/fonts";
-import CourseCarousel, { FeaturedCourses, FeaturedRoadmap } from "./CourseCarousel";
+import CourseCarousel, { FeaturedCourses, FeaturedShowcase } from "./CourseCarousel";
+import LearningOrbitMark from "./LearningOrbitMark";
+import LessonShowcaseReel from "./LessonShowcaseReel";
+import PortalLink from "./PortalLink";
 import RelayIcon from "./RelayIcon";
 import RelayStream from "./RelayStream";
-import Roadmap from "./Roadmap";
 import "./landing.css";
 import "./course-carousel.css";
 import "./relay-landing.css";
+import "./cosmic-landing.css";
 
-function Brand() {
-  return <a className="relay-brand" href="#top"><RelayIcon name="change_history" filled />SpaceX Agent Hub</a>;
+function Brand({ showBadge = false }: { showBadge?: boolean }) {
+  return (
+    <a className="relay-brand" href="#top">
+      {showBadge ? (
+        <span className="cosmic-brand-badge" aria-hidden="true">
+          <LearningOrbitMark size={26} />
+        </span>
+      ) : (
+        <LearningOrbitMark size={24} />
+      )}
+      <span>SpaceX Agent Hub</span>
+    </a>
+  );
 }
 
 export default function Landing() {
   return (
-    <div className={`ascend relay-6d ${inter.variable}`} id="top">
-      <RelayStream />
+    <div className={`ascend relay-6d cosmic-landing ${inter.variable}`} id="top">
+      <div className="cosmic-backdrop" aria-hidden="true">
+        <svg viewBox="0 0 1440 2400" fill="none" preserveAspectRatio="xMidYMin slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="nebulaBlueHero" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.34" />
+              <stop offset="55%" stopColor="#1D4ED8" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#060D1E" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="nebulaGoldHero" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FACC15" stopOpacity="0.20" />
+              <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.06" />
+              <stop offset="100%" stopColor="#060D1E" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="orbitalStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.32" />
+              <stop offset="50%" stopColor="#FACC15" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.06" />
+            </linearGradient>
+          </defs>
+          <ellipse cx="980" cy="360" rx="580" ry="310" fill="url(#nebulaBlueHero)" />
+          <ellipse cx="380" cy="480" rx="430" ry="210" fill="url(#nebulaGoldHero)" />
+          <ellipse cx="720" cy="1480" rx="640" ry="300" fill="url(#nebulaBlueHero)" opacity="0.58" />
+          <g stroke="url(#orbitalStroke)" strokeWidth="1.2">
+            <circle cx="840" cy="390" r="330" strokeDasharray="6 8" opacity="0.48" />
+            <circle cx="840" cy="390" r="520" opacity="0.36" />
+            <circle cx="840" cy="390" r="740" strokeDasharray="3 10" opacity="0.28" />
+            <ellipse cx="760" cy="420" rx="800" ry="260" transform="rotate(-14 760 420)" opacity="0.44" />
+            <ellipse cx="720" cy="1460" rx="870" ry="285" transform="rotate(8 720 1460)" opacity="0.28" />
+          </g>
+        </svg>
+      </div>
+      <RelayStream variant="cosmic" />
       <a className="skip-link" href="#main-content">Đến nội dung chính</a>
       <header className="relay-shell relay-header">
-        <Brand />
+        <Brand showBadge />
         <nav className="relay-nav" aria-label="Điều hướng chính">
           <a href="#courses">Khóa học</a>
           <a href="#roadmap">Lộ trình</a>
           <a href="#contact">Liên hệ</a>
         </nav>
-        <Link className="relay-button relay-secondary relay-student" href="/student/login">
-          <RelayIcon name="rocket_launch" /> Cổng học viên
-        </Link>
+        <PortalLink className="relay-button relay-secondary relay-student" portal="current" />
       </header>
       <main className="relay-shell" id="main-content" tabIndex={-1}>
         <section className="relay-hero" aria-labelledby="relay-hero-title">
           <div className="relay-hero-copy">
-            <h1 id="relay-hero-title">Tìm khóa học <em>phù hợp</em> với bạn</h1>
+            <h1 id="relay-hero-title">
+              Tìm khóa học <em className="cosmic-hero-em">phù hợp</em> với bạn
+            </h1>
             <p>Khám phá khóa học trực tuyến và tại TP.HCM. Xem lộ trình, học phí và nội dung từng khóa.</p>
             <div className="relay-actions">
               <a className="relay-button relay-primary" href="#courses">Xem khóa học</a>
@@ -57,7 +102,9 @@ export default function Landing() {
               <CourseCarousel />
             </Suspense>
           </section>
-          <Suspense fallback={<Roadmap />}><FeaturedRoadmap /></Suspense>
+          <Suspense fallback={<LessonShowcaseReel courses={[]} />}>
+            <FeaturedShowcase />
+          </Suspense>
           <section className="relay-panel relay-staff" id="solutions" aria-labelledby="relay-staff-title">
             <div>
               <span className="relay-label relay-accent">SẴN SÀNG VÀO CA LÀM VIỆC</span>
@@ -65,7 +112,7 @@ export default function Landing() {
               <p>Đăng nhập bằng tài khoản được cấp để truy cập nghiệp vụ trong phạm vi của bạn.</p>
             </div>
             <div className="relay-actions">
-              <Link className="relay-button relay-primary" href="/login">Đăng nhập nhân viên</Link>
+              <PortalLink className="relay-button relay-primary" portal="staff" />
               <a className="relay-button relay-secondary" href="#roadmap">Xem lộ trình</a>
             </div>
           </section>
@@ -91,9 +138,9 @@ export default function Landing() {
           </div>
           <div>
             <h2 className="relay-label relay-accent">TRUY CẬP</h2>
-            <Link href="/student/login">Cổng học viên</Link>
+            <PortalLink portal="student" />
             <Link href="/lien-he">Liên hệ tư vấn</Link>
-            <Link href="/login">Đăng nhập nhân viên</Link>
+            <PortalLink portal="staff" />
           </div>
         </div>
       </footer>

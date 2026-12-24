@@ -4,7 +4,7 @@ import { listedOffer } from "./public-offers.js";
 
 const model = "bge-m3:latest";
 const vectors = z.object({ embeddings: z.array(z.array(z.number()).length(1024)) });
-const document = "concat_ws(E'\\n', c.name, nullif(c.field,''), c.goal, c.description)";
+const document = "concat_ws(E'\\n', c.name, nullif(c.field,''), c.goal, c.description, c.level, c.learning::text)";
 export const offerDocumentHash = `md5(${document})`;
 export const embeddingModel = `${model}/public-offer-v1`;
 
@@ -34,7 +34,7 @@ export async function indexOfferBatch(pool: Pool, origin: string, signal: AbortS
         FROM courses c LEFT JOIN catalog_offer_embeddings e ON e.course_id=c.id
         WHERE EXISTS (SELECT 1 FROM course_packages p WHERE p.course_id=c.id AND ${listedOffer})
           AND (e.course_id IS NULL OR e.model<>$1 OR e.content_hash<>${offerDocumentHash})
-        ORDER BY c.updated_at DESC,c.id LIMIT 16`, [embeddingModel]);
+        ORDER BY c.updated_at DESC,c.id LIMIT 3`, [embeddingModel]);
     if (!rows.length) return 0;
     const vectors = await embedOffers(origin, rows.map(row => row.document),
         AbortSignal.any([signal, AbortSignal.timeout(60_000)]));

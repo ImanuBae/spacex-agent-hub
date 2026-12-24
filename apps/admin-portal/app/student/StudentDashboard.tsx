@@ -5,9 +5,11 @@ import type { ClassEvent, Enrollment } from "../../lib/student-portal";
 import { classEvents, courseStatus, dayKey, offerFor, practiceSchedules, registrationCode } from "../../lib/student-portal";
 import { dateTime } from "../../lib/services/classes";
 import CourseCover from "../khoa-hoc/CourseCover";
+import CourseRatingBadge from "../khoa-hoc/CourseRatingBadge";
 import HubIcon from "../dashboard/components/HubIcon";
 import OrbitArt from "../ui/OrbitArt";
 import { useStudent } from "./StudentShell";
+import { StudyToday } from "./StudyToday";
 import { useDeviceLearning } from "./learning-device";
 import { LearningActivity, learningRows } from "./StudentProgress";
 import type { StudyCourse } from "./StudentLearning";
@@ -73,6 +75,7 @@ export default function StudentDashboard() {
       </Link>)}
     </div>
 
+    <StudyToday />
     <div className="sp-dashboard">
       <StudentPanel title="Tiếp tục học" className="sp-span-8 sp-continue" href="/student/khoa-hoc" label="Khóa học của tôi">
         <ResourceState error={library.error} retry={library.reload} loading={!library.data && !next} />
@@ -80,6 +83,7 @@ export default function StudentDashboard() {
           <div>
             <p className="sp-muted">{first ? "Học liệu của bạn" : next ? "Buổi học tiếp theo" : "Bắt đầu từ danh mục khóa học"}</p>
             <h3>{first?.courseName ?? next?.schedule.name ?? "Bạn muốn học kỹ năng nào tiếp theo?"}</h3>
+            {first && <CourseRatingBadge average={first.ratingAverage} count={first.ratingCount} compact />}
             <p>{first ? first.goal : next ? dateTime(next.startsAt) : "Xem chương trình học và chọn lịch khai giảng phù hợp."}</p>
             <Link className="sp-button sp-primary" href={first ? `/student/hoc-lieu/${first.courseCode}` : next ? "/student/lich-hoc" : "/khoa-hoc"}>
               {first ? "Mở bài học" : next ? "Xem lịch học" : "Xem danh mục"} <HubIcon name="arrow" size={16} />
@@ -103,6 +107,7 @@ export default function StudentDashboard() {
             <CourseCover code={offer?.courseCode ?? ""} />
             <span><strong>{offer?.courseName ?? row.snapshot.className ?? row.snapshot.packageName ?? registrationCode(row.id)}</strong>
               <small>{registrationCode(row.id)} · {row.currentEntitlement.remainingSessions} buổi còn lại</small></span>
+            {offer && <CourseRatingBadge average={offer.ratingAverage} count={offer.ratingCount} compact />}
             <span className="sp-status" data-state={row.currentEntitlement.state}>{courseStatus(row, schedules.schedules?.find(item => item.enrollmentId === row.id), now)}</span>
             <HubIcon name="chevron" size={16} />
           </Link>;
@@ -127,6 +132,7 @@ export default function StudentDashboard() {
         <ResourceState error={offers.error} retry={offers.reload} loading={!offers.data} />
         {suggestions.length > 0 ? <div className="sp-recommendations">{suggestions.map(offer => <Link className="sp-course-row" key={offer.packageId} href={`/khoa-hoc/${offer.packageId}`}>
           <CourseCover code={offer.courseCode} /><span><strong>{offer.courseName}</strong><small>{offer.sessionCount} buổi</small></span>
+          <CourseRatingBadge average={offer.ratingAverage} count={offer.ratingCount} compact />
           <HubIcon name="chevron" size={16} />
         </Link>)}</div> : offers.data && <StudentEmpty icon="courses" title="Chưa có khóa học đề xuất" />}
       </StudentPanel>

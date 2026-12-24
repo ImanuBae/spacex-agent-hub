@@ -9,8 +9,10 @@ import { enqueueEvent } from "@spacex/messaging";
 import { redact } from "./privacy.js";
 import { messengerChallenge, messengerPath, readMessengerEvents, sendMessengerText, type MessengerConfig } from "./messenger.js";
 import { readZaloEvent, sendZaloText, zaloPath, type ZaloConfig } from "./zalo.js";
+import type { ZaloPersonalClient } from "./zalo-personal.js";
 import { storeExternalText, type ExternalText } from "./external-chat.js";
-import { catalogCourseReply, courseClarification, type createLocalAdvisor } from "./local-advisor.js";
+import type { Turn } from "./learner.js";
+import { advise, courseClarification, requestsStaff, type createLocalAdvisor } from "./local-advisor.js";
 import { openRouterMessengerReply, messengerModel } from "./messenger-advisor.js";
 
 export interface ConversationConfig {
@@ -20,6 +22,7 @@ export interface ConversationConfig {
   messengerAutoReply?: ({ testerId: string; openRouterKey?: never } | { openRouterKey: string; testerId?: never })
     & { catalogUrl: string; portalOrigin: string; classUrl?: string; signal: AbortSignal };
   zalo?: ZaloConfig;
+  zaloPersonal?: ZaloPersonalClient & { signal: AbortSignal };
   localAI?: { model: string; reply: ReturnType<typeof createLocalAdvisor>; signal: AbortSignal };
 }
 const denied = () => new HttpError(403, "FORBIDDEN", "Conversation access denied");
@@ -27,10 +30,13 @@ const stale = () => new HttpError(409, "STALE_CONVERSATION", "Conversation owner
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 export function createConversationApp(pool: Pool, auth: AuthConfig, config: ConversationConfig) {
   z.uuid().parse(config.branchId);
-  const { localAI, messenger, messengerAutoReply, zalo } = config;
-  const channels = {
+  const { localAI, messenger, messengerAutoReply, zalo, zaloPersonal } = config;
+  if (zalo && zaloPersonal) throw new Error("Configure either Zalo OA or Zalo Personal, not both.");
+  const channels: Partial<Record<ExternalText["channel"], { accountId: string; windowHours?: number; send: (recipient: string, text: string) => Promise<{ delivery: "META_ACCEPTED" | "ZALO_ACCEPTED" | "SEND_FAILED" | "SEND_UNKNOWN"; receipt?: string }> }>> = {
     FACEBOOK: messenger && { accountId: messenger.pageId, windowHours: 24, send: (recipient: string, text: string) => sendMessengerText(messenger, recipient, text) },
-    ZALO: zalo && { accountId: zalo.oaId, windowHours: 48, send: (recipient: string, text: string) => sendZaloText(zalo, recipient, text) },
+    ZALO: zalo
+      ? { accountId: zalo.oaId, windowHours: 48, send: (recipient: string, text: string) => sendZaloText(zalo, recipient, text) }
+      : zaloPersonal && { accountId: zaloPersonal.accountId, send: (recipient: string, text: string) => zaloPersonal.send(recipient, text) },
   };
   // Only an isolated synthetic test deployment may export prose; regex is not a PII boundary.
   const providerAllowed = !localAI && process.env.NODE_ENV === "test" && config.syntheticProviderPilot === true;
@@ -76,21 +82,39 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
       WHERE id=$1 AND mode='HUMAN' AND owner_id IS NULL AND erased_at IS NULL
       AND error_code IN ('DATA_POLICY_BLOCKED','MISSING_KEY')`, [id]);
   }
+  async function recent(id: string, version: number): Promise<Turn[]> {
+    const { rows } = await pool.query(`SELECT direction,text,sources FROM chat_messages
+      WHERE conversation_id=$1 AND conversation_version<=$2 AND created_at>clock_timestamp()-interval '8 hours'
+      AND (direction='IN' OR (sender='AI' AND delivery IN ('DELIVERED','META_ACCEPTED')))
+      ORDER BY conversation_version DESC,created_at DESC,id DESC LIMIT 48`, [id, version]);
+    const turns: Turn[] = [];
+    let previous: Turn["previous"];
+    for (const row of rows.reverse()) {
+      if (row.direction === "IN") turns.push({ text:redact(row.text).slice(0,2000), previous });
+      else {
+        const refs = ChatSources.safeParse(row.sources).data?.flatMap(s=>s.offers ?? []);
+        if (refs?.length) previous = refs;
+      }
+    }
+    return turns;
+  }
   if (localAI) {
     const { model, reply, signal } = localAI;
-    let working = false;
+    // Slow local inference for one session must not block unrelated conversations.
+    const active = new Set<string>();
     const timer = setInterval(async () => {
-      if (working || signal.aborted) return;
-      working = true;
+      if (active.size >= 3 || signal.aborted) return;
+      let id: string | undefined;
       try {
         const { rows: [turn] } = await pool.query(`SELECT v.id,v.version,v.branch_id,s.id AS session_id
           FROM conversations v JOIN chat_sessions s ON s.id=v.session_id
           WHERE v.channel='WEB_CHAT' AND v.local_reply_pending AND v.mode='AI' AND v.owner_id IS NULL AND v.erased_at IS NULL
-          AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() ORDER BY v.updated_at LIMIT 1`);
-        if (!turn) return;
-        const { rows } = await pool.query(`SELECT text FROM chat_messages WHERE conversation_id=$1 AND sender='GUEST'
-          AND conversation_version<=$2 ORDER BY created_at DESC,id DESC LIMIT 4`, [turn.id, turn.version]);
-        const result = await reply(rows.reverse().map(message => redact(message.text).slice(0, 600)), turn.branch_id, signal);
+          AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND v.id <> ALL($1::uuid[])
+          ORDER BY v.updated_at LIMIT 1`, [[...active]]);
+        if (!turn || signal.aborted || active.has(turn.id) || active.size >= 3) return;
+        id = turn.id;
+        active.add(turn.id);
+        const result = await reply(await recent(turn.id, turn.version), turn.branch_id, signal);
         if (signal.aborted) return;
         await tx(async c => {
           const live = await c.query("SELECT id FROM chat_sessions WHERE id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE", [turn.session_id]);
@@ -108,7 +132,7 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
         });
       } catch {
         console.error("conversation.local_reply_unavailable");
-      } finally { working = false; }
+      } finally { if (id) active.delete(id); }
     }, 500);
     timer.unref();
     signal.addEventListener("abort", () => clearInterval(timer), { once: true });
@@ -129,7 +153,7 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
           ORDER BY v.updated_at,v.id LIMIT 1`, [messenger.pageId, testerId ?? null, config.branchId]);
         if (!turn) return;
         const direct = !turn.within_window ? { errorCode: "CHANNEL_WINDOW_CLOSED" }
-          : await catalogCourseReply(redact(turn.text), config.branchId, catalogUrl, portalOrigin, signal, classUrl, !openRouterKey);
+          : await advise(await recent(turn.id, turn.version), config.branchId, catalogUrl, portalOrigin, signal, classUrl, !openRouterKey);
         const modelReply = !direct && openRouterKey
           ? await openRouterMessengerReply(turn.text, openRouterKey, signal) : undefined;
         const result = direct ?? (modelReply && !("errorCode" in modelReply && modelReply.errorCode === "MODEL_ERROR")
@@ -208,7 +232,7 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
     const messages = (await c.query(`SELECT id,direction,sender,text,sources,delivery,created_at AS "createdAt" FROM chat_messages
       WHERE conversation_id=$1 AND ($2=false OR delivery NOT IN ('QUEUED','CANCELLED')) ORDER BY created_at,id`, [id, guest])).rows;
     const r = await row(c, id);
-    return { id, mode: r.mode, version: r.version, ownerId: guest ? undefined : r.owner_id, errorCode: r.error_code,
+    return { id, mode: r.mode, version: r.version, ownerId: guest ? undefined : r.owner_id, branchId: guest ? undefined : r.branch_id, errorCode: r.error_code,
       channel: r.channel, aiEnabled: canAutoReply(r), messages };
   }
   async function acceptExternalText(message: ExternalText) {
@@ -219,6 +243,9 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
       await event(c, "channel.message_received", saved.thread, saved.messageId, saved.sessionId);
       if (saved.first && !automatic) await event(c, "conversation.handoff_requested", saved.thread, saved.thread.id, saved.sessionId);
     });
+  }
+  if (zaloPersonal) {
+    zaloPersonal.start(message => acceptExternalText(message), zaloPersonal.signal);
   }
   return createApp("conversation", app => {
     registerErasureTarget(app, auth, pool, eraseConversation);
@@ -268,13 +295,16 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
         if (count >= 100) throw new HttpError(429, "CHAT_LIMIT", "Session message limit reached");
         const id = randomUUID();
         await c.query("INSERT INTO chat_messages(id,conversation_id,dedup_key,direction,sender,text,delivery,conversation_version) VALUES($1,$2,$3,'IN','GUEST',$4,'RECEIVED',$5)", [id, r.id, input.clientMessageId, input.text, r.version+1]);
-        const handoff = r.mode === "AI" && !aiEnabled;
+        const blocked = r.mode === "AI" && !aiEnabled;
         const next = (await c.query(`UPDATE conversations SET version=version+1,watermark=watermark+1,updated_at=clock_timestamp(),
           mode=CASE WHEN $2 THEN 'HUMAN' ELSE mode END,error_code=CASE WHEN $2 THEN 'DATA_POLICY_BLOCKED' ELSE error_code END
-          WHERE id=$1 RETURNING *`, [r.id, handoff])).rows[0];
-        if (localAI && r.mode === "AI") await c.query("UPDATE conversations SET local_reply_pending=true WHERE id=$1", [r.id]);
+          WHERE id=$1 RETURNING *`, [r.id, blocked])).rows[0];
         await event(c, "channel.message_received", next, id, s.id);
-        if (handoff) {
+        if (localAI && r.mode === "AI") {
+          if (requestsStaff(input.text)) await handoff(c, r, "HANDOFF");
+          else await c.query("UPDATE conversations SET local_reply_pending=true WHERE id=$1", [r.id]);
+        }
+        if (blocked) {
           await audit(c, r.id, "automation", "DATA_POLICY_BLOCKED", next.version);
           await event(c, "conversation.handoff_requested", next, r.id, s.id);
         }
@@ -287,6 +317,13 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
       const data = (await pool.query(`SELECT id,mode,version,owner_id AS "ownerId",updated_at AS "updatedAt",error_code AS "errorCode",channel FROM conversations
         WHERE erased_at IS NULL AND ($1::uuid[] IS NULL OR branch_id=ANY($1)) AND (owner_id IS NULL OR owner_id=$2 OR $3) ORDER BY updated_at DESC LIMIT 100`,
       [u.role === "center_director" ? null : u.branchIds, u.sub, u.role !== "admissions"])).rows; res.json({ data });
+    });
+    app.get("/api/v1/conversations/audit", allowRoles("center_director"), async (_req, res) => {
+      const { rows } = await pool.query(`SELECT a.id,a.conversation_id AS "conversationId",a.actor AS "actorId",a.action,a.created_at AS "createdAt"
+        FROM conversation_audit a JOIN conversations c ON c.id=a.conversation_id
+        WHERE a.action IN ('mode.HUMAN','mode.AI') AND c.erased_at IS NULL
+        ORDER BY a.created_at DESC,a.id DESC LIMIT 100`);
+      res.json({ data: rows });
     });
     async function staffRow(c: PoolClient, id: string, u: ReturnType<typeof principal>) {
       const r = await row(c, id); checkBranch(u, r.branch_id);
@@ -353,7 +390,7 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
         if (r.channel !== "WEB_CHAT") {
           if (!provider || provider.accountId !== r.external_account_id || r.branch_id !== config.branchId)
             throw new HttpError(503, "CHANNEL_DISABLED", "Kênh nhắn tin chưa được cấu hình cho tài khoản này.");
-          if (!r.external_last_inbound_at || Date.now() >= r.external_last_inbound_at.getTime() + provider.windowHours * 3600000)
+          if (provider.windowHours !== undefined && (!r.external_last_inbound_at || Date.now() >= r.external_last_inbound_at.getTime() + provider.windowHours * 3600000))
             throw new HttpError(409, "CHANNEL_WINDOW_CLOSED", `Đã hết ${provider.windowHours} giờ. Cần chờ khách nhắn lại.`);
         }
         // Reserve the client ID before calling a provider so an interrupted response cannot cause a second send.

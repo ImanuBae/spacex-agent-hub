@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useStudent } from "./StudentShell";
+import { ReminderSettings } from "./StudyCalendar";
 import { StudentHeading, StudentPanel } from "./StudentUI";
 
 export default function StudentAccount({ section }: { section: "profile" | "settings" | "security" }) {
@@ -35,6 +36,7 @@ export default function StudentAccount({ section }: { section: "profile" | "sett
         <div className="sp-setting"><div><h3>Ngôn ngữ hiển thị</h3><p>Tiếng Việt</p></div></div>
       </StudentPanel>
       <div id="student-notice-settings"><StudentPanel title="Tùy chọn thông báo">
+        <ReminderSettings />
         <p>Thông báo đăng ký và lịch học được gửi theo lựa chọn đồng ý đã ghi nhận khi đăng ký.</p>
         <Link className="sp-text-link" href="/student/ho-tro">Liên hệ để thay đổi tùy chọn →</Link>
       </StudentPanel></div>

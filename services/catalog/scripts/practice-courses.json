@@ -1,0 +1,1039 @@
+[
+  {
+    "code": "OER-CODE-REST",
+    "label": "REST API",
+    "name": "Thiết kế REST API cho ứng dụng quản lý công việc",
+    "level": "beginner",
+    "goal": "Thiết kế tài nguyên, chọn phương thức HTTP, mô tả lỗi và kiểm tra hợp đồng API cho danh sách công việc.",
+    "audience": "Người đã hiểu JSON và muốn thiết kế giao tiếp giữa ứng dụng web với máy chủ.",
+    "aliases": [
+      "rest",
+      "restful",
+      "restful api",
+      "api",
+      "api design",
+      "thiết kế api",
+      "viết api",
+      "xây dựng api",
+      "http api",
+      "lập trình api"
+    ],
+    "skills": [
+      "REST API",
+      "HTTP",
+      "JSON"
+    ],
+    "modules": [
+      "Thiết kế hợp đồng HTTP",
+      "Kiểm tra luồng tạo công việc"
+    ],
+    "lessons": [
+      {
+        "title": "Từ màn hình đến tài nguyên",
+        "body": "Một tài nguyên có danh tính riêng. Danh sách công việc dùng đường dẫn /tasks, còn một mục dùng /tasks/7. Dữ liệu trả về có thể chứa id, title và done. Tên nút trên màn hình có thể thay đổi mà địa chỉ tài nguyên vẫn giữ nguyên.",
+        "exercise": "Vẽ hai màn hình danh sách và chi tiết. Viết một mẫu JSON cho công việc số 7, sau đó đặt mẫu đó vào một mảng cho màn hình danh sách.",
+        "check": "Cùng một mục có cùng id và kiểu dữ liệu ở cả hai nơi. Danh sách rỗng vẫn là một mảng.",
+        "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design"
+      },
+      {
+        "title": "Chọn phương thức theo hành động",
+        "body": "GET đọc dữ liệu. POST thường tạo một mục trong bộ sưu tập. PATCH cập nhật một số trường. DELETE loại tài nguyên. Việc đánh dấu hoàn tất nên gửi trạng thái đích để một lần gửi lặp không làm đảo ngược kết quả.",
+        "exercise": "Lập bảng yêu cầu cho bốn thao tác xem, thêm, đánh dấu xong và xóa. Ghi rõ đường dẫn, phương thức và trường cần gửi. Gửi thử hai lần trên giấy với cùng dữ liệu done bằng true.",
+        "check": "Lần đánh dấu thứ hai giữ nguyên trạng thái. Không thao tác ghi nào dùng GET.",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods"
+      },
+      {
+        "title": "Mã trạng thái và lỗi có thể sửa",
+        "body": "Khi tạo thành công, máy chủ có thể trả 201 cùng địa chỉ mục mới. Nếu tiêu đề trống, quy ước của bài dùng 400 và tên trường cần sửa. Yêu cầu đọc một mã không tồn tại trả 404. Một danh sách không có mục vẫn có thể trả 200.",
+        "exercise": "Soạn bốn cặp yêu cầu và phản hồi cho các trường hợp trên. Với lỗi nhập liệu, ghi một thông báo đủ rõ để giao diện chỉ đúng ô cần sửa.",
+        "check": "Ứng dụng phân biệt được danh sách rỗng với tài nguyên không tồn tại chỉ từ trạng thái và kiểu dữ liệu.",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status"
+      },
+      {
+        "title": "Phân trang và giữ bộ lọc",
+        "body": "Khi danh sách dài, hãy xác định kích thước trang và thứ tự ổn định. Với /tasks?done=false&limit=2, liên kết sang trang sau cần giữ điều kiện chưa hoàn thành. Đặt id làm tiêu chí phụ khi hai mục có cùng thời điểm tạo.",
+        "exercise": "Tạo 6 mục giả định, có 5 mục chưa xong. Sắp theo thời điểm rồi id. Chia danh sách chưa xong thành các trang hai mục và ghi liên kết tiếp theo.",
+        "check": "Ba trang lần lượt có 2, 2 và 1 mục. Không trùng id và trang cuối không còn liên kết tiếp.",
+        "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-implementation"
+      },
+      {
+        "title": "Bài cuối thử nghiệm hợp đồng",
+        "body": "Một ứng dụng gọi fetch cần kiểm tra response.ok trước khi coi phản hồi là thành công. Lỗi HTTP vẫn có thể trả về một đối tượng Response. Nếu phản hồi 204 không có nội dung, bỏ qua bước đọc JSON.",
+        "exercise": "Dùng Response.json trong trình duyệt để tạo phản hồi giả cho một lần tạo thành công và một lần tiêu đề trống. Viết hàm chọn thông báo theo ok và status. Ghép ví dụ với bảng yêu cầu đã soạn.",
+        "check": "Nộp bảng hợp đồng cùng ba kết quả kiểm tra cho 201, 400 và 204. Chỉ có trường hợp tạo hợp lệ mới thêm mục vào danh sách.",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Backend",
+        "order": 3
+      },
+      {
+        "name": "Backend Java",
+        "order": 2
+      },
+      {
+        "name": "Fullstack",
+        "order": 4
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-NODE",
+    "label": "Node.js",
+    "name": "Node.js thực hành với máy chủ HTTP",
+    "level": "intermediate",
+    "goal": "Viết máy chủ Node.js đọc dữ liệu JSON, xử lý bất đồng bộ, trả kết quả theo đường dẫn và chạy kiểm thử tự động.",
+    "audience": "Người biết hàm và mảng JavaScript, có thể chạy Node.js trên máy cá nhân.",
+    "aliases": [
+      "node",
+      "nodejs",
+      "node js",
+      "node.js",
+      "backend javascript",
+      "lập trình node",
+      "máy chủ javascript"
+    ],
+    "skills": [
+      "Node.js",
+      "Bất đồng bộ",
+      "HTTP server"
+    ],
+    "modules": [
+      "Tệp và tác vụ bất đồng bộ",
+      "Máy chủ và kiểm thử"
+    ],
+    "lessons": [
+      {
+        "title": "Chạy một chương trình ngoài trình duyệt",
+        "body": "Node.js chạy JavaScript ngoài trình duyệt. Tệp có đuôi .mjs dùng cú pháp mô-đun. Biến process.argv chứa thông tin lệnh, còn console.log ghi kết quả ra terminal. Các bài trong khóa dùng Node.js 22 hoặc mới hơn trên máy cá nhân.",
+        "exercise": "Tạo hello.mjs trong thư mục mới. Đọc process.argv[2] làm tên danh sách, mặc định là Inbox bằng toán tử ??. In tên rồi chạy node hello.mjs và node hello.mjs Study.",
+        "check": "Hai lần chạy hiển thị Inbox và Study. Chương trình kết thúc bình thường sau khi in.",
+        "url": "https://nodejs.org/en/learn/getting-started/introduction-to-nodejs"
+      },
+      {
+        "title": "Chờ đúng kết quả với async và await",
+        "body": "Một hàm async trả về Promise. Dùng await trong hàm để lấy kết quả trước khi xử lý bước sau. Khi Promise bị từ chối, khối catch có thể chuyển lỗi thành thông báo dễ hiểu.",
+        "exercise": "Viết hàm async count nhận một Promise, chờ mảng rồi trả length. Gọi bằng Promise.resolve([1,2]) và Promise.reject(new Error('demo')). Đặt từng lần gọi trong try và catch.",
+        "check": "Trường hợp đầu in 2, trường hợp sau in thông báo của bạn và không xuất hiện lỗi Promise chưa xử lý.",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function"
+      },
+      {
+        "title": "Đọc tệp dữ liệu JSON",
+        "body": "readFile từ node:fs/promises trả về chuỗi nếu chỉ định utf8. new URL('./tasks.json', import.meta.url) tìm tệp cạnh mô-đun đang chạy. JSON.parse chuyển chuỗi thành giá trị, sau đó cần kiểm tra Array.isArray.",
+        "exercise": "Tạo tasks.json có hai đối tượng id và title. Viết hàm loadTasks đọc tệp, kiểm tra kiểu rồi trả danh sách. Thử với [] và một bản nháp thiếu dấu ngoặc.",
+        "check": "Danh sách hợp lệ có hai phần tử, danh sách trống có độ dài 0 và tệp sai định dạng tạo lỗi có thể nhận biết.",
+        "url": "https://nodejs.org/en/learn/manipulating-files/reading-files-with-nodejs"
+      },
+      {
+        "title": "Trả JSON theo đường dẫn",
+        "body": "Hàm createServer từ node:http nhận một hàm xử lý yêu cầu. Kiểm tra method và pathname trước khi đọc tệp. Đặt Content-Type là application/json và kết thúc phản hồi bằng res.end với chuỗi JSON.",
+        "exercise": "Cho máy chủ chỉ lắng nghe tại 127.0.0.1 cổng 3105. Dùng loadTasks cho GET /tasks. Trả 404 cho đường dẫn lạ và 500 nếu không đọc được dữ liệu. Không trả nội dung lỗi nội bộ cho người gọi.",
+        "check": "Mở hai địa chỉ cục bộ /tasks và /other. Kiểm tra mã trạng thái và nội dung phản hồi trong thẻ Network.",
+        "url": "https://nodejs.org/en/learn/http/anatomy-of-an-http-transaction"
+      },
+      {
+        "title": "Kiểm thử bộ lọc công việc",
+        "body": "Tách bước lọc thành hàm thuần giúp kiểm thử mà không cần mở cổng. node:test cung cấp test và node:assert/strict cung cấp deepEqual để so sánh cấu trúc dữ liệu.",
+        "exercise": "Thêm trường done cho từng mục và viết hàm lọc những mục chưa xong. Tạo tasks.test.mjs với ba ca dữ liệu rỗng, tất cả đã xong và danh sách trộn. Chạy node --test. Dùng hàm đó cho /tasks?open=1.",
+        "check": "Ba kiểm thử đều đạt. Gọi đường dẫn có bộ lọc chỉ trả mục chưa xong, còn /tasks trả đủ dữ liệu ban đầu.",
+        "url": "https://nodejs.org/api/test.html"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Backend",
+        "order": 2
+      },
+      {
+        "name": "Fullstack",
+        "order": 3
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-SPRING",
+    "label": "Spring Boot",
+    "name": "Java Spring Boot cho dịch vụ quản lý sách",
+    "level": "intermediate",
+    "goal": "Xây dịch vụ Java bằng Spring Boot, ánh xạ yêu cầu, kiểm tra dữ liệu, lưu bằng JPA và kiểm thử tầng web.",
+    "audience": "Người biết Java cơ bản, có JDK phù hợp với dự án và biết dùng Maven.",
+    "aliases": [
+      "spring",
+      "java",
+      "springboot",
+      "spring boot",
+      "java spring",
+      "java spring boot",
+      "backend java",
+      "spring mvc",
+      "lập trình java"
+    ],
+    "skills": [
+      "Spring Boot",
+      "Java",
+      "Spring MVC",
+      "JPA"
+    ],
+    "modules": [
+      "Ứng dụng và yêu cầu HTTP",
+      "Lưu trữ và kiểm thử"
+    ],
+    "lessons": [
+      {
+        "title": "Tạo ứng dụng thư viện",
+        "body": "Một dự án Spring Boot có lớp khởi động mang @SpringBootApplication. Các lớp trong gói con được cơ chế quét thành phần tìm thấy. Dùng Spring Initializr để chọn phiên bản Java phù hợp với JDK của bạn và tạo dự án Maven có Spring Web.",
+        "exercise": "Đặt tên dự án là library. Mở thư mục chứa pom.xml, dùng Maven Wrapper của dự án để chạy mục tiêu spring-boot:run. Tìm dòng nhật ký cho biết ứng dụng đã khởi động và cổng đang nghe.",
+        "check": "Bạn chỉ ra được lớp khởi động và cổng. Khi chưa có controller, truy cập đường dẫn tự chọn có thể trả 404.",
+        "url": "https://spring.io/guides/gs/spring-boot"
+      },
+      {
+        "title": "Tạo điểm đọc danh sách sách",
+        "body": "@RestController đánh dấu lớp trả dữ liệu trực tiếp. @GetMapping giới hạn hàm xử lý theo phương thức và đường dẫn. Một record BookView gồm id và title giúp tách dữ liệu trả ra khỏi phần lưu trữ.",
+        "exercise": "Tạo BookController trong gói con. Ánh xạ GET /books tới hàm trả List<BookView> chứa hai sách giả. Thêm đường dẫn /books/{id} để tìm theo id.",
+        "check": "Danh sách là một mảng JSON có hai phần tử. Tìm id đã có trả đúng sách, còn id lạ trả 404.",
+        "url": "https://spring.io/guides/gs/rest-service"
+      },
+      {
+        "title": "Kiểm tra tên sách khi tạo",
+        "body": "Một đối tượng nhận dữ liệu tạo sách chỉ cần trường title. Với thư viện Validation, @NotBlank loại cả chuỗi toàn khoảng trắng. Kết hợp @Valid với @RequestBody để kiểm tra trước khi gọi lớp lưu dữ liệu.",
+        "exercise": "Thêm validation vào dự án. Viết POST /books nhận tên sách. Chuẩn bị ba mẫu gồm tên hợp lệ, chuỗi rỗng và chuỗi toàn khoảng trắng. Đặt mã thành công là 201.",
+        "check": "Hai mẫu lỗi trả 400 và không tạo sách. Mẫu hợp lệ trả tên đã bỏ khoảng trắng ở hai đầu.",
+        "url": "https://spring.io/guides/gs/validating-form-input"
+      },
+      {
+        "title": "Lưu dữ liệu với JPA",
+        "body": "Đánh dấu Book là @Entity, tạo khóa chính bằng @Id và @GeneratedValue. Repository kế thừa JpaRepository<Book, Long> cung cấp thao tác lưu và tìm. Với H2 trong bộ nhớ, dữ liệu có thể mất khi ứng dụng dừng.",
+        "exercise": "Bổ sung Spring Data JPA và H2. Thay danh sách cố định bằng repository. Lưu hai sách, dùng findById để đọc một quyển rồi chuyển thành BookView.",
+        "check": "Hai sách có id khác nhau và được đọc lại trong cùng lần chạy. Không yêu cầu người dùng tự gán id.",
+        "url": "https://spring.io/guides/gs/accessing-data-jpa"
+      },
+      {
+        "title": "Kiểm tra tầng web bằng MockMvc",
+        "body": "MockMvc gửi yêu cầu qua hạ tầng Spring MVC trong môi trường kiểm thử. Có thể xác nhận mã HTTP và trường JSON cùng một lần. Dữ liệu thử cần tách khỏi dữ liệu sử dụng thật.",
+        "exercise": "Dùng cấu hình kiểm thử phù hợp phiên bản Spring của dự án theo hướng dẫn liên kết. Kiểm tra tạo sách, tìm lại theo id, từ chối tên trống và đọc id không tồn tại. Chạy mục tiêu test bằng Maven Wrapper.",
+        "check": "Bốn tình huống cho mã 201, 200, 400 và 404. Chạy lại bộ kiểm thử không phụ thuộc sách đã tạo từ lần trước.",
+        "url": "https://spring.io/guides/gs/testing-web"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Backend Java",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-HTML",
+    "label": "HTML",
+    "name": "HTML từ cấu trúc trang đến biểu mẫu",
+    "level": "beginner",
+    "goal": "Dựng trang giới thiệu câu lạc bộ bằng HTML có cấu trúc rõ ràng, liên kết nội bộ và biểu mẫu sử dụng được bằng bàn phím.",
+    "audience": "Người mới học làm website, cần trình duyệt và trình soạn thảo văn bản.",
+    "aliases": [
+      "html",
+      "html5",
+      "cấu trúc trang web",
+      "biểu mẫu html",
+      "làm trang web"
+    ],
+    "skills": [
+      "HTML",
+      "HTML ngữ nghĩa",
+      "Biểu mẫu"
+    ],
+    "modules": [
+      "Cấu trúc trang câu lạc bộ",
+      "Tương tác và rà soát"
+    ],
+    "lessons": [
+      {
+        "title": "Tạo trang đầu tiên",
+        "body": "Tệp HTML mô tả cấu trúc tài liệu. Phần head chứa tiêu đề thẻ trình duyệt và cách mã hóa. Phần body chứa nội dung đọc được. Thuộc tính lang của thẻ html cho biết ngôn ngữ chính.",
+        "exercise": "Lưu một tệp index.html theo UTF-8. Khai báo doctype html, đặt lang bằng vi, thêm meta charset UTF-8, title và đoạn chào câu lạc bộ. Mở tệp bằng trình duyệt.",
+        "check": "Tên câu lạc bộ hiện trên thẻ trình duyệt và câu chào hiển thị đúng dấu tiếng Việt.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Basic_HTML_syntax"
+      },
+      {
+        "title": "Chia nội dung theo cấp tiêu đề",
+        "body": "Tiêu đề diễn tả quan hệ giữa các phần. Một h1 đặt tên trang, các h2 chia phần chính. Dùng p cho đoạn văn và ul chứa li cho các mục không cần thứ tự.",
+        "exercise": "Viết ba phần Giới thiệu, Lịch sinh hoạt và Tham gia. Thêm danh sách hai hoạt động ở phần đầu và ghi giờ sinh hoạt trong một đoạn riêng.",
+        "check": "Chỉ đọc các tiêu đề vẫn hình dung được bố cục. Không dùng dòng trống để giả lập khoảng cách.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Headings_and_paragraphs"
+      },
+      {
+        "title": "Đặt vùng nội dung và liên kết",
+        "body": "header và footer giới thiệu phần đầu và cuối. nav nhóm liên kết điều hướng. main chứa nội dung trọng tâm. Một liên kết có href bắt đầu bằng # trỏ đến phần tử mang id tương ứng.",
+        "exercise": "Đưa ba phần vào main, đặt id cho từng phần và tạo thanh điều hướng gồm ba liên kết. Bổ sung liên kết quay về đầu trang ở footer.",
+        "check": "Mỗi liên kết đưa tới đúng phần. Không có hai phần tử trùng id và trang chỉ có một vùng main.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Structuring_documents"
+      },
+      {
+        "title": "Gắn nhãn cho trường nhập",
+        "body": "Nhãn có thuộc tính for trùng id của input giúp người dùng chọn đúng ô. type=email hỗ trợ kiểm tra định dạng, required yêu cầu có dữ liệu. Biểu mẫu bài tập chỉ dùng dữ liệu giả trên máy.",
+        "exercise": "Thêm form gồm tên, email và nút gửi thử. Dùng địa chỉ giả an@example.test. Thử để trống email, nhập sai định dạng và nhấn vào nhãn.",
+        "check": "Nhấn nhãn đưa con trỏ vào đúng ô. Trình duyệt chặn giá trị trống hoặc email sai khi gửi.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/HTML_forms"
+      },
+      {
+        "title": "Nghiệm thu trang bằng bàn phím",
+        "body": "Trình duyệt có thể sửa ngầm một số lỗi thẻ đóng. So sánh mã gốc với cây phần tử trong công cụ phát triển giúp tìm phần tử lồng sai. Thứ tự Tab mặc định chủ yếu theo thứ tự mã HTML.",
+        "exercise": "Rà lại các thẻ mở và đóng, tiêu đề, id và liên kết. Dùng Tab và Enter đi từ điều hướng tới biểu mẫu. Ghi lại một lỗi, cách sửa và cách tái kiểm tra.",
+        "check": "Bàn giao index.html kèm danh sách kiểm tra. Không cần chuột để mở các liên kết hay điền biểu mẫu.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content/Debugging_HTML"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Frontend",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-CSS",
+    "label": "CSS",
+    "name": "CSS thực hành bố cục responsive",
+    "level": "beginner",
+    "goal": "Dùng CSS, Flexbox, Grid và media query để bố trí danh sách khóa học thích ứng với điện thoại và máy tính.",
+    "audience": "Người có thể viết một trang HTML đơn giản và muốn tự tạo bố cục.",
+    "aliases": [
+      "css",
+      "css3",
+      "flexbox",
+      "css grid",
+      "responsive",
+      "bố cục web",
+      "giao diện responsive"
+    ],
+    "skills": [
+      "CSS",
+      "Flexbox",
+      "CSS Grid",
+      "Responsive"
+    ],
+    "modules": [
+      "Định dạng và khoảng cách",
+      "Lưới thẻ thích ứng"
+    ],
+    "lessons": [
+      {
+        "title": "Kết nối stylesheet",
+        "body": "Một quy tắc CSS gồm bộ chọn và các khai báo. Lớp .course áp dụng cho nhiều thẻ cùng vai trò. Khi hai quy tắc có mức ưu tiên như nhau, khai báo đặt sau quyết định giá trị cuối của cùng thuộc tính.",
+        "exercise": "Tạo ba thẻ article trong một trang HTML, cùng lớp course. Gắn styles.css qua link, đặt màu chữ và line-height. Đổi màu ở quy tắc thứ hai rồi xem mục Computed.",
+        "check": "Ba thẻ cùng đổi kiểu. Bạn xác định được khai báo nào đang quyết định màu chữ.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics/Getting_started"
+      },
+      {
+        "title": "Tính kích thước thật của thẻ",
+        "body": "Kích thước bên ngoài gồm nội dung, padding và border. Với content-box, khai báo width chỉ áp dụng cho nội dung. Với border-box, width đã bao gồm padding và border, còn margin vẫn ở ngoài.",
+        "exercise": "Đặt width 240px, padding 16px và border 1px cho thẻ. Đo trước và sau khi đặt box-sizing thành border-box bằng bảng Box Model của trình duyệt.",
+        "check": "Chiều rộng hộp lần lượt là 274 và 240 pixel khi không có ràng buộc khác. Giải thích được chênh lệch 34 pixel.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Styling_basics/Box_model"
+      },
+      {
+        "title": "Sắp giá và nút bằng Flexbox",
+        "body": "Flexbox sắp các phần tử theo trục chính. align-items điều chỉnh theo trục còn lại. flex-wrap cho phép xuống dòng khi chiều ngang bị thu hẹp.",
+        "exercise": "Tạo một hàng gồm nhãn giá và liên kết xem chi tiết. Đặt display flex, dùng gap và bật wrap. Thử thay nhãn bằng một cụm từ dài gấp đôi.",
+        "check": "Giá và nút không đè lên nhau khi thu hẹp cửa sổ. Thứ tự đọc giữ nguyên.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Flexbox"
+      },
+      {
+        "title": "Sắp danh sách bằng Grid",
+        "body": "Grid mô tả hàng và cột. repeat(3, minmax(0, 1fr)) tạo ba cột đều nhau và cho phép chúng co lại. Khoảng cách gap thuộc phần tử chứa.",
+        "exercise": "Đặt sáu thẻ vào lưới ba cột với gap 16px. Chọn một tiêu đề dài hai dòng. Thử thay số cột từ ba thành hai rồi ghi nhận cách các thẻ đổi hàng.",
+        "check": "Ở ba cột có hai hàng. Ở hai cột có ba hàng. Không cần thay đổi thứ tự HTML.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Grids"
+      },
+      {
+        "title": "Chọn điểm chuyển bố cục",
+        "body": "Thiết kế từ chiều rộng nhỏ giúp nội dung đọc được trước khi thêm cột. Chọn điểm chuyển dựa trên kích thước tối thiểu của thẻ và khoảng cách. Thêm meta viewport cho thiết bị di động.",
+        "exercise": "Đặt mặc định một cột. Dùng media query min-width để đổi thành hai rồi ba cột. Kiểm tra tại 360, 768 và 1280 pixel, sau đó phóng to văn bản.",
+        "check": "Bàn giao trang và ảnh ba kích thước. Không cuộn ngang, không cắt tiêu đề và vẫn thấy trạng thái focus của liên kết.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Media_queries"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Frontend",
+        "order": 2
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-JS",
+    "label": "JavaScript",
+    "name": "JavaScript cơ bản qua ứng dụng danh sách việc",
+    "level": "beginner",
+    "goal": "Dùng biến, mảng, hàm và sự kiện JavaScript để xây danh sách công việc có lọc trạng thái trên trình duyệt.",
+    "audience": "Người biết HTML cơ bản và muốn thêm hành vi cho giao diện hoặc học JavaScript trước khi lập trình máy chủ.",
+    "aliases": [
+      "js",
+      "javascript",
+      "java script",
+      "javascript căn bản",
+      "lập trình js",
+      "dom",
+      "es6"
+    ],
+    "skills": [
+      "JavaScript",
+      "DOM",
+      "Xử lý sự kiện"
+    ],
+    "modules": [
+      "Biểu diễn dữ liệu",
+      "Kết nối giao diện"
+    ],
+    "lessons": [
+      {
+        "title": "Biến và kiểu dữ liệu",
+        "body": "Một công việc gồm id kiểu số, title kiểu chuỗi và done kiểu boolean. Chuỗi 'false' vẫn là chuỗi có nội dung nên không được dùng thay giá trị false. Dùng const nếu không gán lại biến.",
+        "exercise": "Tạo đối tượng đầu tiên trong console với tên Đọc sách và done bằng false. Kiểm tra kiểu từng trường bằng typeof. Đảo done bằng toán tử !.",
+        "check": "Sau hai lần đảo, trạng thái trở lại false và kiểu vẫn là boolean.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Variables"
+      },
+      {
+        "title": "Lọc danh sách bằng mảng",
+        "body": "Mảng lưu nhiều đối tượng theo thứ tự. filter tạo mảng mới từ các phần tử thỏa điều kiện. map chuyển từng phần tử thành một giá trị khác, chẳng hạn chỉ lấy tiêu đề.",
+        "exercise": "Tạo ba công việc, đánh dấu một mục đã xong. Dùng tasks.filter(t => !t.done) rồi map để lấy tiêu đề của các mục còn lại.",
+        "check": "Kết quả có hai tên. Mảng gốc vẫn có ba phần tử và các id không đổi.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Arrays"
+      },
+      {
+        "title": "Tách quy tắc thành hàm",
+        "body": "Hàm nhận đầu vào và trả kết quả rõ ràng dễ kiểm tra hơn hàm đọc trực tiếp từ giao diện. trim loại khoảng trắng ở hai đầu chuỗi. Kiểm tra đầu vào trước khi thêm vào danh sách.",
+        "exercise": "Viết hàm normalizeTitle nhận chuỗi, trả lại chuỗi đã trim hoặc giá trị null nếu rỗng. Thử tên bình thường, tên có khoảng trắng và chuỗi toàn dấu cách.",
+        "check": "Tên hợp lệ giữ nguyên chữ bên trong. Trường hợp chỉ có khoảng trắng không được đưa vào mảng.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Functions"
+      },
+      {
+        "title": "Xử lý sự kiện gửi biểu mẫu",
+        "body": "Lắng nghe submit trên form để hỗ trợ cả nhấn Enter lẫn bấm nút. Gọi preventDefault khi xử lý hoàn toàn trên trang. Mỗi lần submit hợp lệ chỉ nên thêm một mục.",
+        "exercise": "Tạo form có input, nút và vùng báo lỗi. Gắn một listener cho submit. Gọi normalizeTitle, thêm mục mới với id chưa dùng, rồi xóa nội dung ô nhập khi thành công.",
+        "check": "Nhấn Enter tạo một mục, không tải lại trang. Tên rỗng hiển thị hướng dẫn sửa và không tăng bộ đếm.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Events"
+      },
+      {
+        "title": "Hiển thị và lọc qua DOM",
+        "body": "Dữ liệu trong mảng là nguồn cho giao diện. Tạo li bằng createElement và gán tiêu đề bằng textContent. Dùng replaceChildren để thay nội dung danh sách khi bộ lọc đổi.",
+        "exercise": "Viết hàm render hiển thị toàn bộ mục hoặc chỉ mục chưa xong. Gọi sau khi thêm, đổi trạng thái hoặc chọn bộ lọc. Nhập thử một tên có dấu ngoặc nhọn.",
+        "check": "Nộp trang có bộ đếm chính xác và bộ lọc hoạt động. Tên được hiển thị như văn bản và việc lọc không xóa mục khỏi mảng.",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/DOM_scripting"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Frontend",
+        "order": 3
+      },
+      {
+        "name": "Backend",
+        "order": 1
+      },
+      {
+        "name": "Fullstack",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-REACT",
+    "label": "React",
+    "name": "React thực hành xây giao diện tìm kiếm",
+    "level": "intermediate",
+    "goal": "Tách giao diện thành component React, truyền props và đồng bộ trạng thái cho bộ lọc danh sách sản phẩm.",
+    "audience": "Người đã biết hàm, đối tượng và các phương thức xử lý mảng JavaScript.",
+    "aliases": [
+      "react",
+      "reactjs",
+      "react.js",
+      "react js",
+      "component react",
+      "hooks",
+      "useState"
+    ],
+    "skills": [
+      "React",
+      "JSX",
+      "Props",
+      "State"
+    ],
+    "modules": [
+      "Thẻ sản phẩm tái sử dụng",
+      "Trạng thái và bộ lọc"
+    ],
+    "lessons": [
+      {
+        "title": "Tạo component đầu tiên",
+        "body": "Component hàm có tên bắt đầu bằng chữ hoa và trả về JSX. Một phần tử bao ngoài hoặc Fragment giúp nhóm các phần tử ngang cấp. Có thể dùng khung thực hành trong tài liệu React để thử ví dụ của bạn.",
+        "exercise": "Viết ProductCard trả về một article có tên hàng và giá. Đặt hai ProductCard trong App và kiểm tra cây phần tử trên trình duyệt.",
+        "check": "Hai thẻ xuất hiện từ cùng một định nghĩa. Đổi cấu trúc trong ProductCard cập nhật cả hai nơi.",
+        "url": "https://react.dev/learn/your-first-component"
+      },
+      {
+        "title": "Truyền dữ liệu qua props",
+        "body": "Props là đầu vào của component tại mỗi lần render. Component con đọc dữ liệu và hiển thị. Nếu cần thay đổi dữ liệu chung, component cha quản lý thay đổi đó.",
+        "exercise": "Cho ProductCard nhận name, price và available. Truyền hai bộ dữ liệu khác nhau từ App. Hiển thị thông báo hết hàng khi available bằng false.",
+        "check": "Hai thẻ có tên và giá khác nhau. Giá bằng 0 vẫn được hiển thị, không bị hiểu là thiếu dữ liệu.",
+        "url": "https://react.dev/learn/passing-props-to-a-component"
+      },
+      {
+        "title": "Hiển thị danh sách ổn định",
+        "body": "Khi tạo phần tử bằng map, key giúp React nhận diện một mục giữa các lần render. Nên dùng id ổn định của dữ liệu trong danh sách có thể đổi thứ tự.",
+        "exercise": "Đặt bốn sản phẩm vào một mảng, trong đó có hai tên giống nhau. Dùng map để tạo các thẻ với key là id. Thử đổi thứ tự hai mục.",
+        "check": "Không có cảnh báo thiếu key. Hai sản phẩm cùng tên vẫn có giá và trạng thái riêng.",
+        "url": "https://react.dev/learn/rendering-lists"
+      },
+      {
+        "title": "Lưu từ khóa bằng useState",
+        "body": "State lưu giá trị qua các lần render. Ô nhập có value và onChange cho phép giao diện phản ánh giá trị trong state. Danh sách đã lọc có thể tính từ dữ liệu và từ khóa ngay khi render.",
+        "exercise": "Dùng useState với chuỗi rỗng, thêm ô tìm kiếm có nhãn. Lọc bằng includes sau khi chuyển tên và từ khóa về chữ thường. Thêm thông báo khi không tìm thấy.",
+        "check": "Xóa từ khóa khôi phục đủ bốn thẻ. Viết hoa hay thường đều tìm cùng một tên.",
+        "url": "https://react.dev/learn/state-a-components-memory"
+      },
+      {
+        "title": "Đồng bộ bộ lọc và số kết quả",
+        "body": "Khi thanh tìm kiếm và danh sách cùng cần một giá trị, đặt state ở cha chung gần nhất. Truyền giá trị và hàm cập nhật xuống qua props để tránh hai bản sao khác nhau.",
+        "exercise": "Tạo SearchBar, ResultCount và ProductList. Bổ sung lựa chọn chỉ hiện hàng còn sẵn cùng nút xóa bộ lọc. Thử kết hợp từ khóa và trạng thái hàng.",
+        "check": "Số kết quả luôn trùng số thẻ. Một thao tác đặt lại xóa cả hai điều kiện. Nộp ứng dụng cùng ba ví dụ đầu vào và kết quả.",
+        "url": "https://react.dev/learn/sharing-state-between-components"
+      }
+    ],
+    "field": "Lập trình",
+    "tracks": [
+      {
+        "name": "Frontend",
+        "order": 4
+      },
+      {
+        "name": "Fullstack",
+        "order": 2
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-LINUX",
+    "label": "Linux",
+    "name": "Linux cơ bản cho người vận hành ứng dụng",
+    "level": "beginner",
+    "goal": "Di chuyển giữa các thư mục Linux, đọc tệp nhật ký giả lập, lọc dòng và tạo báo cáo bằng Bash.",
+    "audience": "Người mới dùng terminal trên Linux hoặc WSL. Mọi bài tập chạy trong thư mục cá nhân riêng.",
+    "aliases": [
+      "linux",
+      "ubuntu",
+      "bash",
+      "shell",
+      "terminal",
+      "dòng lệnh",
+      "linux cơ bản",
+      "quản trị linux",
+      "dev ops",
+      "vận hành ứng dụng"
+    ],
+    "skills": [
+      "Linux",
+      "Bash",
+      "Xử lý văn bản"
+    ],
+    "modules": [
+      "Làm quen terminal",
+      "Báo cáo từ tệp nhật ký"
+    ],
+    "lessons": [
+      {
+        "title": "Định vị thư mục đang làm việc",
+        "body": "Terminal chạy lệnh trong một thư mục hiện hành. pwd cho biết đường dẫn đầy đủ. Đường dẫn tương đối bắt đầu từ nơi bạn đang đứng, còn dấu ~ đại diện cho thư mục cá nhân.",
+        "exercise": "Tạo thư mục mới bằng mkdir ~/study-log-demo rồi dùng cd để vào đó. Chạy pwd, chuyển lên thư mục cha bằng cd .. và quay lại bằng đường dẫn đầy đủ vừa ghi.",
+        "check": "Hai lần chạy pwd trong thư mục thực hành cho kết quả giống nhau. Bạn xác định được thư mục cha.",
+        "url": "https://ubuntu.com/tutorials/command-line-for-beginners"
+      },
+      {
+        "title": "Đọc danh sách tệp",
+        "body": "Lệnh ls -l liệt kê kiểu, quyền, chủ sở hữu, kích thước và tên. Tên bắt đầu bằng dấu chấm chỉ xuất hiện khi dùng tùy chọn phù hợp. Tên có khoảng trắng cần được đặt trong dấu nháy khi truyền cho lệnh.",
+        "exercise": "Trong thư mục thực hành, dùng trình soạn thảo tạo app.log, .note và một tệp có tên chứa dấu cách. So sánh kết quả ls, ls -l và ls -la.",
+        "check": "Bạn tìm được .note và đọc đúng kích thước app.log. Không cần quyền quản trị.",
+        "url": "https://www.gnu.org/software/coreutils/manual/html_node/ls-invocation.html"
+      },
+      {
+        "title": "Chọn dòng đúng mức cảnh báo",
+        "body": "grep lọc các dòng khớp mẫu. Dấu ^ ràng buộc vị trí đầu dòng. Khoảng trắng sau tên mức giúp phân biệt ERROR với một từ dài hơn. Các mẫu trong bài chỉ chạy trên tệp giả lập.",
+        "exercise": "Ghi bốn dòng vào app.log lần lượt là INFO start, ERROR input, WARN no ERROR và ERROR save. Chạy grep 'ERROR' app.log rồi grep '^ERROR ' app.log.",
+        "check": "Lệnh đầu tìm ba dòng, lệnh thứ hai tìm đúng hai dòng lỗi. Giải thích được vì sao dòng WARN bị loại.",
+        "url": "https://www.gnu.org/software/grep/manual/grep.html"
+      },
+      {
+        "title": "Nối các lệnh để đếm lỗi",
+        "body": "Dấu | chuyển đầu ra thông thường của lệnh trước thành đầu vào cho lệnh sau. wc -l đếm số ký tự kết thúc dòng. Hãy lưu tệp với dấu xuống dòng sau mỗi bản ghi.",
+        "exercise": "Chạy grep '^ERROR ' app.log | wc -l. Sau đó thay ERROR bằng INFO trong mẫu lọc và thử lại. Thêm một dòng ERROR mới vào bản sao tệp.",
+        "check": "Tệp gốc có hai lỗi và một dòng INFO. Bản sao có ba lỗi, còn tệp gốc không đổi.",
+        "url": "https://www.gnu.org/software/bash/manual/html_node/Pipelines.html"
+      },
+      {
+        "title": "Đóng gói báo cáo bằng Bash",
+        "body": "Một tệp lệnh có thể nhận đường dẫn từ đối số đầu tiên qua \"$1\". Đặt biến đường dẫn trong nháy kép để giữ nguyên dấu cách. Kiểm tra khả năng đọc tệp trước khi xử lý.",
+        "exercise": "Tạo report.sh trong thư mục thực hành. Kiểm tra đối số bằng test -r, in thông báo khi thiếu tệp, sau đó dùng chuỗi lệnh ở bài trước. Chạy bash report.sh app.log và thử với tệp giả có dấu cách.",
+        "check": "Chạy lại trên cùng dữ liệu cho cùng kết quả. Tệp không tồn tại được báo riêng với tệp có 0 lỗi.",
+        "url": "https://www.gnu.org/software/bash/manual/html_node/Shell-Scripts.html"
+      }
+    ],
+    "field": "DevOps",
+    "tracks": [
+      {
+        "name": "DevOps",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-DOCKER",
+    "label": "Docker",
+    "name": "Docker thực hành đóng gói ứng dụng web",
+    "level": "beginner",
+    "goal": "Tạo image từ Dockerfile, chạy container trên máy cá nhân, quản lý volume và mô tả dịch vụ bằng Docker Compose.",
+    "audience": "Người biết dùng terminal, đã có Docker và một trang HTML mẫu trên máy.",
+    "aliases": [
+      "docker",
+      "dockerfile",
+      "container",
+      "docker compose",
+      "đóng gói ứng dụng",
+      "container hóa",
+      "dev ops",
+      "vận hành ứng dụng"
+    ],
+    "skills": [
+      "Docker",
+      "Dockerfile",
+      "Docker Compose"
+    ],
+    "modules": [
+      "Từ mã nguồn đến container",
+      "Vận hành ứng dụng mẫu"
+    ],
+    "lessons": [
+      {
+        "title": "Phân biệt image và container",
+        "body": "Image là mẫu để tạo môi trường chạy. Container là một phiên bản chạy từ mẫu đó, có trạng thái riêng. Hai container có thể dùng chung một image nhưng tên và cổng trên máy phải phân biệt được.",
+        "exercise": "Kiểm tra docker version và docker compose version. Chọn một image máy chủ web chính thức đã có trên máy. Ghi tag, kích thước và cổng dịch vụ. Tạo thư mục mới cho bài thực hành.",
+        "check": "Bạn chỉ ra được thành phần nào cần tải nếu máy chưa có image và thành phần nào được tạo khi chạy.",
+        "url": "https://docs.docker.com/get-started/workshop/"
+      },
+      {
+        "title": "Đóng gói trang tĩnh",
+        "body": "Dockerfile khai báo image nền và thao tác thêm tệp. Với image chính thức nginx:alpine, nội dung tĩnh mặc định đặt tại /usr/share/nginx/html. Chỉ đưa tệp mẫu cần thiết vào ngữ cảnh build.",
+        "exercise": "Trong thư mục bài tập, tạo index.html có chữ Study A. Dùng FROM nginx:alpine và COPY index.html /usr/share/nginx/html/index.html trên hai dòng. Chạy docker build -t study-page:v1 . khi đã có image nền hoặc chấp nhận tải image.",
+        "check": "Build hoàn tất và có tag study-page:v1. Sửa tệp gốc sau khi build chưa làm thay đổi image đã tạo.",
+        "url": "https://docs.docker.com/build/concepts/dockerfile/"
+      },
+      {
+        "title": "Quan sát lưu trữ ngoài container",
+        "body": "Lớp ghi của container gắn với vòng đời của nó. Volume có tên tồn tại độc lập và phù hợp với dữ liệu cần giữ. Gắn volume lên thư mục có sẵn có thể thay đổi nội dung nhìn thấy.",
+        "exercise": "Chạy trang với tên riêng bằng docker run -d --name study-page-demo -p 127.0.0.1:8185:80 study-page:v1. Mở trang trên máy. Dùng docker volume create study-page-notes-demo để tạo một volume mới riêng và xem thông tin bằng docker volume inspect study-page-notes-demo.",
+        "check": "Trang hiển thị Study A. Bạn phân biệt được dữ liệu trong image và volume vừa tạo, vốn chưa gắn với trang.",
+        "url": "https://docs.docker.com/engine/storage/volumes/"
+      },
+      {
+        "title": "Mô tả dịch vụ bằng Compose",
+        "body": "Tệp compose.yaml gom cấu hình image, cổng và volume vào một dịch vụ có tên. Cổng 127.0.0.1:8186:80 ánh xạ truy cập nội bộ đến cổng 80 bên trong. Dùng tên dự án riêng để tách bài thực hành.",
+        "exercise": "Tạo dịch vụ page dùng image study-page:v1 và cổng 8186. Khai báo volume mới notes và gắn vào /notes. Kiểm tra bằng docker compose -p study-page-lab config rồi chạy up -d với cùng tên dự án.",
+        "check": "Trang trên cổng 8186 hoạt động độc lập với cổng 8185. Lệnh compose ps liệt kê đúng dịch vụ page.",
+        "url": "https://docs.docker.com/compose/gettingstarted/"
+      },
+      {
+        "title": "Đọc nhật ký và xác nhận bản mới",
+        "body": "Nhật ký truy cập của máy chủ web giúp phân biệt yêu cầu thành công với đường dẫn thiếu. Đặt tag khác khi thay đổi nội dung giúp bạn đối chiếu hai phiên bản.",
+        "exercise": "Mở trang gốc và một đường dẫn không có. Đọc docker compose -p study-page-lab logs --tail 10 page. Đổi nội dung thành Study B, build tag v2, sửa cấu hình rồi chạy lại up -d. Khi xong, dừng hai dịch vụ thử bằng compose stop và docker stop study-page-demo.",
+        "check": "Ghi lại một mã 200 và một mã 404. Trước khi dừng, cổng 8186 hiển thị Study B và cổng 8185 vẫn hiển thị Study A.",
+        "url": "https://docs.docker.com/reference/cli/docker/compose/logs/"
+      }
+    ],
+    "field": "DevOps",
+    "tracks": [
+      {
+        "name": "Backend",
+        "order": 4
+      },
+      {
+        "name": "Backend Java",
+        "order": 3
+      },
+      {
+        "name": "DevOps",
+        "order": 2
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-CICD",
+    "label": "CI/CD",
+    "name": "CI/CD với GitHub Actions",
+    "level": "intermediate",
+    "goal": "Thiết kế workflow GitHub Actions để chạy kiểm thử, lưu kết quả build và kiểm soát bước phát hành thử.",
+    "audience": "Người đã dùng Git, biết lệnh chạy kiểm thử của dự án. Có thể làm bài bằng tệp YAML và dữ liệu giả, không cần triển khai thật.",
+    "aliases": [
+      "ci/cd",
+      "ci cd",
+      "cicd",
+      "github actions",
+      "pipeline",
+      "tích hợp liên tục",
+      "triển khai liên tục",
+      "tự động triển khai",
+      "dev ops",
+      "vận hành ứng dụng"
+    ],
+    "skills": [
+      "CI/CD",
+      "GitHub Actions",
+      "Workflow YAML"
+    ],
+    "modules": [
+      "Tổ chức kiểm thử tự động",
+      "Bàn giao bản dựng"
+    ],
+    "lessons": [
+      {
+        "title": "Tách workflow thành các công việc",
+        "body": "Một sự kiện khởi động workflow. Mỗi job chạy trên một runner và gồm các step có thứ tự. Hai job có thể chạy song song nếu không phụ thuộc nhau.",
+        "exercise": "Vẽ quy trình cho trang giới thiệu gồm kiểm tra định dạng, kiểm thử và đóng gói. Ghi bước nào có thể chạy cùng lúc và điều kiện để đóng gói.",
+        "check": "Sơ đồ có một điểm vào rõ ràng. Bước đóng gói phụ thuộc kết quả của cả hai bước kiểm tra.",
+        "url": "https://docs.github.com/en/actions/get-started/understand-github-actions"
+      },
+      {
+        "title": "Tạo workflow chạy theo yêu cầu",
+        "body": "Workflow nằm trong .github/workflows của kho mã. workflow_dispatch là sự kiện cho phép bắt đầu thủ công. Các khóa jobs, runs-on và steps mô tả công việc, môi trường và lệnh.",
+        "exercise": "Soạn tệp practice.yml cho sự kiện thủ công. Tạo một job chạy trên ubuntu-latest, dùng một bước run in tên bài tập. Kiểm tra thụt lề và đối chiếu với ví dụ chính thức. Không cần kích hoạt runner trên tài khoản thật.",
+        "check": "Bạn xác định được bước đầu tiên và dòng nhật ký dự kiến. Tệp không chứa token hay thông tin cá nhân.",
+        "url": "https://docs.github.com/en/actions/get-started/quickstart"
+      },
+      {
+        "title": "Cố định đầu vào cho kiểm thử",
+        "body": "Một dự án Node.js có lockfile có thể dùng npm ci để cài đúng cây phụ thuộc đã ghi. Kiểm tra phiên bản Node và lệnh test trong package.json trước khi viết workflow.",
+        "exercise": "Trong kho thử, mô tả lần lượt checkout, thiết lập Node, npm ci và npm test. Chạy hai lệnh cuối tại máy nếu có dự án mẫu của chính bạn. Mô phỏng một ca test trả mã thoát 1.",
+        "check": "Giải thích được vì sao job thất bại khi lệnh test trả mã khác 0 và vì sao chưa được đóng gói.",
+        "url": "https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs"
+      },
+      {
+        "title": "Lưu và chuyển sản phẩm build",
+        "body": "Artifact là đầu ra muốn sử dụng sau một job. Cache giúp tăng tốc tác vụ lặp lại. Đặt tên artifact gắn với lần chạy giúp tránh lấy nhầm bản dựng.",
+        "exercise": "Đặt tên một artifact chứa duy nhất thư mục trang tĩnh đã build. Thêm bước lưu bằng upload-artifact và mô tả cách job sau lấy lại bằng download-artifact. Kiểm tra danh sách tệp đưa vào.",
+        "check": "Danh sách chỉ chứa nội dung phát hành cần thiết, không chứa tệp cấu hình riêng. Tên tải xuống khớp tên đã lưu.",
+        "url": "https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-what-your-workflow-does/storing-and-sharing-data-from-a-workflow"
+      },
+      {
+        "title": "Mô phỏng phát hành có kiểm soát",
+        "body": "Dùng needs để yêu cầu job build thành công trước bước phát hành. Tách môi trường thử và môi trường thật giúp kiểm tra trước khi người có thẩm quyền quyết định phát hành.",
+        "exercise": "Tạo job preview chỉ in tên artifact và môi trường giả định, không kết nối máy chủ ngoài. Lập bảng kết quả cho ba trường hợp test thất bại, build thất bại và tất cả đạt. Ghi cách quay về artifact đã xác nhận lần trước.",
+        "check": "Chỉ trường hợp thứ ba chạy preview. Bàn giao tệp YAML, sơ đồ và bảng quyết định, không phát hành lên hệ thống thật.",
+        "url": "https://docs.github.com/en/actions/get-started/continuous-deployment"
+      }
+    ],
+    "field": "DevOps",
+    "tracks": [
+      {
+        "name": "DevOps",
+        "order": 3
+      }
+    ]
+  },
+  {
+    "code": "OER-CODE-CLOUD",
+    "label": "Cloud",
+    "name": "Cloud cơ bản với tình huống trên Azure",
+    "level": "beginner",
+    "goal": "So sánh IaaS, PaaS, SaaS và lập phương án tài nguyên, khả năng mở rộng, dự toán giả lập cho một ứng dụng nhỏ.",
+    "audience": "Người muốn tìm hiểu điện toán đám mây mà chưa cần mở tài khoản trả phí hoặc thuê máy chủ.",
+    "aliases": [
+      "cloud",
+      "điện toán đám mây",
+      "cloud computing",
+      "azure",
+      "microsoft azure",
+      "dịch vụ đám mây",
+      "hạ tầng cloud",
+      "dev ops",
+      "vận hành ứng dụng"
+    ],
+    "skills": [
+      "Cloud",
+      "Azure",
+      "IaaS",
+      "PaaS",
+      "SaaS"
+    ],
+    "modules": [
+      "Chọn mô hình dịch vụ",
+      "Ước tính và bảo vệ phương án"
+    ],
+    "lessons": [
+      {
+        "title": "Mô tả nhu cầu tài nguyên",
+        "body": "Một hệ thống học trực tuyến cần nơi chạy mã, nơi giữ dữ liệu và đường truyền. Mỗi thành phần thay đổi theo nhu cầu khác nhau. Học liệu tăng chậm nhưng lượt truy cập có thể tăng mạnh trước kỳ thi.",
+        "exercise": "Vẽ sơ đồ cho trang đăng ký lớp gồm trình duyệt, ứng dụng và cơ sở dữ liệu. Đánh dấu dữ liệu phải còn sau khi tiến trình ứng dụng khởi động lại.",
+        "check": "Sơ đồ phân biệt được xử lý tạm thời với dữ liệu cần lưu và có mũi tên cho luồng đọc danh sách lớp.",
+        "url": "https://learn.microsoft.com/en-us/training/modules/describe-cloud-compute/"
+      },
+      {
+        "title": "Phân vai giữa ba mô hình",
+        "body": "Với IaaS, nhóm vận hành quản lý nhiều phần của máy ảo. PaaS cung cấp môi trường chạy ứng dụng do nhà cung cấp quản lý ở mức cao hơn. SaaS cung cấp phần mềm hoàn chỉnh cho người dùng.",
+        "exercise": "So sánh ba nhu cầu gồm tự cấu hình hệ điều hành, đưa mã web lên môi trường quản lý sẵn và dùng ứng dụng họp trực tuyến. Chọn mô hình cho từng nhu cầu và ghi phần việc còn lại của nhóm.",
+        "check": "Mỗi lựa chọn nêu được một việc do nhà cung cấp xử lý và một việc nhóm sử dụng vẫn phải quản lý.",
+        "url": "https://learn.microsoft.com/en-us/training/modules/describe-cloud-service-types/"
+      },
+      {
+        "title": "Mở rộng theo tải",
+        "body": "Tăng cấu hình một máy là mở rộng theo chiều dọc. Tăng số bản sao dịch vụ là mở rộng theo chiều ngang. Nếu mỗi bản sao giữ dữ liệu phiên riêng, người dùng có thể thấy trạng thái không nhất quán.",
+        "exercise": "Giả sử một bản sao đáp ứng 40 yêu cầu mỗi giây còn giờ cao điểm có 95 yêu cầu mỗi giây. Tính số bản sao tối thiểu theo giả định tải chia đều và chưa có nút thắt khác.",
+        "check": "Ba bản sao đáp ứng tải lý thuyết. Nếu muốn vẫn đủ khi một bản sao ngừng hoạt động, cần tính thêm một bản sao.",
+        "url": "https://learn.microsoft.com/en-us/training/modules/describe-benefits-use-cloud-services/"
+      },
+      {
+        "title": "Lập bảng chi phí giả lập",
+        "body": "Chi phí có thể gồm thời gian chạy, lượng lưu trữ và lưu lượng. Dùng cùng một kỳ dự toán trước khi cộng. Các đơn giá bài tập là số giả định, không phải báo giá Azure.",
+        "exercise": "Tính 100 giờ máy với 2 đơn vị mỗi giờ, 10 GB lưu trữ với 3 đơn vị mỗi GB và 20 đơn vị truyền dữ liệu. Sau đó tăng gấp đôi giờ máy, giữ các khoản khác.",
+        "check": "Hai tổng lần lượt là 250 và 450 đơn vị. Bạn chỉ ra được khoản làm dự toán tăng và đặt một mốc cảnh báo.",
+        "url": "https://learn.microsoft.com/en-us/training/modules/describe-cost-management-azure/"
+      },
+      {
+        "title": "Chọn phương án cho đợt mở đăng ký",
+        "body": "Bản đề xuất cần ghi rõ nhu cầu, thành phần dịch vụ, người chịu trách nhiệm, rủi ro và cách theo dõi. Giả định tải cần được kiểm tra trước khi cấp phát thật.",
+        "exercise": "Viết một trang đề xuất cho ứng dụng đăng ký. Chọn mô hình dịch vụ, ghi giả định giờ cao điểm, dự toán và cách xử lý nếu lượng truy cập gấp đôi. Không tạo tài nguyên trả phí.",
+        "check": "Người đọc lần lại được các phép tính và biết khi nào cần xem lại phương án. Nộp kèm sơ đồ cùng bảng chi phí.",
+        "url": "https://learn.microsoft.com/en-us/training/paths/microsoft-azure-fundamentals-describe-cloud-concepts/"
+      }
+    ],
+    "field": "DevOps",
+    "tracks": [
+      {
+        "name": "DevOps",
+        "order": 4
+      }
+    ]
+  },
+  {
+    "code": "OER-DATA-EXCEL",
+    "label": "Excel",
+    "name": "Excel thực hành báo cáo đơn hàng",
+    "level": "beginner",
+    "goal": "Tổ chức bảng đơn hàng trong Excel, tính doanh thu bằng công thức, tổng hợp với SUMIF và kiểm tra PivotTable.",
+    "audience": "Người mới dùng Excel hoặc cần tự làm báo cáo bán hàng. Cần Excel có chức năng bảng và PivotTable.",
+    "aliases": [
+      "excel",
+      "microsoft excel",
+      "bảng tính",
+      "hàm excel",
+      "excel cơ bản",
+      "pivot table",
+      "pivottable",
+      "sumif",
+      "tin học văn phòng",
+      "báo cáo bán hàng"
+    ],
+    "skills": [
+      "Excel",
+      "SUMIF",
+      "PivotTable"
+    ],
+    "modules": [
+      "Sổ đơn hàng",
+      "Tổng hợp và đối chiếu"
+    ],
+    "lessons": [
+      {
+        "title": "Chuẩn bị bảng đơn hàng",
+        "body": "Mỗi dòng nên ứng với một đơn và mỗi cột chứa một loại dữ liệu. Dùng một dòng tiêu đề duy nhất, không để dòng trống giữa các đơn. Bảng Excel giúp mở rộng phạm vi khi thêm dòng mới.",
+        "exercise": "Tạo bốn cột Mã, Kênh, Số lượng và Đơn giá. Nhập bốn dòng lần lượt A01, Web, 2, 50 rồi A02, Quầy, 1, 80 rồi A03, Web, 3, 20 rồi A04, Quầy, 2, 30. Chọn vùng và tạo Table có tiêu đề.",
+        "check": "Bảng có bốn dòng dữ liệu và bốn mã khác nhau. Các cột số có thể cộng được. Giá trong bài dùng đơn vị giả định.",
+        "url": "https://support.microsoft.com/en-us/excel/get-started/create-and-format-tables"
+      },
+      {
+        "title": "Tính thành tiền cho từng dòng",
+        "body": "Thành tiền bằng số lượng nhân đơn giá. Khi sao chép công thức có địa chỉ tương đối, Excel điều chỉnh số dòng. Trong Table, Excel có thể hiển thị tên cột thay cho địa chỉ ô.",
+        "exercise": "Đặt cột Thành tiền ở E và dùng =C2*D2 cho dòng đầu nếu bảng bắt đầu từ A1. Điền công thức xuống các dòng còn lại rồi tính tổng ở ô nằm ngoài bảng.",
+        "check": "Bốn giá trị là 100, 80, 60 và 60. Tổng bằng 300. Khi thay số lượng ở một dòng, giá trị và tổng thay đổi cùng nhau.",
+        "url": "https://support.microsoft.com/en-us/excel/basic-tasks-in-excel"
+      },
+      {
+        "title": "Tổng hợp theo kênh bằng SUMIF",
+        "body": "SUMIF nhận vùng điều kiện, tiêu chí và vùng cộng. Hai vùng phải thẳng hàng để số tiền thuộc đúng kênh. Có thể thay chuỗi điều kiện bằng địa chỉ ô chứa tên kênh.",
+        "exercise": "Khôi phục dữ liệu ban đầu. Thử =SUMIF(B2:B5,\"Web\",E2:E5) và tính tương tự cho Quầy. Dùng dấu phân cách đối số phù hợp với thiết lập Excel trên máy.",
+        "check": "Web bằng 160, Quầy bằng 140. Cộng hai kết quả phải bằng tổng của toàn bộ cột Thành tiền.",
+        "url": "https://support.microsoft.com/en-us/excel/functions/sumif-function"
+      },
+      {
+        "title": "Tạo báo cáo PivotTable",
+        "body": "PivotTable nhóm các dòng theo trường được kéo vào Rows. Trường số trong Values phải dùng phép tổng nếu mục tiêu là doanh thu. Nếu Excel tự chọn Count, hãy kiểm tra kiểu dữ liệu.",
+        "exercise": "Tạo PivotTable trên trang tính mới từ Table. Đặt Kênh vào Rows, Thành tiền vào Values và thêm Mã vào Values với phép đếm. Đối chiếu từng dòng với SUMIF.",
+        "check": "Mỗi kênh có hai đơn. Tổng doanh thu vẫn bằng 300. Bạn chỉ ra được sự khác biệt giữa tổng tiền và số đơn.",
+        "url": "https://support.microsoft.com/en-us/excel/get-started/create-a-pivottable-to-analyze-worksheet-data"
+      },
+      {
+        "title": "Cập nhật báo cáo cuối kỳ",
+        "body": "Bảng nguồn và PivotTable có chu kỳ cập nhật khác nhau. Sau khi thêm dữ liệu vào Table, cần làm mới báo cáo và xác nhận phạm vi công thức kiểm tra đã mở rộng.",
+        "exercise": "Thêm A05, Web, 1, 25. Làm mới PivotTable, điều chỉnh vùng SUMIF hoặc dùng tham chiếu Table rồi vẽ biểu đồ cột theo kênh. Ghi tiêu đề và đơn vị.",
+        "check": "Báo cáo có 5 đơn, tổng bằng 325, Web bằng 185 và Quầy bằng 140. Nộp cả bảng nguồn, PivotTable và biểu đồ.",
+        "url": "https://support.microsoft.com/en-us/excel/overview-of-pivottables-and-pivotcharts"
+      }
+    ],
+    "field": "Dữ liệu",
+    "tracks": [
+      {
+        "name": "Báo cáo dữ liệu",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "code": "OER-DATA-POWERBI",
+    "label": "Power BI",
+    "name": "Power BI từ bảng thô đến báo cáo tương tác",
+    "level": "intermediate",
+    "goal": "Làm sạch bảng bán hàng với Power Query, viết thước đo DAX và dựng báo cáo Power BI có bộ lọc kiểm chứng được.",
+    "audience": "Người đã quen dữ liệu dạng bảng và có Power BI Desktop trên Windows. Bài thực hành lưu cục bộ.",
+    "aliases": [
+      "power bi",
+      "powerbi",
+      "microsoft power bi",
+      "pbi",
+      "power query",
+      "dax",
+      "báo cáo tương tác",
+      "dashboard power bi",
+      "báo cáo bán hàng"
+    ],
+    "skills": [
+      "Power BI",
+      "Power Query",
+      "DAX",
+      "Trực quan hóa"
+    ],
+    "modules": [
+      "Chuẩn hóa bảng bán hàng",
+      "Thiết kế báo cáo một trang"
+    ],
+    "lessons": [
+      {
+        "title": "Nạp dữ liệu mẫu vào Power BI Desktop",
+        "body": "Tệp CSV tách trường bằng dấu phân cách. Hàng đầu chứa tên cột. Cần xem trước để bảo đảm ứng dụng đọc được từng trường và không bỏ số 0 đầu mã.",
+        "exercise": "Tạo sales.csv với tiêu đề OrderID,Channel,Amount. Ghi mỗi bản ghi trên một dòng gồm 001,Web,100 rồi 002,Store,80 rồi 003,Web,60 rồi 004,Store,60. Dùng Get Data cho Text/CSV và chọn Transform Data.",
+        "check": "Cửa sổ xem trước có ba cột, bốn dòng. Tệp chỉ chứa dữ liệu giả.",
+        "url": "https://learn.microsoft.com/en-us/power-bi/fundamentals/desktop-getting-started"
+      },
+      {
+        "title": "Làm sạch với Power Query",
+        "body": "Power Query lưu các bước biến đổi để dùng lại khi nguồn được cập nhật. Gán OrderID kiểu văn bản ngay từ bước nhận dạng kiểu để giữ số 0. Amount cần kiểu số để tính tổng.",
+        "exercise": "Đặt tên truy vấn Sales. Kiểm tra bước Changed Type, đặt OrderID thành Text và Amount thành Whole Number. Dùng Trim cho Channel rồi Close & Apply.",
+        "check": "Mã đầu vẫn hiển thị 001 và Channel chỉ có Web, Store. Không có dòng lỗi sau khi đổi kiểu.",
+        "url": "https://learn.microsoft.com/en-us/training/paths/prepare-data-power-bi/"
+      },
+      {
+        "title": "Viết thước đo DAX",
+        "body": "Measure được tính theo ngữ cảnh lọc hiện hành. COUNTROWS đếm số dòng, nên chỉ đại diện số đơn khi một dòng tương ứng một đơn. DIVIDE cho phép xử lý mẫu số bằng 0.",
+        "exercise": "Tạo Revenue = SUM(Sales[Amount]), Orders = COUNTROWS(Sales) và AvgOrder = DIVIDE([Revenue], [Orders]). Đặt từng thước đo lên một thẻ riêng.",
+        "check": "Khi chưa lọc, ba chỉ số lần lượt bằng 300, 4 và 75. Nếu một đơn có nhiều dòng thì phải xem lại cách đếm.",
+        "url": "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-tutorial-create-measures"
+      },
+      {
+        "title": "Bộ lọc và tương tác",
+        "body": "Một slicer thu hẹp tập dữ liệu của các biểu đồ liên quan. Nếu một thẻ không đổi theo lựa chọn, kiểm tra cấu hình tương tác và trường mà thẻ đang dùng.",
+        "exercise": "Tạo biểu đồ cột theo Channel với Revenue và một slicer theo kênh. Chọn Web, sau đó chọn Store. Đổi tên chỉ số trên trang để người đọc hiểu ý nghĩa.",
+        "check": "Web cho doanh thu 160 và giá trị trung bình 80. Store cho 140 và 70. Xóa lựa chọn đưa báo cáo về tổng ban đầu.",
+        "url": "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-report-view"
+      },
+      {
+        "title": "Bàn giao báo cáo có thể kiểm tra",
+        "body": "Một báo cáo hữu ích nêu câu hỏi cần trả lời, đơn vị và phạm vi lọc. Bảng kiểm số liệu giúp phân biệt lỗi dữ liệu với lỗi trình bày.",
+        "exercise": "Thêm dòng 005,Web,25 rồi Refresh. Đặt tiêu đề, chú thích đơn vị giả định và bảng chi tiết bên dưới biểu đồ. Lưu tệp PBIX trên máy, không cần công bố dữ liệu.",
+        "check": "Tổng mới là 325 từ 5 đơn và giá trị trung bình là 65. Bảng chi tiết khớp từng lựa chọn bộ lọc. Bàn giao PBIX cùng CSV mẫu.",
+        "url": "https://learn.microsoft.com/en-us/training/modules/build-your-first-power-bi-report/"
+      }
+    ],
+    "field": "Dữ liệu",
+    "tracks": [
+      {
+        "name": "Báo cáo dữ liệu",
+        "order": 2
+      }
+    ]
+  },
+  {
+    "code": "OER-DATA-PANDAS",
+    "label": "pandas",
+    "name": "Phân tích dữ liệu bằng pandas trong Python",
+    "level": "intermediate",
+    "goal": "Đọc CSV vào DataFrame, chọn dòng, tạo cột, tổng hợp và ghép bảng bằng pandas để kiểm tra báo cáo bán hàng.",
+    "audience": "Người đã biết Python cơ bản và có môi trường Python cài pandas.",
+    "aliases": [
+      "pandas",
+      "python pandas",
+      "pandas python",
+      "dataframe",
+      "thư viện pandas",
+      "phân tích dữ liệu bằng python",
+      "phân tích csv",
+      "báo cáo bán hàng"
+    ],
+    "skills": [
+      "pandas",
+      "DataFrame",
+      "groupby",
+      "Ghép bảng"
+    ],
+    "modules": [
+      "Đọc và biến đổi dữ liệu",
+      "Đối soát báo cáo"
+    ],
+    "lessons": [
+      {
+        "title": "Nạp CSV và kiểm tra kiểu",
+        "body": "DataFrame là bảng có nhãn cột. pandas có thể suy luận kiểu từ tệp, vì vậy mã đơn cần khai báo rõ dạng chuỗi để giữ số 0 đầu. Đặt tên biến phù hợp giúp phân biệt bảng gốc với kết quả.",
+        "exercise": "Tạo orders.csv có dòng đầu id,channel,qty,price và bốn dòng 001,W,2,50 rồi 002,S,1,80 rồi 003,W,3,20 rồi 004,S,2,30. Sau import pandas as pd, dùng pd.read_csv('orders.csv', dtype={'id':'string'}) và gán cho orders.",
+        "check": "orders.shape bằng (4, 4). Kiểm tra dtypes và xác nhận id đầu tiên vẫn là 001.",
+        "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/02_read_write.html"
+      },
+      {
+        "title": "Lọc dòng và chọn cột",
+        "body": "Một điều kiện trên cột tạo chuỗi giá trị đúng hoặc sai. loc nhận điều kiện chọn dòng và danh sách cột cần hiển thị. Dùng ngoặc quanh từng điều kiện khi ghép bằng toán tử &.",
+        "exercise": "Tạo mặt nạ cho channel bằng W và qty lớn hơn hoặc bằng 2. Dùng orders.loc[mask, ['id','qty']] để lấy kết quả. Thử tiếp với điều kiện qty lớn hơn 2.",
+        "check": "Lần đầu trả 001 và 003. Lần sau chỉ còn 003. Bảng gốc vẫn có bốn dòng.",
+        "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/03_subset_data.html"
+      },
+      {
+        "title": "Tạo cột theo từng dòng",
+        "body": "Phép nhân hai cột số tạo kết quả theo chỉ mục. Giá trị thiếu có thể làm sai phép tổng hợp nếu bị bỏ qua, vì vậy cần đếm chúng trước khi tính.",
+        "exercise": "Kiểm tra orders[['qty','price']].isna().sum(). Khi không thiếu dữ liệu, gán orders['amount'] = orders['qty'] * orders['price']. Xem ba cột cạnh nhau.",
+        "check": "Các giá trị amount lần lượt bằng 100, 80, 60, 60. Kiểm tra tổng bằng một phép assert.",
+        "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/05_add_columns.html"
+      },
+      {
+        "title": "Tổng hợp theo nhóm",
+        "body": "groupby chia dữ liệu thành nhóm và agg áp dụng các phép tổng hợp. Đếm số dòng và đếm mã duy nhất có thể khác nhau nếu dữ liệu có đơn lặp.",
+        "exercise": "Dùng orders.groupby('channel')['amount'].agg(['sum','mean','size']). So tổng từng nhóm với orders['amount'].sum() và so số mã duy nhất với số dòng.",
+        "check": "W có tổng 160, trung bình 80. S có tổng 140, trung bình 70. Mỗi nhóm có hai bản ghi.",
+        "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/06_calculate_statistics.html"
+      },
+      {
+        "title": "Ghép bảng mà không nhân bản doanh thu",
+        "body": "Bảng tra cứu nên có một dòng cho mỗi mã kênh. Ghép trái giữ các đơn chưa tìm thấy tên. validate='many_to_one' yêu cầu khóa bên bảng tra cứu là duy nhất.",
+        "exercise": "Tạo DataFrame channels với W tương ứng Web và S tương ứng Store. Dùng orders.merge(channels, how='left', on='channel', validate='many_to_one'). Kiểm tra tên thiếu rồi xuất báo cáo bằng to_csv với index=False.",
+        "check": "Bảng sau ghép vẫn có bốn đơn, tổng bằng 300. Khi cố ý thêm dòng W thứ hai vào bảng tra cứu, bước kiểm tra phải báo lỗi.",
+        "url": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/08_combine_dataframes.html"
+      }
+    ],
+    "field": "Dữ liệu",
+    "tracks": [
+      {
+        "name": "Báo cáo dữ liệu",
+        "order": 3
+      }
+    ]
+  }
+]

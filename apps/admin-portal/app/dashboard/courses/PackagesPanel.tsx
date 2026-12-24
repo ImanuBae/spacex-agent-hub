@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { maxTuitionVnd, tuitionValidationMessage } from "@spacex/contracts";
 import {
   api,
   money,
@@ -161,9 +162,11 @@ export default function PackagesPanel({
                   type={type}
                   min={name === "priceVnd" ? 0 : 1}
                   step={type === "number" ? 1 : undefined}
-                  max={
-                    name === "priceVnd" ? Number.MAX_SAFE_INTEGER : undefined
-                  }
+                  max={name === "priceVnd" ? maxTuitionVnd : undefined}
+                  onInvalid={name === "priceVnd" ? event => event.currentTarget.setCustomValidity(
+                    event.currentTarget.validity.valueMissing ? "Nhập học phí." : tuitionValidationMessage,
+                  ) : undefined}
+                  onChange={name === "priceVnd" ? event => event.currentTarget.setCustomValidity("") : undefined}
                   defaultValue={editing?.[name] ?? ""}
                   aria-describedby={`${name}-error`}
                 />

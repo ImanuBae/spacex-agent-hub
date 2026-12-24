@@ -4,6 +4,7 @@ import { isOpenCourse, type PublicOffer } from "@spacex/contracts";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { money } from "../../lib/services/classes";
 import CourseCover from "../khoa-hoc/CourseCover";
+import CourseRatingBadge from "../khoa-hoc/CourseRatingBadge";
 import { levels, modes } from "../khoa-hoc/course-roadmaps";
 import CoursePreview, { showsPrice } from "./CoursePreview";
 
@@ -118,20 +119,21 @@ export default function CourseCarouselCards({ courses }: { courses: PublicOffer[
     return (
       <ul className="course-carousel-list" aria-label={duplicate ? undefined : "Khóa học công khai"} ref={duplicate ? repeat : list} aria-hidden={duplicate || undefined} role="list">
         {courses.map((offers, index) => {
-          const { courseId, courseCode, courseName, level, sessionCount, deliveryModes } = offers[0];
+          const { courseId, courseCode, courseName, level, sessionCount, deliveryModes, ratingAverage, ratingCount } = offers[0];
           const priced = offers.filter(showsPrice);
           const fee = priced.length
             ? (offers.length > 1 ? "Từ " : "") + money(Math.min(...priced.map(offer => offer.priceVnd)))
             : "Học liệu mở";
           const size = offers.length > 1 ? `${offers.length} gói học` : `${sessionCount} ${isOpenCourse(courseCode) ? "bài" : "buổi"}`;
           const details = [size, ...deliveryModes.map(mode => modes[mode] ?? mode)].join(" · ");
+          const score = (typeof ratingAverage === "number" && ratingAverage > 0 ? ratingAverage : 5).toFixed(1);
           return (
             <li key={courseId} className="course-carousel-item">
               <button
                 className="course-carousel-card"
                 type="button"
                 tabIndex={duplicate ? -1 : undefined}
-                aria-label={`${courseName} · ${levels[level] ?? level} · ${details} · ${fee}`}
+                aria-label={`${courseName} · ${levels[level] ?? level} · ${score} sao · ${details} · ${fee}`}
                 aria-haspopup="dialog"
                 onMouseDown={event => { if (canScroll && event.button === 0) event.preventDefault(); }}
                 onClick={event => {
@@ -141,9 +143,12 @@ export default function CourseCarouselCards({ courses }: { courses: PublicOffer[
                   setSelected(offers);
                 }}
               >
-                <CourseCover code={courseCode} />
+                <CourseCover code={courseCode} sizes="246px" />
                 <span className="course-carousel-card-copy">
-                  <span className="course-carousel-level">{levels[level] ?? level}</span>
+                  <span className="course-carousel-card-top">
+                    <span className="course-carousel-level">{levels[level] ?? level}</span>
+                    <CourseRatingBadge average={ratingAverage} count={ratingCount} compact />
+                  </span>
                   <strong>{courseName}</strong>
                   <span className="course-carousel-details">{details}</span>
                   <span className="course-carousel-meta">

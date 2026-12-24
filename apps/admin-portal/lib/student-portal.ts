@@ -3,6 +3,7 @@ import { dateTime } from "./services/classes";
 
 export type Enrollment = {
   id: string; status: string; createdAt?: string; holdExpiresAt?: string | null;
+  learnerId?: string; branchId?: string;
   currentEntitlement: {
     state: string; classId: string; packageId?: string; amount: number;
     remainingSessions: number; expiresAt?: string | null;
@@ -20,7 +21,8 @@ export type StudentNotice = {
   template: string; enrollmentId: string | null;
 };
 
-export type LibraryCourse = Pick<PublicOffer, "packageId" | "courseCode" | "courseName" | "goal" | "description"> & {
+export type LibraryCourse = Pick<PublicOffer, "packageId" | "courseCode" | "courseName" | "goal" | "description" | "ratingAverage" | "ratingCount"> & {
+  courseId?: string;
   practiceSessions?: Schedule["sessions"];
 };
 export type StudentAccount = { id: string; name: string; email: string; role: string; active: boolean };

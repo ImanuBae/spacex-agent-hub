@@ -113,6 +113,22 @@ function LessonForm({ lesson, index, count, edit, move }: {
           </select>
         </Field>
         <Field name={material.id + "-url"} label="Địa chỉ HTTPS"><input id={material.id + "-url"} type="url" value={material.url} required maxLength={2048} onChange={e => update({ url: e.target.value })} /></Field>
+        {material.kind === "video" && (
+          <Field name={material.id + "-duration"} label="Thời lượng video (giây, không bắt buộc)">
+            <input
+              id={material.id + "-duration"}
+              type="number"
+              min={1}
+              max={86400}
+              value={material.durationSeconds ?? ""}
+              onChange={e => {
+                const raw = e.target.value.trim();
+                const parsed = raw ? Number.parseInt(raw, 10) : undefined;
+                update({ durationSeconds: parsed && parsed > 0 ? parsed : undefined });
+              }}
+            />
+          </Field>
+        )}
         <label className="curriculum-check"><input type="checkbox" checked={material.published} onChange={e => update({ published: e.target.checked })} /> Xuất bản học liệu</label>
       </fieldset>;
     })}

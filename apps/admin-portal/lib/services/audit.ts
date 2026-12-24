@@ -1,62 +1,28 @@
-// apps/admin-portal/lib/services/audit.ts
+import { ApiError, request } from "../request";
 
-export interface AuditLog {
-  id: number;
-  action: string; // Hành động (Ví dụ: "Thêm khóa học", "Xóa phòng ban")
-  performedBy: string; // Người thực hiện
-  timestamp: string; // Thời gian thực hiện
-  details: string; // Chi tiết thao tác
-}
-
-const STORAGE_KEY = "admin_portal_audit_logs";
-
-function getStoredLogs(): AuditLog[] {
-  if (typeof window === "undefined") return [];
-  const data = localStorage.getItem(STORAGE_KEY);
-  if (!data) return [];
-  try {
-    return JSON.parse(data);
-  } catch {
-    return [];
-  }
-}
-
-function saveStoredLogs(logs: AuditLog[]) {
-  if (typeof window !== "undefined") {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
-  }
-}
-
-export const auditService = {
-  // Lấy toàn bộ nhật ký
-  getAllLogs: async (): Promise<AuditLog[]> => {
-    return getStoredLogs();
-  },
-
-  // Ghi nhận một hành động mới vào nhật ký
-  logAction: async (
-    action: string,
-    performedBy: string,
-    details: string,
-  ): Promise<AuditLog> => {
-    const logs = getStoredLogs();
-    const newId = logs.length > 0 ? Math.max(...logs.map((l) => l.id)) + 1 : 1;
-    const newLog: AuditLog = {
-      id: newId,
-      action,
-      performedBy,
-      timestamp: new Date().toLocaleString("vi-VN"),
-      details,
-    };
-    logs.unshift(newLog); // Đưa log mới nhất lên đầu danh sách
-    saveStoredLogs(logs);
-    return newLog;
-  },
-
-  // Xóa toàn bộ lịch sử nhật ký (nếu cần)
-  clearLogs: async (): Promise<void> => {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  },
+type ConversationAudit = {
+  id: string;
+  conversationId: string;
+  actorId: string;
+  action: "mode.HUMAN" | "mode.AI";
+  createdAt: string;
 };
+type AccountName = { id: string; name: string };
+export type AuditLog = ConversationAudit & { performedBy?: string };
+
+export async function getAuditLogs(signal: AbortSignal): Promise<AuditLog[]> {
+  const events = await request<ConversationAudit[]>("/api/v1/conversations/audit", { signal });
+  if (!events.length) return [];
+  const accounts = await request<AccountName[]>("/api/v1/accounts", { signal });
+  const names = new Map(accounts.map(account => [account.id, account.name]));
+  const missing = new Set(events.map(event => event.actorId).filter(id => !names.has(id)));
+  await Promise.all([...missing].map(async id => {
+    try {
+      const account = await request<AccountName>(`/api/v1/accounts/${encodeURIComponent(id)}`, { signal });
+      names.set(account.id, account.name);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+    }
+  }));
+  return events.map(event => ({ ...event, performedBy: names.get(event.actorId) }));
+}

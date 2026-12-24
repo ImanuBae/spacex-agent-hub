@@ -1,15 +1,25 @@
-.relay-stream {
+.relay-stream-surface {
   position: absolute;
   z-index: -1;
   inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
 }
 
-.relay-stream[data-fallback] {
+.relay-stream {
+  position: sticky;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100%;
+}
+
+.relay-stream-surface:not([data-ready]) {
   background: url("/landing/relay-stream.webp") center / 100% 100% no-repeat;
+}
+
+.relay-stream-surface:not([data-ready]) .relay-stream {
+  visibility: hidden;
 }
 
 .relay-lit {
@@ -23,6 +33,11 @@
   height: min(700px, 85vh);
   opacity: 0.31;
   mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
+}
+
+.relay-stream-ambient .relay-stream {
+  position: static;
+  height: 100%;
 }
 
 @media (max-width: 640px) {

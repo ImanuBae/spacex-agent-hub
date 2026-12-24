@@ -3,9 +3,10 @@ import { z } from "zod";
 import { allowRoles, authenticate, bearer, checkBranch, iamRequest, principal, verifyReportingMachine, registerErasureTarget, type AuthConfig } from "@spacex/auth";
 import { ReportBranch, ReportCount, ReportDay, ReportPeriod, ReportSourceRow, reportDay, reportTimezone } from "@spacex/contracts";
 import { createApp, HttpError } from "@spacex/http";
+import { registerInsights, type InsightsConfig } from "./insights-routes.js";
 
 type Period = z.infer<typeof ReportPeriod>;
-type Config = { enrollment: string; payment: string; sourceClientId: string; sourceClientSecret: string };
+type Config = InsightsConfig;
 type Totals = { confirmed: string; received: string; refunded: string };
 const empty = { confirmed: "0", received: "0", refunded: "0" };
 const enrollmentRows = z.array(ReportSourceRow.extend({ confirmed: ReportCount }));
@@ -67,7 +68,17 @@ export function createReportingApp(pool: Pool, auth: AuthConfig, config: Config)
   }
 
   return createApp("reporting", app => {
-    registerErasureTarget(app,auth,pool,async () => ({status:"NOT_APPLICABLE",code:"AGGREGATES_ONLY"}));
+    registerInsights(app, auth, config);
+    registerErasureTarget(app,auth,pool,async (_client, scope) => {
+      if (!config.catalog || !config.catalogSecret) return { status: "BLOCKED", code: "UNVERIFIED_SCOPE" };
+      const response = await fetch(config.catalog + "/internal/insights/erase-person", {
+        method: "POST", body: JSON.stringify({ personId: scope.personId, branchId: scope.branchId }), redirect: "error", signal: AbortSignal.timeout(5000),
+        headers: { "content-type": "application/json", "x-catalog-learning-secret": config.catalogSecret },
+      });
+      if (!response.ok) return { status: "BLOCKED", code: "UNVERIFIED_SCOPE" };
+      const outcome = z.object({ status: z.enum(["DONE", "NOT_APPLICABLE", "BLOCKED"]), code: z.string().max(80) }).parse((await response.json()).data);
+      return { status: outcome.status, code: outcome.status === "DONE" ? "ANONYMIZED" : outcome.status === "NOT_APPLICABLE" ? "NO_SCOPED_DATA" : "RETENTION" };
+    });
     app.get("/ready", async (_req, res) => { await pool.query("SELECT day FROM report_day_checkpoints LIMIT 0"); res.json({ ready: true }); });
     app.post("/internal/reporting/project", async (req, res) => {
       await verifyReportingMachine(auth, bearer(req.get("authorization")), "reporting");

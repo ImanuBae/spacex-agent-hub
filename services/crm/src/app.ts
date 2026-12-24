@@ -140,6 +140,17 @@ export function createCrmApp(pool: Pool, auth: AuthConfig, config: { orgUrl: str
   const requestView = (row: Row) => ({ id: row.id, branchId: row.branch_id, action: row.payload.action, status: row.status, result: row.result, source: row.source, jobId: row.job_id, erased: !!row.erasure_request_id });
 
   return createApp("crm", app => {
+    app.post("/internal/crm/self-registration/by-email", async (req, res) => {
+      requireServiceSecret(config.selfRegistrationSecret, req.get("x-enrollment-crm-secret"));
+      const { email } = z.object({ email: z.email().max(254).toLowerCase() }).strict().parse(req.body);
+      const { rows } = await pool.query(`SELECT DISTINCT p.id AS "learnerId",p.branch_id AS "branchId",p.full_name AS name,lower(p.email) AS email
+        FROM crm_operations o JOIN crm_people p ON p.id=o.resource_id
+        WHERE o.namespace='self-registration' AND p.kind='LEARNER' AND lower(p.email)=$1
+          AND p.status='ACTIVE' AND p.merged_into IS NULL
+          AND NOT EXISTS (SELECT 1 FROM crm_erasure_requests e WHERE e.person_id=p.id AND e.status IN ('VERIFIED','PROCESSING'))
+        ORDER BY p.id`, [email]);
+      res.set("cache-control", "no-store").json({ data: rows });
+    });
     app.post("/internal/crm/self-registration/:id", async (req, res) => {
       requireServiceSecret(config.selfRegistrationSecret, req.get("x-enrollment-crm-secret"));
       const input = z.object({ person: SelfRegistrationPerson, branchId: Id, actorId: Id, termsVersion: z.string().max(120) }).strict().parse(req.body);

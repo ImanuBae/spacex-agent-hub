@@ -1,46 +1,14 @@
-export const roadmapStages = [
-  {
-    label: "Khởi đầu",
-    short: "Nền tảng dữ liệu & Code",
-    title: "Nền tảng dữ liệu & Lập trình",
-    intro: "SQL và Python căn bản từ số 0.",
-    description: "Làm quen tư duy dữ liệu, truy vấn SQL và viết kịch bản tự động hóa bằng Python từ số 0.",
-    courses: "Cơ sở dữ liệu với SQL · Lập trình Python",
-    codes: ["OER-DATA-CS50SQL", "OER-CODE-CS50P"],
-    level: "Cơ bản",
-    icon: "database",
-  },
-  {
-    label: "Tư duy toán",
-    short: "Toán học cho AI",
-    title: "Toán học cho Khoa học dữ liệu",
-    intro: "Đại số tuyến tính & giải tích tối ưu.",
-    description: "Nắm vững ma trận, không gian vector, đạo hàm và tối ưu hóa hàm số làm gốc cho mô hình AI.",
-    courses: "Đại số tuyến tính · Giải tích một biến",
-    codes: ["OER-MATH-LINEAR-ALGEBRA", "OER-MATH-CALCULUS"],
-    level: "Trung cấp",
-    icon: "functions",
-  },
-  {
-    label: "Chuyên sâu",
-    short: "AI & Học sâu",
-    title: "Trí tuệ nhân tạo & Học sâu",
-    intro: "Máy học, mạng nơ-ron và Transformer.",
-    description: "Tìm hiểu mô hình máy học, mạng nơ-ron, CNN và Transformer qua các bài toán thực tế.",
-    courses: "Nhập môn AI với Python · Học sâu (Deep Learning)",
-    codes: ["OER-DATA-CS50AI", "OER-DATA-DEEP-LEARNING"],
-    level: "Nâng cao",
-    icon: "hub",
-  },
-  {
-    label: "Triển khai",
-    short: "Triển khai Web & Bảo mật",
-    title: "Ứng dụng Web & An ninh mạng",
-    intro: "Full-stack Python/JS và an ninh mạng.",
-    description: "Tìm hiểu cách xây dựng ứng dụng web và bảo vệ hệ thống trước rủi ro mạng.",
-    courses: "Lập trình web Python & JS · Nhập môn an ninh mạng",
-    codes: ["OER-CODE-CS50WEB", "OER-CODE-CS50CYBER"],
-    level: "Thực chiến",
-    icon: "shield",
-  },
-];
+export const stageIcons = ["database", "functions", "hub", "shield"] as const;
+
+export type LearningPath = {
+  name: string;
+  stages: {
+    order: number;
+    title: string;
+    intro: string;
+    level: string;
+    packageId: string;
+    meta: string;
+    entry: string;
+  }[];
+};

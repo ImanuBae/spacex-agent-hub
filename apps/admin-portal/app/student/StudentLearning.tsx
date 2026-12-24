@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
-import { pythonLegacyLessons, type LearningChange, type LearningProgress } from "@spacex/contracts";
+import { pythonCourseCode, pythonLegacyLessons, type LearningChange, type LearningProgress } from "@spacex/contracts";
 import type { Lesson } from "../../lib/student-lessons";
 import type { LibraryCourse } from "../../lib/student-portal";
 import HubIcon from "../dashboard/components/HubIcon";
 import CourseCover from "../khoa-hoc/CourseCover";
+import CourseRatingBadge from "../khoa-hoc/CourseRatingBadge";
 import { library, useLibrary } from "./portal-data";
 import { useDeviceLearning } from "./learning-device";
 import { useStudent } from "./StudentShell";
+import { StudyToday } from "./StudyToday";
+import StudentCourseReview from "./StudentCourseReview";
 import { ResourceState, StudentEmpty, StudentHeading, StudentPanel } from "./StudentUI";
 import StudentQuiz, { type QuizQuestion } from "./StudentQuiz";
 import "../khoa-hoc/courses.css";
@@ -40,7 +43,9 @@ export default function StudentLearning({ code, lessonId }: { code?: string; les
         const done = course.lessonIds.filter(id => record?.lessons[id]?.completed).length;
         return <article key={course.courseCode} className="sp-course-card">
           <CourseCover code={course.courseCode} />
-          <div className="sp-card-info"><h2>{course.courseName}</h2><p>{course.goal}</p>
+          <div className="sp-card-info"><h2>{course.courseName}</h2>
+            <CourseRatingBadge average={course.ratingAverage} count={course.ratingCount} compact />
+            <p>{course.goal}</p>
             {course.lessonIds.length > 0 && <p>{done}/{course.lessonIds.length} bài đã học xong</p>}
             <Link className="sp-button" href={`/student/hoc-lieu/${course.courseCode}`}>
               {record?.last ? "Tiếp tục học" : "Mở học liệu"} <HubIcon name="arrow" size={16} />
@@ -60,6 +65,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
   const progress = updated ?? course.progress;
   const record = progress?.version ? progress : deviceRecord;
   const initialized = useRef(false);
+  const session = useRef<string | undefined>(undefined);
   const saving = useRef(false);
   const [pending, setPending] = useState(false);
   const lesson = course.lessons.find(item => item.id === (lessonId ?? record?.last)) ?? course.lessons[0];
@@ -75,7 +81,8 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
     try {
       const response = await fetch("/api/student-library?course=" + encodeURIComponent(course.courseCode), {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: progressVersion, change }),
+        body: JSON.stringify({ version: progressVersion, change, sessionId: session.current,
+          operationId: change.kind === "video" ? undefined : crypto.randomUUID() }),
       });
       const body = await response.json();
       if (response.status === 401) window.dispatchEvent(new Event("hub:unauthorized"));
@@ -85,6 +92,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
       }
       if (!response.ok) throw new Error(body.error?.message ?? "Chưa lưu được tiến độ.");
       setUpdated(body.data);
+      if (change.kind !== "video") window.dispatchEvent(new Event("study-updated"));
       setStatus("");
       return true;
     } catch (error) {
@@ -106,19 +114,46 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
     queueMicrotask(() => {
       if (!mounted || initialized.current) return;
       initialized.current = true;
+      session.current = crypto.randomUUID();
       const completed = pythonLegacyLessons.filter(id => deviceRecord?.lessons[id]?.completed)
         .map(id => {
           const at = deviceRecord?.lessons[id]?.completedAt;
           return { id, at: typeof at === "number" && Number.isSafeInteger(at) && at > 0 && at <= Date.now() ? at : undefined };
         });
-      if (progressVersion === 0 && (completed.length || deviceRecord?.last)) {
+      if (course.courseCode === pythonCourseCode && progressVersion === 0 && (completed.length || deviceRecord?.last)) {
         void saveProgress({ kind: "import", last: activeId, completed });
-      } else if (progress?.last !== activeId) {
+      } else {
         void saveProgress({ kind: "open", lessonId: activeId });
       }
     });
     return () => { mounted = false; };
   }, [activeId, course.courseCode, deviceRecord, progress?.last, progressVersion, saveOnDevice, saveProgress]);
+
+  const external = tab === "video" && lesson?.video && "embed" in lesson.video;
+  const managed = progressVersion !== undefined;
+  useEffect(() => {
+    if (!activeId || !managed || external) return;
+    let last = performance.now(), signal = last;
+    function activity() { signal = performance.now(); }
+    function reset() { last = signal = performance.now(); }
+    const timer = setInterval(() => {
+      const now = performance.now(), seconds = Math.floor((now - last) / 1000);
+      last = now;
+      if (document.hidden || !session.current || now - signal > 60000 || seconds < 1 || seconds > 30) return;
+      void fetch("/api/student-library?activity&course=" + encodeURIComponent(course.courseCode), {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lessonId: activeId, seconds, sessionId: session.current, operationId: crypto.randomUUID() }),
+      }).catch(() => undefined);
+    }, 20000);
+    document.addEventListener("visibilitychange", reset);
+    const signals = ["pointerdown", "keydown", "scroll", "playing"];
+    signals.forEach(name => document.addEventListener(name, activity, true));
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reset);
+      signals.forEach(name => document.removeEventListener(name, activity, true));
+    };
+  }, [activeId, course.courseCode, external, managed]);
 
   if (!lesson) return <>
     <StudentHeading title={course.courseName} subtitle={course.goal} />
@@ -154,7 +189,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
   return <>
     <StudentHeading title={course.courseName} subtitle="Học liệu tự học" />
     <div className="sp-lesson-layout">
-      <section className="sp-panel sp-lesson-content" aria-label={lesson.title}>
+      <section className="sp-panel sp-lesson-content" aria-label={lesson.title} data-study-lesson={course.courseCode + "/" + lesson.id}>
         <p className="sp-muted">{lesson.module ?? "Bài đọc & thực hành"} · Bài {index + 1} / {course.lessons.length}</p>
         <h2>{lesson.title}</h2>
         <nav className="sp-lesson-tabs" aria-label="Nội dung bài học">
@@ -199,6 +234,9 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
           {index + 1 < course.lessons.length && <Link className="sp-text-link" href={`${base}/${course.lessons[index + 1].id}`} onClick={go}>Bài tiếp theo →</Link>}
         </div>
       </section>
+      <aside className="sp-study-aside">
+      <StudyToday active={course.courseCode + "/" + lesson.id} />
+      {course.courseId && <StudentCourseReview courseId={course.courseId} courseName={course.courseName} hideAfterReview />}
       <StudentPanel title="Chương trình học">
         <p className="sp-muted">{done}/{course.lessons.length} bài đã học xong</p>
         <progress value={done} max={course.lessons.length} aria-label="Tiến độ tự học" />
@@ -212,6 +250,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
           </li>)}
         </ol>
       </StudentPanel>
+      </aside>
     </div>
   </>;
 }

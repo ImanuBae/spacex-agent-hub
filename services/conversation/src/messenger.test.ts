@@ -213,6 +213,13 @@ it.skipIf(!databaseUrl)("verifies and deduplicates both channels, then routes re
     const takenThread = (await taken.json()).data;
     const resumed = await authorized(autoThread + "/mode", staff, { expectedVersion: takenThread.version, mode: "AI" });
     expect(resumed.status).toBe(200);
+    const director = await signAccessToken({ id: randomUUID(), role: "center_director", branchIds: [] }, randomUUID(), auth);
+    expect((await call(mailbox + "/audit")).status).toBe(401);
+    expect((await authorized(mailbox + "/audit", staff)).status).toBe(403);
+    const audit = await authorized(mailbox + "/audit", director);
+    expect(audit.status).toBe(200);
+    expect((await audit.json()).data.filter((event: { conversationId: string }) => event.conversationId === takenThread.id))
+      .toEqual(["mode.AI", "mode.HUMAN"].map(action => expect.objectContaining({ action, actorId: takenThread.ownerId, createdAt: expect.any(String) })));
     let releaseCatalog!: () => void;
     const heldCatalog = new Promise<void>(resolve => { releaseCatalog = resolve; });
     catalog.mockImplementationOnce(async () => { await heldCatalog; return Response.json({ data: publicOffers }); });
@@ -248,7 +255,7 @@ it.skipIf(!databaseUrl)("answers public catalog questions, recovers model failur
       const request = JSON.parse(init!.body as string);
       expect(request.branchId).toBe(branchId);
       if (request.budget) expect(request.budget).toEqual({ ceiling: 1_000_000, exclusive: true });
-      return Response.json({ data: request.budget || /SQL/.test(request.query) ? catalog : [] });
+      return Response.json({ data: request.budget || /SQL/i.test(request.query) ? catalog : [] });
     }
     if (url === "https://openrouter.ai/api/v1/chat/completions") {
       const input = JSON.parse(init!.body as string);
@@ -321,3 +328,56 @@ it.skipIf(!databaseUrl)("answers public catalog questions, recovers model failur
     await pool.end();
   }
 }, 15000);
+
+it.skipIf(!databaseUrl)("serves another web session and honors immediate handoff while an older reply is pending", async () => {
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  const shutdown = new AbortController();
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  const reply = vi.fn(async (turns: { text: string }[]) => {
+    if (turns[0].text === "slow") await slow;
+    return { text: "response " + turns[0].text, sources: [] };
+  });
+  const server = createConversationApp(pool, {
+    secret: randomUUID(), issuer: "test", audience: "test", identityUrl: "http://localhost",
+  }, {
+    branchId: randomUUID(), bridgeUrl: "", sourceClientId: "", sourceClientSecret: "",
+    localAI: { model: "local-test", reply, signal: shutdown.signal },
+  }).listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("missing listener");
+    const request = async (path: string, token = "", body?: object) => {
+      const res = await fetch("http://127.0.0.1:" + address.port + "/api/v1/chat/" + path, {
+        method: body ? "POST" : "GET",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(res.ok).toBe(true);
+      return (await res.json()).data;
+    };
+    const send = (token: string, text: string) => request("messages", token, { text, clientMessageId: randomUUID() });
+    const a = await request("session", "", { consent: true });
+    const b = await request("session", "", { consent: true });
+    await send(a.token, "slow");
+    await vi.waitFor(() => expect(reply).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await send(b.token, "fast");
+    await vi.waitFor(async () => expect((await request("history", b.token)).messages[1]?.text).toBe("response fast"), { timeout: 3000 });
+    await send(a.token, "Em muốn gặp tư vấn viên");
+    expect((await request("history", a.token)).mode).toBe("HUMAN");
+    release();
+    await send(b.token, "more");
+    await vi.waitFor(async () => expect((await request("history", b.token)).messages).toHaveLength(4), { timeout: 3000 });
+    const history = await request("history", a.token);
+    expect(history.messages).toHaveLength(2);
+    expect(JSON.stringify(history)).not.toContain("fast");
+    expect(reply).toHaveBeenCalledTimes(3);
+    for (const user of [a,b]) await request("revoke", user.token, {});
+  } finally {
+    release();
+    shutdown.abort();
+    server.close();
+    await pool.end();
+  }
+}, 12000);

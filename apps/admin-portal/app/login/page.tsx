@@ -23,9 +23,10 @@ export default function LoginPage() {
       router.replace(menu[0]?.href ?? "/dashboard");
     }
   }, [router]);
+  const signedIn = Boolean(user?.active && getMenuByRole(user.role).length);
   useEffect(() => {
-    if (user && getMenuByRole(user.role).length > 0) openDashboard(user.role);
-  }, [user, openDashboard]);
+    if (signedIn && user) openDashboard(user.role);
+  }, [signedIn, user, openDashboard]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -56,8 +57,9 @@ export default function LoginPage() {
     <LoginEntry
       heading="Tiếp tục"
       accent="công việc."
-      description="Không gian điều phối tuyển sinh của SpaceX Việt Nam. Đúng vai trò, đúng chi nhánh của bạn."
-      title="Đăng nhập Agent Hub"
+      description="Dùng tài khoản nhân viên để vào không gian làm việc của bạn tại SpaceX Việt Nam."
+      title="Đăng nhập nhân viên"
+      checking={loading || signedIn}
       footer="SpaceX Việt Nam · Không gian làm việc dành cho nhân viên"
     >
       <Suspense><ReviewSessionNotice /></Suspense>
@@ -103,7 +105,7 @@ export default function LoginPage() {
             {error}
           </p>
         )}
-        <button disabled={busy || loading} type="submit" className="entry-submit">
+        <button disabled={busy} type="submit" className="entry-submit relay-button relay-primary">
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
           <span aria-hidden="true">↗</span>
         </button>

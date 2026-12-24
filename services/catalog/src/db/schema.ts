@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, jsonb, check, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 
 export const courses = pgTable(
     "courses",
@@ -12,6 +12,7 @@ export const courses = pgTable(
         description: text("description").notNull().default(""),
         policyText: text("policy_text").notNull().default(""),
         goal: varchar("goal", { length: 500 }).notNull(),
+        learning: jsonb("learning").$type<import("@spacex/contracts").LearningMetadata>(),
         field: varchar("field", { length: 80 }).notNull().default(""),
         level: varchar("level", { length: 20 }).notNull(),
         deliveryModes: text("delivery_modes").array().notNull(),
@@ -44,7 +45,6 @@ export const coursePackages = pgTable(
         effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull().defaultNow(),
         name: varchar("name", { length: 200 }).notNull(),
         sessionCount: integer("session_count").notNull(),
-        selfStudy: boolean("self_study").notNull().default(false),
         policyText: text("policy_text").notNull().default(""),
         priceVnd: bigint("price_vnd", { mode: "number" }).notNull(),
         status: varchar("status", { length: 20 }).notNull().default("draft"),

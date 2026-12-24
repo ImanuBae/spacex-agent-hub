@@ -20,12 +20,22 @@
   --relay-high: #2e343f;
   --relay-title: var(--font-inter);
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto [footer] auto;
+  align-content: start;
   font-family: var(--font-inter);
   font-size: 15px;
   line-height: 22px;
   color-scheme: dark;
   background-image: radial-gradient(rgb(216 220 223 / 14%) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+.relay-6d > .relay-stream-surface {
+  grid-row: 1 / footer;
+  width: min(100%, 1440px);
+  margin-inline: auto;
 }
 
 .relay-6d::selection,
@@ -500,7 +510,7 @@
 }
 
 .relay-6d .course-carousel-card .course-cover {
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 16 / 9;
   border: 0;
   border-radius: 8px;
 }
@@ -549,7 +559,7 @@
 .relay-6d .course-carousel-dialog .course-cover {
   clear: both;
   width: 100%;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 16 / 9;
   margin-block: 14px 12px;
   border-radius: 12px;
 }
@@ -730,12 +740,15 @@
   .relay-6d .relay-header .relay-brand {
     max-width: 170px;
     flex: 0 1 auto;
+    gap: 6px;
+    font-size: 14px;
   }
 
   .relay-6d .relay-student {
-    max-width: 152px;
-    flex: 0 1 auto;
-    text-align: center;
+    gap: 6px;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 14px;
   }
 
   .relay-6d .relay-orbit {
@@ -768,6 +781,16 @@
   .relay-6d .relay-staff h2 {
     font-size: 28px;
     line-height: 34px;
+  }
+}
+
+@media (max-width: 374px) {
+  .relay-6d .relay-header {
+    padding-inline: 16px;
+  }
+
+  .relay-6d .relay-student .relay-icon {
+    display: none;
   }
 }
 

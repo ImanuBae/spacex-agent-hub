@@ -1,5 +1,6 @@
 "use client";
 
+import LearningOrbitMark from "../landing/LearningOrbitMark";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, request } from "../../lib/request";
 import type { Conversation } from "../../lib/services/conversations";
@@ -7,7 +8,7 @@ import { Messages } from "./Messages";
 
 const emojis = ["👋", "😊", "👍", "✨"]; // taste-skill-ignore: selectable message content
 
-export default function ChatSandbox({ active = true, onClose, draft = "" }: { active?: boolean; onClose?: () => void; draft?: string }) {
+export default function ChatSandbox({ active = true, suggestion, onClose, draft = "" }: { active?: boolean; suggestion?: {text:string}; onClose?: () => void; draft?: string }) {
   const [chat, setChat] = useState<Conversation | null>(null);
   const [error, setError] = useState("");
   const [historyError, setHistoryError] = useState("");
@@ -23,11 +24,17 @@ export default function ChatSandbox({ active = true, onClose, draft = "" }: { ac
     if (!active || busy) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let delay = 300;
 
     async function poll() {
+      let wait = 3000;
       try {
         const conversation = await request<Conversation>("/api/chat/history", { signal: controller.signal });
         if (controller.signal.aborted) return;
+        if (!document.hidden && conversation.mode === "AI" && conversation.messages.at(-1)?.sender === "GUEST") {
+          wait = delay;
+          delay = Math.min(delay * 2, 3000);
+        }
         setChat(conversation);
         setHistoryError("");
       } catch (error) {
@@ -40,7 +47,7 @@ export default function ChatSandbox({ active = true, onClose, draft = "" }: { ac
           setHistoryError((error as Error).message);
         }
       }
-      timer = setTimeout(() => void poll(), 3000);
+      timer = setTimeout(() => void poll(), wait);
     }
 
     void poll();
@@ -53,6 +60,12 @@ export default function ChatSandbox({ active = true, onClose, draft = "" }: { ac
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [active, lastMessageId]);
+
+  const [applied, setApplied] = useState<typeof suggestion>();
+  if (suggestion && applied !== suggestion && !pending) {
+    setApplied(suggestion);
+    setText(suggestion.text);
+  }
 
   async function start() {
     setError("");
@@ -106,7 +119,7 @@ export default function ChatSandbox({ active = true, onClose, draft = "" }: { ac
   return (
     <section className="chat-window" aria-labelledby="chat-title">
       <header className="chat-header">
-        <span className="chat-brand" aria-hidden="true">▲</span>
+        <span className="chat-brand" aria-hidden="true"><LearningOrbitMark /></span>
         <div>
           {onClose ? <h2 id="chat-title">Tư vấn khóa học</h2> : <h1 id="chat-title">Tư vấn khóa học</h1>}
           <p>Hỏi SpaceX Agent Hub về học phí, nội dung khóa học và lịch lớp.</p>
@@ -141,9 +154,12 @@ export default function ChatSandbox({ active = true, onClose, draft = "" }: { ac
             </div>
             {chat.messages.length ? (
               <div role="log" aria-label="Tin nhắn trong phiên">
-                <Messages messages={chat.messages} />
+                <Messages messages={chat.messages} suggest={pending ? undefined : setText} />
               </div>
-            ) : <p className="chat-welcome">Bạn muốn học gì? Hãy cho biết mục tiêu và lịch mong muốn.</p>}
+            ) : <div className="chat-welcome">Bạn muốn bắt đầu thế nào?
+              <div className="advisor-choices">{["Tôi chưa biết bắt đầu từ đâu", "Tìm khóa học phù hợp", "Tạo lộ trình học cho tôi", "Tôi muốn chuyển ngành", "Học theo ngân sách", "So sánh khóa học", "Gặp tư vấn viên"].map(label=>
+                <button type="button" key={label} onClick={()=>{setText(label);input.current?.focus();}}>{label}</button>)}</div>
+            </div>}
           </>
         ) : (
           <div className="chat-welcome">

@@ -4,7 +4,9 @@ import { isOpenCourse, type PublicOffer } from "@spacex/contracts";
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 import { money } from "../../lib/services/classes";
+import { FavoriteCourse } from "../khoa-hoc/CourseInterest";
 import CourseCover from "../khoa-hoc/CourseCover";
+import CourseRatingBadge from "../khoa-hoc/CourseRatingBadge";
 import { levels, modes } from "../khoa-hoc/course-roadmaps";
 
 export const showsPrice = (offer: PublicOffer) => !isOpenCourse(offer.courseCode) || ("selfStudy" in offer && Boolean(offer.selfStudy));
@@ -27,6 +29,10 @@ export default function CoursePreview({ offers, onClose }: { offers: PublicOffer
           </form>
           <p className="course-preview-level">{levels[course.level] ?? course.level}</p>
           <h3 id={title}>{course.courseName}</h3>
+          <div className="course-carousel-dialog-meta">
+            <CourseRatingBadge average={course.ratingAverage} count={course.ratingCount} />
+            <FavoriteCourse courseId={course.courseId} packageId={course.packageId} />
+          </div>
           <CourseCover code={course.courseCode} />
           {course.description && <p>{course.description}</p>}
           {course.goal && course.goal !== course.description && <p>{course.goal}</p>}
@@ -38,7 +44,7 @@ export default function CoursePreview({ offers, onClose }: { offers: PublicOffer
                   <p>{[isOpenCourse(offer.courseCode) ? `${offer.sessionCount} bài` : `${offer.sessionCount} buổi`, ...offer.deliveryModes.map(mode => modes[mode] ?? mode)].join(" · ")}</p>
                 </div>
                 <strong>{showsPrice(offer) ? money(offer.priceVnd) : "Học liệu mở"}</strong>
-                <Link href={`/khoa-hoc/${offer.packageId}`} onNavigate={() => dialog.current?.close()}>
+                <Link href={`/khoa-hoc/${offer.packageId}?from=home`} onNavigate={() => dialog.current?.close()}>
                   {offers.length === 1 ? "Xem chi tiết khóa học" : "Xem chi tiết gói học"} <span aria-hidden="true">↗</span>
                   {offers.length > 1 && <span className="sr-only"> {offer.packageName}</span>}
                 </Link>

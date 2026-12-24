@@ -2,6 +2,11 @@ import { z } from "zod";
 
 export const pythonCourseCode = "DEMO-PYTHON";
 export const pythonLegacyLessons = ["lists", "loops", "csv"] as const;
+export const pythonLessonTitles = {
+  lists: "Biến, kiểu dữ liệu và danh sách",
+  loops: "Điều kiện, vòng lặp và hàm",
+  csv: "Đọc tệp CSV và tổng hợp dữ liệu",
+};
 export const openCoursePrefix = "OER-";
 export const isOpenCourse = (code: string) => code.startsWith(openCoursePrefix);
 export const hasManagedLearning = (code: string) => code === pythonCourseCode || isOpenCourse(code);
@@ -16,9 +21,15 @@ const httpsUrl = z.url({ protocol: /^https$/ }).max(2048).refine(value => {
   const url = URL.parse(value);
   return url && !url.username && !url.password;
 }, "Use an HTTPS URL without credentials");
-const Material = z.strictObject({ ...item, kind: z.enum(["link", "video"]), url: httpsUrl });
+const Material = z.strictObject({
+  ...item,
+  kind: z.enum(["link", "video"]),
+  url: httpsUrl,
+  durationSeconds: z.number().int().positive().max(86400).optional(),
+});
 const Lesson = z.strictObject({
   ...item,
+  skills: z.array(z.string().trim().min(1).max(80)).max(24).optional(),
   body: z.string().trim().min(1).max(8000),
   materials: z.array(Material).max(20).refine(items => items.filter(item => item.kind === "video").length <= 1, "Use one video per lesson"),
 });
@@ -41,6 +52,8 @@ export type Curriculum = { version: number; publishedVersion: number | null; mod
 const legacyDate = z.number().int().positive().max(8640000000000000);
 export const LearningUpdate = z.strictObject({
   version,
+  sessionId: z.uuid().optional(),
+  operationId: z.uuid().optional(),
   change: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("open"), lessonId }),
     z.strictObject({ kind: z.literal("complete"), lessonId, completed: z.boolean() }),

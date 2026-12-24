@@ -1,1 +1,1 @@
-export const zaloContactUrl = "https://zaloapp.com/qr/p/17a15mhcbs38t";
+export const zaloContactUrl = "https://zalo.me/0398304016";

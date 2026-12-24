@@ -8,38 +8,51 @@ function cubic(a: number, b: number, c: number, d: number, t: number) {
   return u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d;
 }
 
-export default function RelayStream({ ambient = false }: { ambient?: boolean }) {
+export default function RelayStream({
+  ambient = false,
+  variant = "default",
+}: {
+  ambient?: boolean;
+  variant?: "default" | "cosmic";
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      canvas.dataset.fallback = "";
-      return;
-    }
+    const surface = canvas?.parentElement;
+    if (!canvas || !surface) return;
+    // Keep the translucent canvas in the DOM compositor so content can layer above it.
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
 
+    const cosmic = variant === "cosmic";
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const strands = ambient ? 29 : 54;
     const steps = ambient ? 110 : 190;
     const particles = Array.from({ length: ambient ? 270 : 1400 }, (_, index) => {
       const glitter = index % 3 === 0;
+      const alpha = (glitter ? 0.38 : 0.20) + Math.random() * (glitter ? 0.62 : 0.45);
+      const tone = cosmic
+        ? (index % 7 === 0 ? "250,204,21" : index % 5 === 0 ? "96,165,250" : index % 2 === 0 ? "255,255,255" : "191,219,254")
+        : (index % 5 === 0 ? "92,225,211" : index % 2 === 0 ? "255,255,255" : "226,232,238");
       return {
         t: Math.random(),
         spread: (Math.random() - 0.5) * (glitter ? 260 : 380),
         size: glitter ? 0.7 + Math.random() * 1.9 : 0.5 + Math.random() * 1.2,
-        alpha: (glitter ? 0.38 : 0.20) + Math.random() * (glitter ? 0.62 : 0.45),
         speed: 0.00055 + Math.random() * 0.00075,
-        tone: index % 5 === 0 ? "92,225,211" : index % 2 === 0 ? "255,255,255" : "226,232,238",
+        color: `rgba(${tone},${alpha})`,
       };
     });
     let width = 0;
     let height = 0;
+    let viewHeight = 0;
+    let top = 0;
+    let needsPaint = true;
     let request = 0;
     let time = 0;
     let last = 0;
     let visible = true;
+    let contextLost = false;
 
     function point(t: number) {
       if (t < 0.34) {
@@ -69,13 +82,15 @@ export default function RelayStream({ ambient = false }: { ambient?: boolean }) 
       const dx = after.x - before.x;
       const dy = after.y - before.y;
       const length = Math.hypot(dx, dy) || 1;
-      return { ...point(t), nx: -dy / length, ny: dx / length };
+      const pinch = 0.92 * Math.sin(t * Math.PI * 0.86 + 0.12) ** 0.7;
+      return { ...point(t), t, pinch, nx: -dy / length, ny: dx / length };
     }
     let frames: ReturnType<typeof frame>[] = [];
 
     function bloom(t: number, radius: number, stops: [number, string][]) {
       if (!ctx) return;
       const { x, y } = point(t);
+      if (y + radius < top || y - radius > top + viewHeight) return;
       const glow = ctx.createRadialGradient(x, y, 4, x, y, radius);
       for (const [stop, color] of stops) glow.addColorStop(stop, color);
       ctx.fillStyle = glow;
@@ -85,43 +100,64 @@ export default function RelayStream({ ambient = false }: { ambient?: boolean }) 
     }
 
     function draw(now: number) {
-      if (!ctx) return;
-      if (visible && !preference.matches) request = requestAnimationFrame(draw);
+      request = 0;
+      if (!canvas || !surface || !ctx || !visible || document.hidden || contextLost || !frames.length) return;
+      const animated = !preference.matches;
+      if (animated) schedule();
       const elapsed = last ? now - last : 16.7;
-      if (last && elapsed < 28 && !preference.matches) return;
+      if (!needsPaint && elapsed < 28) return;
+      needsPaint = false;
       last = now;
-      if (!preference.matches) time += 0.022 * Math.min(3, elapsed / 16.7);
+      const advance = animated ? Math.min(3, elapsed / 16.7) : 0;
+      time += 0.022 * advance;
 
-      ctx.clearRect(0, 0, width, height);
+      const scaleX = canvas.width / width;
+      const scaleY = canvas.height / viewHeight;
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, -top * scaleY);
+      ctx.clearRect(0, top, width, viewHeight);
       ctx.globalCompositeOperation = "lighter";
-      bloom(0.14, 360, [[0, "#ffffffc7"], [0.16, "#5ce1d37a"], [0.45, "#5ce1d32e"], [1, "#5ce1d300"]]);
-      bloom(0.64, 300, [[0, "#ffffff75"], [0.22, "#5ce1d357"], [0.55, "#5ce1d31a"], [1, "#5ce1d300"]]);
+      if (cosmic) {
+        bloom(0.14, 360, [[0, "#ffffffc7"], [0.16, "#3b82f685"], [0.45, "#2563eb33"], [1, "#1d4ed800"]]);
+        bloom(0.30, 250, [[0, "#fef08a58"], [0.28, "#f59e0b30"], [0.60, "#3b82f614"], [1, "#1d4ed800"]]);
+        bloom(0.64, 300, [[0, "#ffffff75"], [0.22, "#60a5fa5c"], [0.55, "#2563eb1e"], [1, "#1d4ed800"]]);
+      } else {
+        bloom(0.14, 360, [[0, "#ffffffc7"], [0.16, "#5ce1d37a"], [0.45, "#5ce1d32e"], [1, "#5ce1d300"]]);
+        bloom(0.64, 300, [[0, "#ffffff75"], [0.22, "#5ce1d357"], [0.55, "#5ce1d31a"], [1, "#5ce1d300"]]);
+      }
+
+      // Include the widest strand offset so strokes can extend past the viewport.
+      const start = Math.max(0, frames.findIndex(({ y }) => y >= top - 260) - 1);
+      let end = start + 1;
+      while (end < steps && frames[end].y <= top + viewHeight + 260) end++;
 
       ctx.beginPath();
-      for (const { x, y } of frames) ctx.lineTo(x, y);
+      for (let j = start; j <= end; j++) ctx.lineTo(frames[j].x, frames[j].y);
       ctx.lineCap = "round";
+      if (!ambient) ctx.lineJoin = "round";
       ctx.lineWidth = 280;
-      ctx.strokeStyle = "#5ce1d31f";
+      ctx.strokeStyle = cosmic ? "rgba(37, 99, 235, 0.14)" : "#5ce1d31f";
       ctx.stroke();
       ctx.lineWidth = 120;
-      ctx.strokeStyle = "#f4f7fa24";
+      ctx.strokeStyle = cosmic ? "rgba(224, 242, 254, 0.14)" : "#f4f7fa24";
       ctx.stroke();
 
       for (let i = 0; i < strands; i++) {
         const offset = i / (strands - 1) - 0.5;
         ctx.beginPath();
-        for (let j = 0; j <= steps; j++) {
-          const t = j / steps;
-          const pinch = 0.14 + 0.92 * Math.sin(t * Math.PI * 0.86 + 0.12) ** 0.7;
+        for (let j = start; j <= end; j++) {
+          const { x, y, nx, ny, t, pinch } = frames[j];
           const wave = Math.sin(t * 16 - time * 2.4 + i * 0.35) * 9 + Math.cos(t * 28 - time * 1.6 + i * 0.55) * 4;
-          const distance = offset * 420 * pinch + wave;
-          const { x, y, nx, ny } = frames[j];
+          const distance = offset * 420 * (0.14 + pinch) + wave;
           ctx.lineTo(x + nx * distance, y + ny * distance);
         }
         const center = Math.abs(offset);
         const alpha = (1 - center * 1.32) * (i % 4 === 0 ? 0.6 : 0.28);
-        const tone = center < 0.13 ? "255,255,255" : i % 5 === 0 ? "92,225,211" : "232,237,242";
-        ctx.strokeStyle = `rgba(${tone},${alpha + (center < 0.13 ? 0.22 : i % 5 === 0 ? 0.18 : 0)})`;
+        const isGold = cosmic && i % 9 === 0 && center < 0.32;
+        const tone = cosmic
+          ? (center < 0.13 ? "255,255,255" : isGold ? "250,204,21" : i % 5 === 0 ? "96,165,250" : "219,234,254")
+          : (center < 0.13 ? "255,255,255" : i % 5 === 0 ? "92,225,211" : "232,237,242");
+        const boost = center < 0.13 ? 0.22 : isGold ? 0.18 : i % 5 === 0 ? 0.18 : 0;
+        ctx.strokeStyle = `rgba(${tone},${Math.max(0.02, alpha + boost)})`;
         ctx.lineWidth = center < 0.13 ? (i % 3 === 0 ? 2.4 : 1.3) : i % 5 === 0 ? 1.4 : i % 7 === 0 ? 1.9 : 0.95;
         ctx.stroke();
       }
@@ -134,58 +170,107 @@ export default function RelayStream({ ambient = false }: { ambient?: boolean }) 
           const { x, y } = point(tail + (head - tail) * sample / 28);
           ctx.lineTo(x, y);
         }
-        ctx.strokeStyle = "#5ce1d3d9";
+        ctx.strokeStyle = cosmic
+          ? (i % 2 === 0 ? "rgba(250, 204, 21, 0.85)" : "rgba(96, 165, 250, 0.88)")
+          : "#5ce1d3d9";
         ctx.lineWidth = 4;
         ctx.stroke();
       }
 
       particles.forEach((particle, i) => {
-        if (!preference.matches) particle.t = (particle.t + particle.speed * Math.min(3, elapsed / 16.7)) % 1;
-        const { t, spread, size, alpha, tone } = particle;
-        const { x, y, nx, ny } = frame(t);
-        const pinch = 0.16 + 0.92 * Math.sin(t * Math.PI * 0.86 + 0.12) ** 0.7;
-        const offset = spread * pinch + Math.sin(t * 24 - time * 2 + i) * 5;
-        ctx.fillStyle = `rgba(${tone},${alpha})`;
+        particle.t = (particle.t + particle.speed * advance) % 1;
+        const { t, spread, size, color } = particle;
+        const step = t * steps;
+        const index = Math.floor(step);
+        const first = frames[index];
+        if (first.y < top - 260 || first.y > top + viewHeight + 260) return;
+        const second = frames[index + 1];
+        const fraction = step - index;
+        const offset = spread * (0.16 + first.pinch) + Math.sin(t * 24 - time * 2 + i) * 5;
+        const x = first.x + (second.x - first.x) * fraction + first.nx * offset;
+        const y = first.y + (second.y - first.y) * fraction + first.ny * offset;
+        if (y + size < top || y - size > top + viewHeight) return;
+        ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(x + nx * offset, y + ny * offset, size, 0, Math.PI * 2);
+        ctx.arc(x, y, size, 0, Math.PI * 2);
         ctx.fill();
       });
+      if (!surface.hasAttribute("data-ready")) surface.dataset.ready = "";
     }
 
+    function schedule() {
+      if (!request && visible && !document.hidden) request = requestAnimationFrame(draw);
+    }
+    function updateView() {
+      if (!surface) return;
+      top = ambient ? 0 : Math.max(0, Math.min(-surface.getBoundingClientRect().top, height - viewHeight));
+      needsPaint = true;
+      schedule();
+    }
     function restart() {
-      cancelAnimationFrame(request);
       last = 0;
-      draw(performance.now());
+      updateView();
+    }
+    function showPoster() {
+      contextLost = true;
+      if (surface) delete surface.dataset.ready;
+    }
+    function restore() {
+      contextLost = false;
+      restart();
     }
     function resize() {
-      if (!canvas || !ctx) return;
+      if (!canvas || !surface) return;
       width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      const ratio = Math.min(window.devicePixelRatio, 2, 4096 / Math.max(width, height, 1));
-      canvas.width = Math.max(1, Math.round(width * ratio));
-      canvas.height = Math.max(1, Math.round(height * ratio));
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      height = surface.clientHeight;
+      viewHeight = canvas.clientHeight;
+      if (!width || !height || !viewHeight) return;
+      const pixelBudget = ambient ? 450_000 : 620_000;
+      const ratio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(pixelBudget / (width * viewHeight)), 4096 / Math.max(width, viewHeight));
+      const pixelWidth = Math.max(1, Math.floor(width * ratio));
+      const pixelHeight = Math.max(1, Math.floor(viewHeight * ratio));
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       frames = Array.from({ length: steps + 1 }, (_, i) => frame(i / steps));
       restart();
     }
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    observer.observe(surface);
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) restart();
-      else cancelAnimationFrame(request);
     });
-    intersection.observe(canvas);
+    intersection.observe(surface);
+    if (!ambient) window.addEventListener("scroll", updateView, { passive: true });
     preference.addEventListener("change", restart);
+    document.addEventListener("visibilitychange", restart);
+    canvas.addEventListener("contextlost", showPoster);
+    canvas.addEventListener("contextrestored", restore);
     resize();
     return () => {
       cancelAnimationFrame(request);
       observer.disconnect();
       intersection.disconnect();
+      window.removeEventListener("scroll", updateView);
       preference.removeEventListener("change", restart);
+      document.removeEventListener("visibilitychange", restart);
+      canvas.removeEventListener("contextlost", showPoster);
+      canvas.removeEventListener("contextrestored", restore);
+      delete surface.dataset.ready;
     };
-  }, [ambient]);
+  }, [ambient, variant]);
 
-  return <canvas ref={ref} className={ambient ? "relay-stream relay-stream-ambient" : "relay-stream"} aria-hidden="true" />;
+  const className = ambient
+    ? "relay-stream-surface relay-stream-ambient"
+    : variant === "cosmic"
+      ? "relay-stream-surface relay-stream-cosmic"
+      : "relay-stream-surface";
+
+  return (
+    <div className={className} aria-hidden="true">
+      <canvas ref={ref} className="relay-stream" />
+    </div>
+  );
 }

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import CoursesView from "../khoa-hoc/CoursesView";
 import { contactBranches } from "../lien-he/branches";
-import { inter } from "../ui/fonts";
 import ChatSandbox from "./ChatSandbox";
 import "./chat.css";
 
@@ -17,7 +16,7 @@ export default function ChatPage({ searchParams }: { searchParams: Promise<{ bra
       <div className="chat-backdrop" inert>
         <CoursesView backdrop />
       </div>
-      <main className={`chat-stage ${inter.className}`}>
+      <main className="chat-stage">
         <Suspense fallback={<p role="status">Đang mở tư vấn…</p>}>
           <Consultation searchParams={searchParams} />
         </Suspense>

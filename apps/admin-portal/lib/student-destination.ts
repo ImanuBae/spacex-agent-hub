@@ -5,6 +5,7 @@ export function studentCoursePath(code: string) {
 }
 
 export function studentDestination(path: string | null) {
+  if (path && /^\/khoa-hoc\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\?favorite=1$/i.test(path)) return path;
   if (path === library) return path;
   if (!path?.startsWith(library + "/") || /[?#]/.test(path)) return "/student";
   const [course, lesson, ...rest] = path.slice(library.length + 1).split("/");

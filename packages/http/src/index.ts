@@ -15,7 +15,7 @@ export function requireServiceSecret(expected: string | undefined, supplied: str
   }
 }
 
-export function createApp(service: string, routes: (app: Express) => void, rawJsonPath?: string | string[]) {
+export function createApp(service: string, routes: (app: Express) => void, rawJsonPath?: string | string[], largeJsonPaths: string[] = []) {
   const app = express();
   const logger = createLogger(service);
   const requests = new Map<string, { count: number; errors: number; totalDurationMs: number }>();
@@ -47,6 +47,7 @@ export function createApp(service: string, routes: (app: Express) => void, rawJs
     next();
   });
   if (rawJsonPath) app.post(rawJsonPath, express.raw({ type: "application/json", limit: "100kb", inflate: false }));
+  if (largeJsonPaths.length) app.post(largeJsonPaths, express.json({ limit: "2mb" }));
   app.use(express.json({ limit: "100kb" }));
   app.get("/health", (_req, res) => res.json({ status: "ok", service }));
   routes(app);
@@ -66,7 +67,7 @@ export function createApp(service: string, routes: (app: Express) => void, rawJs
     const parserError = error as { type?: string; code?: string } | null;
     if (parserError?.type === "entity.parse.failed" || parserError?.type === "entity.too.large") {
       const large = parserError.type === "entity.too.large";
-      res.status(large ? 413 : 400).json({ error: { code: large ? "PAYLOAD_TOO_LARGE" : "INVALID_JSON", message: large ? "Body exceeds 100kb" : "Invalid JSON body" }, correlationId });
+      res.status(large ? 413 : 400).json({ error: { code: large ? "PAYLOAD_TOO_LARGE" : "INVALID_JSON", message: large ? "Body exceeds request size limit" : "Invalid JSON body" }, correlationId });
       return;
     }
     if (["23505", "23503", "23514"].includes(parserError?.code ?? "")) {

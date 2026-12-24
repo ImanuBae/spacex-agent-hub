@@ -12,7 +12,9 @@ const fold = (text: string) => text.normalize("NFD").toLowerCase().replaceAll("Ä
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const foldSql = (column: string) => String.raw`btrim(regexp_replace(regexp_replace(replace(lower(normalize(${column},NFD)),'Ä‘','d'), U&'[\0300-\036f]', '', 'g'), '[^[:alnum:]]+', ' ', 'g'))`;
 
-export async function searchPublicOffers(pool: Pool, { query, branchId, budget }: PublicOfferSearch, embeddingOrigin?: string) {
+let warming: Promise<void> | undefined;
+
+export async function searchPublicOffers(pool: Pool, { query, branchId, budget, candidates = 3, codes, mode }: PublicOfferSearch, embeddingOrigin?: string) {
     const normalized = fold(query);
     const topic = normalized.replace(/\b(lop dang mo|con (?:cho|may cho)|thanh toan|hoc phi|dang ky|noi dung|ky nang|kien thuc)\b/g, " ")
         .replace(/\bdata\b/g, "du lieu").replace(/\bdatabase\b/g, "co so du lieu")
@@ -22,68 +24,89 @@ export async function searchPublicOffers(pool: Pool, { query, branchId, budget }
     const terms = [...new Set(topic)].slice(0, 24);
 
     async function ranked(vector?: string) {
-        const args = [branchId, budget?.ceiling ?? null, budget?.exclusive ?? false, normalized, terms, topic.join(" ")];
+        const args = [branchId, budget?.ceiling ?? null, budget?.exclusive ?? false, normalized, terms, topic.join(" "), codes ?? null, mode ?? null, candidates];
         const { rows } = await pool.query(`WITH visible AS (
             SELECT p.id AS "packageId", p.name AS "packageName", p.price_vnd AS "priceVnd", p.session_count AS "sessionCount",
-                c.id AS "courseId", c.name AS "courseName", c.goal, c.description, c.field, ${sellableOffer} AS sellable,
+                c.id AS "courseId", c.name AS "courseName", c.code AS "courseCode", c.goal, c.description, c.field, c.learning, c.level, c.delivery_modes AS "deliveryModes",
+                ${foldSql("concat_ws(' ',c.learning->'aliases',c.learning->'skills',c.learning->'tracks',c.learning->'audience',c.level)")} AS meta_key, ${sellableOffer} AS sellable,
                 ${foldSql("c.field")} AS field_key, ${vector ? `${offerDocumentHash}` : "NULL"} AS content_hash
             FROM course_packages p JOIN courses c ON c.id=p.course_id
-            WHERE ${listedOffer} AND (cardinality(c.branch_ids)=0 OR $1::uuid=ANY(c.branch_ids))
+            WHERE ($7::text[] IS NULL OR c.code=ANY($7)) AND ($8::text IS NULL OR $8=ANY(c.delivery_modes)) AND ${listedOffer} AND (cardinality(c.branch_ids)=0 OR $1::uuid=ANY(c.branch_ids))
         ), eligible AS (
             SELECT DISTINCT ON ("courseId") * FROM visible
-            WHERE $2::bigint IS NULL OR (sellable AND CASE WHEN $3 THEN "priceVnd"<$2 ELSE "priceVnd"<=$2 END)
+            WHERE $2::bigint IS NULL OR ($9>3 AND "courseCode" LIKE 'OER-%') OR (sellable AND CASE WHEN $3 THEN "priceVnd"<$2 ELSE "priceVnd"<=$2 END)
             ORDER BY "courseId",sellable DESC,"priceVnd","packageId"
         ), documents AS (
             SELECT eligible.*,${foldSql('"courseName"')} AS title_key,${foldSql("goal")} AS goal_key,
                 ${foldSql("description")} AS description_key,
-                ${vector ? "1-(e.embedding <=> $7::vector)" : "NULL::double precision"} AS similarity
+                ${vector ? "1-(e.embedding <=> $10::vector)" : "NULL::double precision"} AS similarity
             FROM eligible ${vector ? `LEFT JOIN catalog_offer_embeddings e
-                ON e.course_id="courseId" AND e.content_hash=eligible.content_hash AND e.model=$8` : ""}
+                ON e.course_id="courseId" AND e.content_hash=eligible.content_hash AND e.model=$11` : ""}
         ), matches AS (
             SELECT documents.*,hits.*,
                 strpos(' '||$4||' ',' '||title_key||' ')>0 AS exact_title,
+                EXISTS (SELECT 1 FROM jsonb_array_elements_text(
+                    coalesce(learning->'aliases','[]'::jsonb) || coalesce(learning->'skills','[]'::jsonb)
+                ) AS labels(label) WHERE ${foldSql("label")}=$4) AS exact_label,
+                ($4<>'' AND strpos(' '||meta_key||' ',' '||$4||' ')>0) AS exact_meta,
                 ($6<>'' AND $6=field_key) AS exact_field
             FROM documents CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE strpos(' '||title_key||' ',' '||term||' ')>0) AS title_hits,
                     count(*) FILTER (WHERE strpos(' '||goal_key||' ',' '||term||' ')>0) AS goal_hits,
                     count(*) FILTER (WHERE strpos(' '||description_key||' ',' '||term||' ')>0) AS description_hits,
-                    count(*) FILTER (WHERE strpos(' '||title_key||' '||goal_key||' '||description_key||' '||field_key||' ',' '||term||' ')>0) AS all_hits
+                    count(*) FILTER (WHERE strpos(' '||title_key||' '||goal_key||' '||description_key||' '||field_key||' '||meta_key||' ',' '||term||' ')>0) AS all_hits
                 FROM unnest($5::text[]) AS term
             ) hits
         ), scored AS (
             SELECT *, CASE WHEN cardinality($5::text[])>0 AND all_hits>=ceil(cardinality($5::text[])*0.65)
-                THEN title_hits*5+goal_hits*4+description_hits*2
+                THEN all_hits+title_hits*5+goal_hits*4+description_hits*2
                     + CASE WHEN strpos(' '||goal_key||' ',' '||$6||' ')>0 THEN 8 ELSE 0 END
                     + CASE WHEN strpos(' '||title_key||' ',' '||$6||' ')>0 THEN 12 ELSE 0 END
                 ELSE 0 END AS keyword_score, max(similarity) OVER () AS best_similarity
             FROM matches
         )
-        SELECT "courseId","courseName","packageId","packageName","priceVnd","sessionCount",sellable,
-            left(CASE WHEN description_hits>0 AND goal_hits=0 AND title_hits=0 AND NOT exact_field
+        SELECT learning,level,"deliveryModes","courseId","courseName","courseCode","packageId","packageName","priceVnd","sessionCount",sellable,
+            left(CASE WHEN description_hits>0 AND goal_hits=0 AND title_hits=0 AND NOT exact_meta AND NOT exact_field
                 THEN description ELSE goal END,180) AS reason
         FROM scored
-        WHERE exact_title OR exact_field OR (
+        WHERE $7 IS NOT NULL OR exact_meta OR exact_title OR exact_field OR (
             NOT EXISTS (SELECT 1 FROM visible WHERE $6<>'' AND field_key=$6)
             AND (keyword_score>0 OR (similarity>=0.50 AND similarity>=best_similarity-0.045)
                 OR (cardinality($5::text[])=0 AND $2::bigint IS NOT NULL))
         )
-        ORDER BY exact_title DESC,CASE WHEN exact_title THEN length(title_key) ELSE 0 END DESC,exact_field DESC,
+        ORDER BY exact_title DESC,exact_label DESC,exact_meta DESC,CASE WHEN exact_title THEN length(title_key) ELSE 0 END DESC,exact_field DESC,
             CASE WHEN exact_field THEN 0 ELSE keyword_score + greatest(0,coalesce(similarity,0)-0.45)*100 END DESC,
-            sellable DESC,"priceVnd","courseName","courseId" LIMIT 3`,
+            sellable DESC,"priceVnd","courseName","courseId" LIMIT $9::int`,
         vector ? [...args, vector, embeddingModel] : args);
         return rows.map(row => ({ ...row, priceVnd: Number(row.priceVnd) }));
     }
 
-    if (embeddingOrigin && terms.length) {
+    if (embeddingOrigin && !codes && terms.length) {
+        // Exact Catalog matches already have priority. Do not queue a model for those advisor lookups.
+        const lexical = candidates > 3 ? await ranked() : undefined;
+        if (lexical?.some(o => [o.courseName, ...(o.learning?.aliases ?? []), ...(o.learning?.skills ?? []),
+            ...(o.learning?.tracks ?? []).map((track: { name: string }) => track.name)]
+            .some(label => fold(label) === normalized))) return lexical;
         try {
             const { rowCount } = await pool.query("SELECT 1 FROM catalog_offer_embeddings WHERE model=$1 LIMIT 1", [embeddingModel]);
-            if (rowCount) {
-                const [vector] = await embedOffers(embeddingOrigin, [query], AbortSignal.timeout(2_200));
+            if (rowCount && !warming) {
+                const timeout = AbortSignal.timeout(1_200);
+                const input = terms.filter(term => !/\d{6}/.test(term)).join(" ");
+                if (!input) return lexical ?? ranked();
+                const [vector] = await embedOffers(embeddingOrigin, [input], timeout).catch(error => {
+                    // A cold Ollama cancels model loading when the first query times out.
+                    if (timeout.aborted && !warming) {
+                        warming = embedOffers(embeddingOrigin, ["SQL"], AbortSignal.timeout(60_000))
+                            .then(() => {}, () => {}).finally(() => { warming = undefined; });
+                    }
+                    throw error;
+                });
                 return await ranked(vector);
             }
         } catch {
             // The model or optional index can be unavailable during startup and upgrades.
         }
+        if (lexical) return lexical;
     }
     return ranked();
 }

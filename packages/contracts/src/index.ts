@@ -15,3 +15,5 @@ export * from "./adjustments.js";
 export * from "./reporting.js";
 export * from "./erasure.js";
 export * from "./learning.js";
+export * from "./study.js";
+export * from "./insights.js";

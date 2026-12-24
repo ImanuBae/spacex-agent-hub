@@ -54,6 +54,7 @@ export default function OverviewPage() {
   const reload = () => setAttempt(value => value + 1);
 
   return <div className="ops">
+    <nav className="ops-filters" aria-label="Phân tích đào tạo"><Link className="ops-link" href="/dashboard/course-analytics">Phân tích khóa học</Link><Link className="ops-link" href="/dashboard/study-progress">Tiến độ học tập</Link></nav>
     <header className="ops-heading orbit-hero hub-overview-intro"><OrbitArt /><div><h1>Tổng quan</h1><p className="muted">Đăng ký và dòng tiền theo chi nhánh.</p></div>
       <Link className="ops-link" href="/dashboard/reconciliation">Đối soát ngoại lệ</Link></header>
     <section className="ops-panel" aria-labelledby="report-heading" aria-busy={!current}>

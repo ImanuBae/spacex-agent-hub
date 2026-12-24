@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { LearningUpdate, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
+import { LearningUpdate, StudyActivity, StudyCommand, type StudyGrant, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
 import { apiError, authenticatedFetch, checkOrigin, gatewayFetch } from "../../../lib/server-session";
 import { grantedCourseCodes, practiceSessions } from "../../../lib/student-course-grants";
-import { studentLessons, studentQuiz, type Lesson } from "../../../lib/student-lessons";
+import { quizVersion, studentLessons, studentQuiz, type Lesson } from "../../../lib/student-lessons";
 import type { Enrollment, LibraryCourse, StudentAccount } from "../../../lib/student-portal";
 
 type AccessCourse = LibraryCourse & { courseId: string };
@@ -11,15 +11,24 @@ function result(data: unknown) {
   return NextResponse.json({ data }, { headers: { "cache-control": "no-store" } });
 }
 
-async function courseAccess(requested: string | null) {
+async function courseAccess(requested: string | null, planning = false) {
   const session = await authenticatedFetch("/api/v1/auth/me");
   if (session.status === 401) return apiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập học viên.");
   if (!session.ok) throw new Error("Không tải được phiên học viên.");
   const { data: account } = await session.json() as { data: StudentAccount };
   if (account.role !== "student" || !account.active) return apiError(403, "FORBIDDEN", "Thư viện dành cho học viên.");
+  if (process.env.CATALOG_LEARNING_SECRET) {
+    const identity = await authenticatedFetch("/api/v1/auth/learner");
+    if (identity.ok) {
+      const learner = (await identity.json()).data;
+      const linked = await catalog("/internal/insights/link", "POST", JSON.stringify({ accountId: account.id, memberships: learner.memberships }));
+      if (!linked.ok) throw new Error("Không đồng bộ được liên kết học viên.");
+    } else if (identity.status >= 500) throw new Error("Không kiểm tra được liên kết học viên.");
+  }
 
   const grants = new Set(grantedCourseCodes(account, process.env.STUDENT_COURSE_GRANTS ?? "{}"));
-  const packages = new Set<string>();
+  const packages = new Map<string, Enrollment>();
+  const permissions = new Map<string, StudyGrant>();
   if (!requested || !grants.has(requested)) {
     const response = await authenticatedFetch("/api/v1/student/enrollments");
     if (response.status === 401) return apiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập học viên.");
@@ -29,10 +38,12 @@ async function courseAccess(requested: string | null) {
         const entitlement = row.currentEntitlement;
         const packageId = entitlement.packageId ?? row.snapshot.packageId;
         if (packageId && entitlement.state === "ACTIVE" && (!entitlement.expiresAt || Date.parse(entitlement.expiresAt) > Date.now())) {
-          packages.add(packageId);
+          const prior = packages.get(packageId);
+          if (!prior || (prior.currentEntitlement.expiresAt && (!entitlement.expiresAt ||
+            Date.parse(entitlement.expiresAt) > Date.parse(prior.currentEntitlement.expiresAt)))) packages.set(packageId, row);
         }
       }
-    } else if (response.status >= 500 && (!grants.size || requested)) {
+    } else if ((planning && response.status !== 403) || (response.status >= 500 && (!grants.size || requested))) {
       throw new Error("Không tải được quyền học.");
     }
   }
@@ -43,7 +54,7 @@ async function courseAccess(requested: string | null) {
     if (!response.ok) throw new Error("Không tải được danh mục.");
     const { data: offers } = await response.json() as { data: PublicOffer[] };
     const visiblePackages = new Set(offers.map(offer => offer.packageId));
-    const unlisted = await Promise.all([...packages].filter(id => !visiblePackages.has(id)).map(async id => {
+    const unlisted = await Promise.all([...packages.keys()].filter(id => !visiblePackages.has(id)).map(async id => {
       const detail = await gatewayFetch(`/api/v1/public-offers/${id}`);
       if (detail.status === 404) return [];
       if (!detail.ok) throw new Error("Không tải được gói học đã đăng ký.");
@@ -51,16 +62,23 @@ async function courseAccess(requested: string | null) {
       return data.packageId === id ? [data] : [];
     }));
     const entitledOffers = [...offers.filter(offer => packages.has(offer.packageId)), ...unlisted.flat()];
-    for (const { packageId, courseId, courseCode, courseName, goal, description, sellable } of [...entitledOffers, ...offers]) {
+    for (const { packageId, courseId, courseCode, courseName, goal, description, sellable, ratingAverage, ratingCount } of [...entitledOffers, ...offers]) {
       if ((requested && courseCode !== requested) || courses.has(courseCode)) continue;
       const manuallyGranted = grants.has(courseCode) && (sellable || (isOpenCourse(courseCode) && visiblePackages.has(packageId)));
       if (!manuallyGranted && !packages.has(packageId)) continue;
       const sessions = manuallyGranted && !packages.has(packageId)
         ? practiceSessions(process.env.STUDENT_PRACTICE_SCHEDULES ?? "{}", account.id, courseCode) : [];
-      courses.set(courseCode, { packageId, courseId, courseCode, courseName, goal, description, ...(sessions.length ? { practiceSessions: sessions } : {}) });
+      const purchase = packages.get(packageId);
+      if (hasManagedLearning(courseCode)) permissions.set(courseId, { courseId, enrollmentId: purchase?.id,
+        classId: purchase?.currentEntitlement.classId, branchId: purchase?.branchId,
+        expiresAt: manuallyGranted ? null : purchase?.currentEntitlement.expiresAt });
+      courses.set(courseCode, {
+        packageId, courseId, courseCode, courseName, goal, description, ratingAverage, ratingCount,
+        ...(sessions.length ? { practiceSessions: sessions } : {}),
+      });
     }
   }
-  return { account, courses };
+  return { account, courses, permissions };
 }
 
 const unavailable = () => apiError(503, "STUDENT_LIBRARY_UNAVAILABLE", "Chưa tải được học liệu. Vui lòng thử lại.");
@@ -70,9 +88,15 @@ const lessonNotFound = () => apiError(404, "LESSON_NOT_FOUND", "Không tìm th�
 function learningRequest(course: AccessCourse, accountId: string, change?: string) {
   const secret = process.env.CATALOG_LEARNING_SECRET;
   if (!hasManagedLearning(course.courseCode) || !secret) return null;
+  return catalog("/internal/learning/" + course.courseId + "/" + accountId, change === undefined ? "GET" : "PUT", change);
+}
+
+function catalog(path: string, method: string, body?: string) {
+  const secret = process.env.CATALOG_LEARNING_SECRET;
+  if (!secret) throw new Error("Learning unavailable");
   const url = (process.env.CATALOG_URL ?? "http://127.0.0.1:4001").replace(/\/$/, "");
-  return fetch(url + "/internal/learning/" + course.courseId + "/" + accountId, {
-    method: change === undefined ? "GET" : "PUT", body: change,
+  return fetch(url + path, {
+    method, body,
     headers: { "content-type": "application/json", "x-catalog-learning-secret": secret },
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
   });
@@ -147,12 +171,37 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   if (!checkOrigin(request)) return apiError(403, "FORBIDDEN", "Yêu cầu không hợp lệ.");
-  const requested = new URL(request.url).searchParams.get("course");
+  const params = new URL(request.url).searchParams;
+  if (params.has("study")) {
+    const input = StudyCommand.safeParse(await request.json().catch(() => null));
+    if (!input.success) return apiError(400, "INVALID_PLAN", "Kiểm tra ngày học, ngày rảnh và số bài mỗi ngày.");
+    try {
+      const access = await courseAccess(null, true);
+      if (access instanceof Response) return access;
+      const response = await catalog("/internal/study/" + access.account.id, "POST",
+        JSON.stringify({ command: input.data, grants: [...access.permissions.values()] }));
+      if (!response.ok) {
+        if ([400, 403, 409].includes(response.status)) return apiError(response.status, "STUDY_ERROR",
+          (await response.json()).error?.message ?? "Vui lòng tải lại lịch học.");
+        return unavailable();
+      }
+      return result((await response.json()).data);
+    } catch { return unavailable(); }
+  }
+  const requested = params.get("course");
   if (!requested) return apiError(400, "INVALID_QUIZ", "Chọn bài tự luyện.");
   try {
     const access = await courseAccess(requested);
     if (access instanceof Response) return access;
-    if (!access.courses.has(requested)) return notGranted();
+    const course = access.courses.get(requested);
+    if (!course) return notGranted();
+    const path = "/internal/learning/" + course.courseId + "/" + access.account.id;
+    if (params.has("activity")) {
+      const input = StudyActivity.safeParse(await request.json().catch(() => null));
+      if (!input.success || !hasManagedLearning(requested)) return apiError(400, "INVALID_ACTIVITY", "Phiên học không hợp lệ.");
+      const response = await catalog(path + "/activity", "POST", JSON.stringify(input.data));
+      return response.ok ? new Response(null, { status: 204 }) : unavailable();
+    }
     const quiz = studentQuiz(requested);
     if (!quiz.length) return apiError(404, "QUIZ_NOT_FOUND", "Khóa học chưa có quiz tự luyện.");
     const input: unknown = await request.json().catch(() => null);
@@ -161,6 +210,17 @@ export async function POST(request: Request) {
       return apiError(400, "INVALID_ANSWERS", "Chọn một phương án cho mỗi câu.");
     }
     const feedback = quiz.map(({ answer, explanation }, index) => ({ correct: input[index] === answer, explanation }));
+    if (process.env.CATALOG_LEARNING_SECRET) {
+      const attempt = request.headers.get("idempotency-key") ?? crypto.randomUUID();
+      const response = await catalog(path + "/quiz", "POST", JSON.stringify({
+        attempt, quizId: "python-practice", version: quizVersion,
+        questions: quiz.map(({ id, skill }, index) => ({ id, skill, correct: feedback[index].correct })),
+      }));
+      if (!response.ok) return unavailable();
+      const { data } = await response.json();
+      if (data.version !== quizVersion) return apiError(409, "QUIZ_CHANGED", "Vui lòng tải lại đề.");
+      return result({ score: data.score, feedback: quiz.map(({ explanation }, i) => ({ explanation, correct: data.questions[i].correct })) });
+    }
     return result({ score: feedback.filter(item => item.correct).length, feedback });
   } catch { return unavailable(); }
 }

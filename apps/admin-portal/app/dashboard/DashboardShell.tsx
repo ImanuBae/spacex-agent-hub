@@ -3,10 +3,10 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "./components/Sidebar";
+import LearningOrbitMark from "../landing/LearningOrbitMark";
 import HubIcon from "./components/HubIcon";
 import { AuthProvider, useAuth } from "../../src/context/AuthContext";
 import { getMenuByRole } from "../../lib/roles";
-import { inter } from "../ui/fonts";
 import "./components/operations.css";
 import "../ui/theme.css";
 import "../ui/orbit.css";
@@ -44,19 +44,17 @@ function DashboardContent({ children }: { children: ReactNode }) {
   if (loading)
     return (
       <div
-        className={`hub-theme hub-session-state ${inter.className}`}
+        className="hub-theme hub-session-state"
         role="status"
       >
-        <span className="hub-brand-mark" aria-hidden="true">
-          ▲
-        </span>
+        <span className="hub-brand-mark" aria-hidden="true"><LearningOrbitMark /></span>
         <p>Đang xác minh phiên…</p>
       </div>
     );
   if (error)
     return (
       <div
-        className={`hub-theme hub-session-state ${inter.className}`}
+        className="hub-theme hub-session-state"
         role="alert"
       >
         <p>{error}</p>
@@ -72,6 +70,8 @@ function DashboardContent({ children }: { children: ReactNode }) {
     menu.find((item) => pathname === item.href)?.label ?? "Không gian làm việc";
   const live = [
     "/dashboard/overview",
+    "/dashboard/course-analytics",
+    "/dashboard/study-progress",
     "/dashboard/mailbox",
     "/dashboard/leads",
     "/dashboard/enrollments",
@@ -90,7 +90,7 @@ function DashboardContent({ children }: { children: ReactNode }) {
     "/dashboard/operations",
   ].includes(pathname);
   return (
-    <div className={`hub-theme hub-shell ${pathname === "/dashboard/availability" ? "hub-scheduling-shell" : pathname === "/dashboard/leads" ? "hub-crm-shell" : ""} ${inter.className}`}>
+    <div className={`hub-theme hub-shell ${pathname === "/dashboard/availability" ? "hub-scheduling-shell" : pathname === "/dashboard/leads" ? "hub-crm-shell" : ""}`}>
       <Sidebar isOpen={open} onClose={closeMenu} />
       <div className="hub-workbench" inert={open}>
         <a className="hub-skip" href="#hub-main">Đến nội dung chính</a>

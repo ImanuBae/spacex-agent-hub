@@ -2,61 +2,26 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { auditService, AuditLog } from "../../../lib/services/audit";
+import { getAuditLogs, type AuditLog } from "../../../lib/services/audit";
+import { dateTime } from "../../../lib/services/classes";
 
 export default function AuditPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isClearing, setIsClearing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const loadLogs = async () => {
-    try {
-      setIsLoading(true);
-      const data = await auditService.getAllLogs();
-      setLogs(data);
-      setErrorMessage("");
-    } catch (error) {
-      console.error("Lỗi khi tải nhật ký hệ thống:", error);
-      setErrorMessage(
-        error instanceof Error
-          ? `Không thể tải nhật ký hệ thống: ${error.message}`
-          : "Không thể tải nhật ký hệ thống.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadLogs();
-    }, 0);
-
-    return () => window.clearTimeout(timer);
+    const controller = new AbortController();
+    void getAuditLogs(controller.signal).then(logs => {
+      if (!controller.signal.aborted) setLogs(logs);
+    }).catch(error => {
+      if (!controller.signal.aborted) setErrorMessage(error instanceof Error
+        ? `Không thể tải nhật ký hệ thống: ${error.message}` : "Không thể tải nhật ký hệ thống.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsLoading(false);
+    });
+    return () => controller.abort();
   }, []);
-
-  const handleClearLogs = async () => {
-    if (isClearing) return;
-
-    if (confirm("Bạn có chắc chắn muốn xóa toàn bộ lịch sử nhật ký không?")) {
-      try {
-        setErrorMessage("");
-        setIsClearing(true);
-        await auditService.clearLogs();
-        await loadLogs();
-      } catch (error) {
-        console.error("Lỗi khi xóa nhật ký hệ thống:", error);
-        setErrorMessage(
-          error instanceof Error
-            ? `Không thể xóa nhật ký hệ thống: ${error.message}`
-            : "Không thể xóa nhật ký hệ thống.",
-        );
-      } finally {
-        setIsClearing(false);
-      }
-    }
-  };
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-6">
@@ -67,8 +32,7 @@ export default function AuditPage() {
             Nhật ký Hệ thống
           </h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Theo dõi lịch sử hoạt động, thao tác thay đổi dữ liệu của quản trị
-            viên trên hệ thống.
+            Theo dõi 100 sự kiện tiếp quản và trả hội thoại gần nhất.
           </p>
         </div>
         {errorMessage && (
@@ -78,16 +42,6 @@ export default function AuditPage() {
           >
             {errorMessage}
           </p>
-        )}
-        {logs.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearLogs}
-            disabled={isClearing}
-            className="inline-flex items-center justify-center rounded-lg bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 shadow-sm hover:bg-red-100 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isClearing ? "Đang xóa..." : "Xóa lịch sử"}
-          </button>
         )}
       </section>
 
@@ -120,7 +74,7 @@ export default function AuditPage() {
                     Đang tải nhật ký hệ thống...
                   </td>
                 </tr>
-              ) : logs.length === 0 ? (
+              ) : errorMessage ? null : logs.length === 0 ? (
                 <tr>
                   <td
                     colSpan={5}
@@ -136,20 +90,20 @@ export default function AuditPage() {
                     className="hover:bg-slate-50 transition-colors"
                   >
                     <td className="px-5 py-4 font-medium text-slate-500">
-                      #{log.id}
+                      #{log.id.slice(0, 8)}
                     </td>
                     <td className="px-5 py-4 font-semibold text-slate-800">
                       <span className="inline-flex items-center rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                        {log.action}
+                        {log.action === "mode.HUMAN" ? "Tiếp quản hội thoại" : "Trả hội thoại cho AI"}
                       </span>
                     </td>
                     <td className="px-5 py-4 text-slate-700">
-                      {log.performedBy}
+                      {log.performedBy ?? "Tài khoản không còn trong danh bạ"}
                     </td>
                     <td className="px-5 py-4 text-xs text-slate-500">
-                      {log.timestamp}
+                      <time dateTime={log.createdAt}>{dateTime(log.createdAt)}</time>
                     </td>
-                    <td className="px-5 py-4 text-slate-600">{log.details}</td>
+                    <td className="px-5 py-4 text-slate-600">Hội thoại · {log.conversationId.slice(0, 8)}</td>
                   </tr>
                 ))
               )}

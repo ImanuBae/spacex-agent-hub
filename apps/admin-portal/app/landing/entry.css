@@ -1,268 +1,200 @@
-﻿.entry {
-  position: relative;
-  isolation: isolate;
-  min-height: 100svh;
-  padding: 0 32px;
-  overflow: clip;
-}
-.entry .entry-planet {
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-}
-.entry::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgba(4, 6, 15, 0.25),
-    rgba(4, 6, 15, 0.2) 45%,
-    rgba(4, 6, 15, 0.65)
-  );
-}
-.entry :is(h1, h2, p) {
-  margin: 0;
-}
-.entry a {
-  color: inherit;
-}
-.entry-header {
-  min-height: 100px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  max-width: 1180px;
-  margin-inline: auto;
-}
-.entry-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1px solid var(--hub-line-strong);
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--hub-muted) !important;
-  background: rgba(12, 18, 38, 0.55);
-}
-.entry-back:hover {
-  color: var(--hub-ink) !important;
-  background: var(--hub-hover);
-}
-.entry-main {
-  width: min(100%, 1040px);
-  margin-inline: auto;
-  min-height: calc(100svh - 164px);
+.ascend.relay-6d.cosmic-landing.entry {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 96px;
-  align-items: center;
-  padding-block: 48px 72px;
+  grid-template-rows: auto 1fr [footer] auto;
+  min-height: 100svh;
 }
-.entry-intro h1 {
-  color: var(--hub-ink);
-  font-size: clamp(44px, 4.5vw, 62px);
-  font-weight: 800;
-  line-height: 1.14;
-  letter-spacing: -0.035em;
-  text-shadow: 0 2px 40px #0006;
+
+.entry > .relay-stream-surface {
+  opacity: 0.58;
 }
-.entry-intro h1 em {
-  font-style: normal;
-  background: linear-gradient(
-    180deg,
-    var(--hub-accent),
-    var(--hub-accent-deep)
-  );
-  background-clip: text;
-  color: transparent;
+
+.entry .relay-hero-copy::before {
+  opacity: 0.8;
 }
-.entry-intro p {
-  font-size: 17px;
-  line-height: 1.75;
-  color: var(--hub-muted);
-  max-width: 370px;
-  margin-top: 28px;
+
+.entry .entry-main.relay-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 480px);
+  max-width: 1136px;
+  padding-block: 40px 68px;
 }
-.entry-form-panel {
-  padding: 36px;
-  background: var(--hub-panel);
-  border: 1px solid var(--hub-line-strong);
+
+.entry .entry-form-panel {
+  padding: clamp(24px, 3vw, 40px);
+  border: 1px solid rgba(96, 165, 250, 0.34);
   border-radius: 26px;
-  backdrop-filter: blur(18px);
-  box-shadow: 0 30px 80px -30px #000b;
+  background: linear-gradient(165deg, rgba(11, 24, 54, 0.86) 0%, rgba(7, 15, 36, 0.92) 100%);
+  box-shadow: 0 24px 60px rgba(3, 8, 22, 0.65), inset 0 1px 0 rgba(147, 197, 253, 0.2);
 }
+
 .entry-form-panel > h2 {
-  color: var(--hub-ink);
-  font-size: 24px;
-  line-height: 1.4;
-  font-weight: 700;
+  color: #fff;
+  font: 700 24px / 1.3 var(--relay-title);
   letter-spacing: -0.025em;
 }
-.entry-form {
+
+.entry .entry-form {
   display: grid;
-  gap: 22px;
-  margin-top: 28px;
+  gap: 20px;
+  margin-top: 24px;
 }
+
 .entry-form label {
-  display: grid;
-  gap: 8px;
-  font-size: 14px;
+  display: block;
+  color: #e2e8f0;
   font-weight: 500;
 }
+
 .entry-form input {
+  display: block;
+  margin-top: 8px;
   width: 100%;
-  min-height: 52px !important;
+  min-height: 50px;
   padding: 12px 14px;
-  font-size: 16px !important;
-  transition: border-color 0.18s;
+  color: #f8fafc;
+  background: #07122b;
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  border-radius: 12px;
+  font-size: 16px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
+
 .entry-form input:focus {
-  border-color: var(--hub-accent);
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+  border-color: #facc15;
 }
+
 .entry-password {
   position: relative;
 }
-.entry-form label[for="login-password"] {
-  margin-bottom: 8px;
-}
+
 .entry-password input {
   padding-right: 76px;
 }
+
 .entry-password > button {
   position: absolute;
   right: 4px;
-  top: 4px;
-  min-height: 44px;
+  top: 50%;
+  transform: translateY(-50%);
   padding-inline: 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--hub-muted);
-  font-size: 13px;
+  color: #93c5fd;
+  font-size: 14px;
+  font-weight: 500;
 }
+
 .entry-password > button:hover {
-  color: var(--hub-accent);
-  background: #5df0a809;
+  color: #fcd34d;
 }
-.entry-submit {
+
+.entry button {
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.entry .entry-submit.relay-button {
   width: 100%;
-  display: inline-flex;
-  align-items: center;
+  min-height: 50px;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  padding: 12px 22px;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    var(--hub-accent),
-    var(--hub-accent-deep)
-  );
-  color: var(--hub-accent-ink);
-  font-size: 15px;
-  font-weight: 600;
-  box-shadow: 0 10px 30px -12px #5df0a866;
-  transition:
-    transform 0.18s,
-    box-shadow 0.18s;
 }
-.entry-submit:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 32px -10px #5df0a877;
-}
-.entry-submit:active {
-  transform: translateY(1px);
-}
-.entry-submit:disabled {
-  cursor: wait;
-}
+
 .entry-submit > span {
   font-size: 20px;
 }
-.entry-error {
-  color: var(--hub-negative);
-  padding: 12px 14px;
-  border: 1px solid #ffabb430;
-  background: #ffabb40a;
-  border-radius: 10px;
-  font-size: 14px;
-  line-height: 1.6;
+
+.entry button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.entry .entry-error {
+  color: #fda4af;
   overflow-wrap: anywhere;
 }
-.entry-help {
-  margin-top: 24px !important;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--hub-muted);
+
+.entry .entry-help {
+  margin-top: 18px;
+  font-size: 14px;
+  color: #cbd5e1;
 }
-.entry-footer {
-  position: relative;
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 0;
-  color: var(--hub-muted);
+
+.entry .entry-help:last-child {
+  border-top: 1px solid rgba(96, 165, 250, 0.24);
+  padding-top: 18px;
+}
+
+.entry .entry-help a,
+.entry-resend {
+  color: #fcd34d;
+  font-weight: 500;
+}
+
+.entry-resend {
+  justify-self: start;
+}
+
+.entry .entry-help a:hover,
+.entry-resend:hover {
+  color: #fde68a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.entry .entry-footer {
+  padding: 20px 64px 28px;
+  color: #94a3b8;
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
 }
-@media (max-width: 1000px) {
-  .entry-main {
-    gap: 48px;
+
+@media (max-width: 860px) {
+  .entry > .relay-stream-surface {
+    opacity: 0.34;
   }
-  .entry-form-panel {
-    padding: 28px;
+
+  .entry .entry-main.relay-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    align-content: center;
+    max-width: 530px;
+    padding-block: 20px 36px;
   }
-}
-@media (max-width: 700px) {
-  .entry {
-    padding-inline: 20px;
-  }
-  .entry-header {
-    min-height: 88px;
+
+  .entry .relay-hero-copy {
     gap: 12px;
   }
-  .entry .hub-brand-link {
-    font-size: 15px;
-    letter-spacing: 0.01em;
-    gap: 7px;
+
+  .entry .relay-hero h1 {
+    font-size: clamp(28px, 7.5vw, 40px);
+    line-height: 1.2;
   }
-  .entry-back {
-    font-size: 12px;
+
+  .entry .relay-hero-copy p {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .entry .entry-form-panel > h2 {
+    font-size: 21px;
+  }
+
+  .entry .entry-footer {
+    padding: 16px 20px 88px;
+  }
+}
+
+@media (max-width: 480px) {
+  .entry .relay-shell {
+    padding-inline: 16px;
+  }
+
+  .entry .entry-back.relay-button {
+    font-size: 13px;
     padding-inline: 12px;
-    gap: 6px;
+    min-height: 44px;
   }
-  .entry-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
-    min-height: auto;
-    padding-block: 32px 40px;
-    max-width: 460px;
-  }
-  .entry-intro h1 {
-    font-size: 42px;
-  }
-  .entry-intro p {
-    font-size: 15px;
-    margin-top: 20px;
-    max-width: 100%;
-  }
-  .entry-form-panel {
-    padding: 26px 22px;
-    border-radius: 22px;
-  }
-  .entry-form-panel > h2 {
-    font-size: 22px;
-  }
-  .entry-footer {
-    font-size: 11px;
+
+  .entry .entry-form-panel {
+    padding: 22px 18px;
   }
 }

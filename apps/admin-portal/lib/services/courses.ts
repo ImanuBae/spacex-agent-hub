@@ -9,6 +9,7 @@ export interface CourseInput {
   policyText?: string;
   goal: string;
   field?: string;
+  learning?: import("@spacex/contracts").LearningMetadata;
   level: CourseLevel;
   deliveryModes: CourseDeliveryMode[];
   branchIds: string[];

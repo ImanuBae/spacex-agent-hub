@@ -2,11 +2,14 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../../../lib/request";
 import { conversations, type Conversation } from "../../../lib/services/conversations";
+import { useAuth } from "../../../src/context/AuthContext";
 import { Messages } from "../../chat/Messages";
 const channelLabels = { FACEBOOK: "Messenger", ZALO: "Zalo", WEB_CHAT: "Khách" };
 const chatLabel = (chat: Conversation) => `${channelLabels[chat.channel ?? "WEB_CHAT"]} · ${chat.id.slice(0,8)}`;
 const automaticStatus = (chat: Conversation) => chat.channel === "FACEBOOK" ? "Tự động tư vấn" : "AI hỗ trợ";
 export default function MailboxPage() {
+  const { user } = useAuth();
+  const [owner, setOwner] = useState<{ id: string; name?: string }>();
   const [items,setItems] = useState<Conversation[]>([]), [chat,setChat] = useState<Conversation | null>(null), [error,setError] = useState(""), [text,setText] = useState(""), [busy,setBusy] = useState(false);
   const [pending, setPending] = useState<Record<string, { id: string; text: string } | undefined>>({});
   useEffect(() => { let active = true;
@@ -22,6 +25,16 @@ export default function MailboxPage() {
     });
     const t = setInterval(() => void poll(), 3000); return () => { active = false; clearInterval(t); };
   }, [selectedId, busy]);
+  const ownerId = chat?.ownerId, branchId = chat?.branchId;
+  useEffect(() => {
+    if (!ownerId || !branchId || !user || ownerId === user.id) return;
+    let active = true;
+    void conversations.ownerName(ownerId, branchId, user.role === "center_director")
+      .then(name => { if (active) setOwner({ id: ownerId, name }); })
+      .catch(() => { if (active) setOwner({ id: ownerId }); });
+    return () => { active = false; };
+  }, [ownerId, branchId, user]);
+  const ownerName = ownerId === user?.id ? user?.name : owner?.id === ownerId ? owner?.name : undefined;
   async function mode(value: "AI" | "HUMAN") { if (!chat) return; setBusy(true);
     try { setChat(await conversations.mode(chat,value)); setItems(await conversations.list()); setError(""); }
     catch(e) { setError(`${(e as Error).message} Hãy tải lại hội thoại trước khi thao tác tiếp.`); } finally { setBusy(false); }
@@ -44,7 +57,7 @@ export default function MailboxPage() {
       <div className="min-w-0">{!chat ? <p className="py-6 text-slate-600">Chọn hội thoại để xem lịch sử và tiếp quản.</p> : <>
         <button onClick={() => setChat(null)} className="mb-3 text-sm underline md:hidden">Trở lại danh sách</button>
         <div className="flex flex-wrap items-center gap-3"><h2 className="mr-auto font-semibold">{chatLabel(chat)}</h2><button disabled={busy} onClick={() => void mode("HUMAN")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Tiếp quản</button>{chat.aiEnabled !== false && <button disabled={busy || chat.mode === "AI"} onClick={() => void mode("AI")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">{chat.channel === "FACEBOOK" ? "Bật tư vấn tự động" : "Trả lại AI"}</button>}</div>
-        <p role="status" className="mt-3 text-sm">{chat.mode === "AI" ? automaticStatus(chat) : chat.ownerId ? `Người xử lý: ${chat.ownerId.slice(0,8)}` : "Chờ tư vấn viên"} · phiên bản {chat.version}</p>
+        <p role="status" className="mt-3 text-sm">{chat.mode === "AI" ? automaticStatus(chat) : chat.ownerId ? `Người xử lý: ${ownerName || "Nhân viên đã tiếp quản"}` : "Chờ tư vấn viên"}</p>
         {chat.errorCode && <p className="mt-2 text-sm text-amber-800">{chat.channel === "FACEBOOK" ? "Đã chuyển cho tư vấn viên." : `AI cần hỗ trợ: ${chat.errorCode}`}</p>}
         <Messages messages={chat.messages}/>
         <form onSubmit={send} className="flex items-end gap-2"><label className="flex-1 text-sm">Trả lời khách<textarea required maxLength={2000} disabled={busy || !chat.ownerId} readOnly={!!pending[chat.id]} value={text} onChange={e => setText(e.target.value)} className="mt-1 block min-h-20 w-full rounded-lg border border-slate-300 p-3"/></label><button disabled={busy || !chat.ownerId || !text.trim()} className="rounded-lg bg-slate-900 px-4 py-3 text-white">Gửi</button></form>

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import CourseCover from "../khoa-hoc/CourseCover";
 import CoursePreview from "./CoursePreview";
 import RelayIcon from "./RelayIcon";
+import LearningOrbitMark from "./LearningOrbitMark";
 
 export default function CourseOrbit({ courses }: { courses: { offers: PublicOffer[]; label: string }[] }) {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -170,7 +171,7 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
         <div className="relay-orbit-ring" aria-hidden="true" />
         <div className="relay-orbit-ring" aria-hidden="true" />
         <div className="relay-orbit-core" aria-hidden="true">
-          <RelayIcon name="change_history" filled />
+          <LearningOrbitMark size={32} />
           <strong>SpaceX</strong>
           <span className="relay-label relay-accent">3D Hub</span>
         </div>
@@ -199,7 +200,7 @@ export default function CourseOrbit({ courses }: { courses: { offers: PublicOffe
               setSelected(offers);
             }}
           >
-            <CourseCover code={offers[0].courseCode} />
+            <CourseCover code={offers[0].courseCode} sizes="(max-width: 639px) 78px, 108px" />
             <span>{label}</span>
           </button>
         ))}

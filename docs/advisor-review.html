@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+  />
+  <title>Đánh giá tư vấn · SpaceX Agent Hub</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f9fbfc;
+      color: #131416;
+      font:
+        1rem/1.55 "IBM Plex Sans",
+        "Segoe UI",
+        system-ui,
+        sans-serif;
+    }
+    header,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 0 1.25rem;
+      min-height: 48px;
+      font-size: 0.9rem;
+    }
+    svg {
+      width: 26px;
+      color: #1b6c80;
+    }
+    header span {
+      color: #5d5f60;
+      margin-left: auto;
+    }
+    form {
+      display: grid;
+      grid-template-columns: 16rem minmax(0, 1fr);
+      padding: 0 0.5rem 0.5rem;
+      min-height: calc(100vh - 48px);
+    }
+    aside {
+      padding: 1.4rem 1rem 0.5rem 0.75rem;
+      min-width: 0;
+    }
+    main {
+      background: white;
+      border: 1px solid #e8eaec;
+      border-radius: 16px;
+      padding: clamp(1rem, 3vw, 3rem);
+      min-width: 0;
+    }
+    section {
+      max-width: 48rem;
+      margin: auto;
+    }
+    h1 {
+      font-size: 1.55rem;
+      line-height: 1.25;
+      letter-spacing: -0.025em;
+      margin: 0;
+    }
+    p,
+    small,
+    aside,
+    footer {
+      color: #535b60;
+      font-size: 0.9rem;
+    }
+    p {
+      margin: 0.55rem 0 1.25rem;
+    }
+    label,
+    legend {
+      display: block;
+      font-weight: 600;
+      font-size: 0.95rem;
+      margin: 0.95rem 0 0.35rem;
+      color: #202629;
+    }
+    input,
+    button,
+    select,
+    textarea {
+      font: inherit;
+      color: #131416;
+    }
+    input:not([type="checkbox"]),
+    textarea,
+    select,
+    button {
+      background: #fff;
+      border: 1px solid #bac2c7;
+      border-radius: 8px;
+      padding: 0.6rem 0.8rem;
+      width: 100%;
+      min-height: 44px;
+    }
+    textarea {
+      resize: vertical;
+      display: block;
+    }
+    button {
+      width: auto;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button:hover {
+      border-color: #1b6c80;
+    }
+    button:active {
+      opacity: 0.8;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    :focus-visible {
+      outline: 3px solid #1b6c80;
+      outline-offset: 2px;
+    }
+    button[type="submit"] {
+      background: #172a30;
+      color: white;
+      border-color: #172a30;
+    }
+    footer {
+      margin-top: 1.4rem;
+      padding-top: 1rem;
+      border-top: 1px solid #e8eaec;
+    }
+    footer span {
+      margin-right: auto;
+    }
+    aside label:first-child {
+      margin-top: 0;
+    }
+    aside hr {
+      border: 0;
+      border-top: 1px solid #e1e7eb;
+      margin: 1.4rem 0;
+    }
+    aside small {
+      display: block;
+      margin-top: 0.5rem;
+    }
+    input[type="checkbox"] {
+      margin: 0 0.35rem 0 0;
+      width: 1rem;
+      height: 1rem;
+      accent-color: #1b6c80;
+    }
+    .confirm {
+      font-weight: 400;
+      font-size: 0.875rem;
+    }
+    #status {
+      color: #92330e;
+      overflow-wrap: anywhere;
+    }
+    #story div {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      border-left: 2px solid #e8eaec;
+      padding-left: 1rem;
+      margin: 1.1rem 0;
+    }
+    #story b {
+      display: block;
+      color: #1b6c80;
+      font-size: 0.875rem;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 720px) {
+      form {
+        display: block;
+      }
+      aside {
+        padding: 1rem 0.5rem;
+      }
+      aside hr {
+        margin: 0.7rem 0;
+      }
+      header {
+        padding: 0.6rem 1rem;
+      }
+      header span {
+        margin: 0;
+      }
+      footer span {
+        width: 100%;
+      }
+      footer button {
+        flex: 1;
+      }
+    }
+  </style>
+  <header>
+    <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+      <ellipse cx="16" cy="16" rx="16" ry="6" transform="rotate(-34 16 16)" />
+      <circle cx="16" cy="16" r="9" />
+      <circle cx="26" cy="7" r="2" fill="currentColor" /></svg
+    ><strong>SpaceX Agent Hub</strong><span>Đánh giá tư vấn · Ngoại tuyến</span>
+  </header>
+  <form id="form">
+    <aside>
+      <label for="role">Công việc</label>
+      <select id="role">
+        <option value="write">Soạn đề</option>
+        <option value="review">Chấm câu trả lời</option>
+      </select>
+      <div id="sourceBox">
+        <label for="source">Nguồn tình huống</label>
+        <select id="source">
+          <option value="practice">Thử công cụ</option>
+          <option value="human">Người tự soạn</option>
+        </select>
+      </div>
+      <div id="fileBox" hidden>
+        <label for="file">Mở review.json</label><input id="file" type="file" accept=".json" />
+      </div>
+      <hr />
+      <label for="alias" id="who">Mã người soạn</label>
+      <input
+        required
+        id="alias"
+        autocomplete="off"
+        pattern="[a-z][a-z0-9_-]{2,23}"
+        maxlength="24"
+        placeholder="vd. viet01"
+      />
+      <small>Dùng mã riêng từ 3 đến 24 ký tự, bắt đầu bằng chữ thường. Không ghi tên thật.</small>
+      <hr />
+      <small>Chỉ dùng tình huống giả định. Không nhập dữ liệu cá nhân, tin nhắn khách hàng hay đường dẫn.</small>
+      <small>Trang chỉ giữ nội dung khi đang mở. Xuất tệp trước khi đóng.</small>
+    </aside>
+    <main>
+      <section>
+        <h1 tabindex="-1" id="title">Tình huống tư vấn</h1>
+        <p id="intro">Viết như cách bạn nhắn với tư vấn viên. Mỗi dòng là một lượt của học viên.</p>
+        <div id="compose">
+          <label for="messages">Lời nhắn của học viên</label>
+          <textarea id="messages" rows="5" required aria-describedby="hint"></textarea>
+          <small id="hint">Tối đa 12 lượt. Bạn có thể đổi ý hoặc bổ sung điều kiện giữa các lượt.</small>
+          <label for="expected">Bot cần hiểu và làm gì?</label>
+          <textarea id="expected" rows="3" required maxlength="2000"></textarea>
+          <label for="forbidden">Điều gì khiến câu trả lời không đạt?</label>
+          <textarea id="forbidden" rows="2" required maxlength="2000"></textarea>
+        </div>
+        <div id="judge" hidden>
+          <div id="story"></div>
+          <label for="verdict">Kết luận cho cả hội thoại</label>
+          <select id="verdict" required>
+            <option value="">Chọn kết luận</option>
+            <option value="pass">Đạt</option>
+            <option value="fail">Không đạt</option>
+            <option value="invalid">Đề không đủ rõ để chấm</option>
+          </select>
+          <label for="reason">Lý do và bằng chứng từ câu trả lời</label>
+          <textarea id="reason" rows="3" required maxlength="2000"></textarea>
+        </div>
+        <div class="row" style="margin-top: 1.2rem">
+          <button type="button" id="prev">Trước</button><button type="button" id="next">Tiếp</button
+          ><button type="button" id="add">Thêm tình huống</button><button type="button" id="remove">Bỏ mục này</button>
+        </div>
+        <label class="confirm"><input id="confirm" type="checkbox" required /><span id="attest"></span></label>
+        <div id="status" role="alert"></div>
+        <footer><span id="count" aria-live="polite"></span><button type="submit" id="save">Xuất bộ đề</button></footer>
+      </section>
+    </main>
+  </form>
+  <script>
+    const el = (id) => document.getElementById(id);
+    let reviewing = false,
+      records = [{}],
+      index = 0,
+      digest = "",
+      dirty = false,
+      practice = true;
+    const fields = () => (reviewing ? ["verdict", "reason"] : ["messages", "expected", "forbidden"]);
+    function store() {
+      for (const id of fields()) records[index][id] = el(id).value.trim();
+    }
+    function line(label, value) {
+      const item = document.createElement("div"),
+        title = document.createElement("b");
+      title.textContent = label;
+      item.append(title, document.createTextNode(value));
+      el("story").append(item);
+    }
+    function show() {
+      el("status").textContent = "";
+      el("judge").hidden = !reviewing || !digest;
+      el("compose").hidden = reviewing;
+      el("fileBox").hidden = !reviewing;
+      el("sourceBox").hidden = reviewing;
+      el("who").textContent = reviewing ? "Mã người chấm" : "Mã người soạn";
+      el("save").textContent = reviewing ? "Xuất kết quả" : "Xuất bộ đề";
+      el("title").textContent = reviewing ? "Chấm hội thoại" : "Tình huống tư vấn";
+      el("intro").textContent = reviewing
+        ? digest
+          ? (practice ? "Phiếu thử. " : "") + "Đọc từng lượt, đối chiếu với yêu cầu và giải thích kết luận."
+          : "Chọn tệp review.json do công cụ chạy đề tạo ra."
+        : "Viết như cách bạn nhắn với tư vấn viên. Mỗi dòng là một lượt của học viên.";
+      el("attest").textContent = reviewing
+        ? "Tôi đã đối chiếu từng câu trả lời với tiêu chí của người soạn."
+        : el("source").value === "practice"
+          ? "Tôi hiểu bộ thử sẽ được ghi riêng."
+          : "Tôi tự viết các tình huống mới và tiêu chí trước khi xem phản hồi, không dùng AI hoặc hội thoại thật.";
+      el("prev").disabled = index === 0;
+      el("next").disabled = index === records.length - 1;
+      el("add").hidden = el("remove").hidden = reviewing;
+      el("add").disabled = records.length >= 150;
+      el("remove").disabled = records.length === 1;
+      el("save").disabled = reviewing && !digest;
+      el("count").textContent =
+        reviewing && !digest ? "Chưa có phiếu" : "Tình huống " + (index + 1) + " / " + records.length;
+      for (const id of ["messages", "expected", "forbidden", "verdict", "reason"])
+        el(id).disabled = !fields().includes(id);
+      for (const id of fields()) el(id).value = records[index][id] ?? "";
+      el("story").replaceChildren();
+      if (reviewing && digest) {
+        const c = records[index];
+        for (const [i, t] of c.transcript.entries()) {
+          line("Học viên · " + (i + 1), t.text);
+          line("Tư vấn", t.answer);
+        }
+        line("Cần đạt", c.expected);
+        line("Điều cần tránh", c.forbidden);
+      }
+    }
+    const discard = () => !dirty || window.confirm("Thay đổi chưa xuất sẽ bị mất. Tiếp tục?");
+    window.addEventListener("beforeunload", (event) => {
+      if (dirty) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    });
+    el("form").oninput = (e) => {
+      if (!["role", "file"].includes(e.target.id)) dirty = true;
+    };
+    el("role").onchange = () => {
+      if (!discard()) {
+        el("role").value = reviewing ? "review" : "write";
+        return;
+      }
+      reviewing = !reviewing;
+      records = [{}];
+      index = 0;
+      digest = "";
+      dirty = false;
+      el("file").value = el("alias").value = "";
+      el("confirm").checked = false;
+      show();
+    };
+    el("source").onchange = () => {
+      store();
+      el("confirm").checked = false;
+      show();
+    };
+    el("file").onchange = async () => {
+      const file = el("file").files[0];
+      if (!file || !discard()) {
+        el("file").value = "";
+        return;
+      }
+      try {
+        if (file.size > 32000000) throw Error();
+        const bytes = await file.arrayBuffer(),
+          data = JSON.parse(new TextDecoder().decode(bytes));
+        if (
+          !["practice", "human"].includes(data.source) ||
+          !Array.isArray(data.cases) ||
+          !data.cases.length ||
+          data.cases.length > 150 ||
+          !data.cases.every(
+            (c, i) =>
+              c.id === i + 1 &&
+              typeof c.expected === "string" &&
+              typeof c.forbidden === "string" &&
+              Array.isArray(c.transcript) &&
+              c.transcript.length &&
+              c.transcript.every((t) => typeof t.text === "string" && typeof t.answer === "string"),
+          )
+        )
+          throw Error();
+        const hash = await crypto.subtle.digest("SHA-256", bytes);
+        if (!reviewing || file !== el("file").files[0]) return;
+        digest = Array.from(new Uint8Array(hash), (x) => x.toString(16).padStart(2, "0")).join("");
+        practice = data.source === "practice";
+        records = data.cases.map(({ id, transcript, expected, forbidden }) => ({
+          id,
+          transcript,
+          expected,
+          forbidden,
+        }));
+        index = 0;
+        dirty = false;
+        el("confirm").checked = false;
+        show();
+      } catch {
+        el("file").value = "";
+        el("status").textContent = "Không mở được phiếu. Hãy kiểm tra lại tệp review.json.";
+      }
+    };
+    function go(i) {
+      store();
+      index = i;
+      show();
+      el(reviewing ? "title" : "messages").focus();
+    }
+    el("prev").onclick = () => go(index - 1);
+    el("next").onclick = () => go(index + 1);
+    el("add").onclick = () => {
+      records.push({});
+      go(records.length - 1);
+      dirty = true;
+    };
+    el("remove").onclick = () => {
+      if (window.confirm("Bỏ tình huống này khỏi bộ đề?")) {
+        records.splice(index, 1);
+        index = Math.min(index, records.length - 1);
+        dirty = true;
+        show();
+      }
+    };
+    el("form").onsubmit = (e) => {
+      e.preventDefault();
+      store();
+      const bad = records.findIndex(
+        (r) =>
+          fields().some((k) => !r[k]) ||
+          (!reviewing &&
+            (r.messages.split("\n").filter(Boolean).length > 12 ||
+              r.messages.split("\n").some((m) => m.length > 2000))),
+      );
+      if (bad >= 0) {
+        go(bad);
+        el(fields().find((k) => !records[bad][k]) ?? "messages").focus();
+        el("status").textContent = "Điền đủ các mục và dùng tối đa 12 lượt, mỗi lượt tối đa 2.000 ký tự.";
+        return;
+      }
+      const id = el("alias").value;
+      const data = reviewing
+        ? {
+            reviewer: id,
+            confirmed: true,
+            digest,
+            ratings: records.map(({ id, verdict, reason }) => ({ id, verdict, reason })),
+          }
+        : {
+            source: el("source").value,
+            author: id,
+            confirmed: true,
+            cases: records.map((r) => ({
+              ...r,
+              messages: r.messages
+                .split("\n")
+                .map((s) => s.trim())
+                .filter(Boolean),
+            })),
+          };
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      link.download = (reviewing ? "ratings" : "input") + "-" + id + ".json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      dirty = false;
+      el("status").textContent = "Đã yêu cầu tải " + link.download + ". Kiểm tra tệp trước khi đóng trang.";
+    };
+    show();
+  </script>
+</html>

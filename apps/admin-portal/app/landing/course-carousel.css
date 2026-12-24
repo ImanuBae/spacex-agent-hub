@@ -91,6 +91,40 @@
   color: #b7c5df;
   font-size: 13px;
 }
+.ascend .course-carousel-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ascend .course-carousel-dialog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 10px 0 12px;
+}
+.ascend .course-rating-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  width: fit-content;
+}
+.ascend .course-rating-star { color: #fbbf24; }
+.ascend .course-carousel-card-copy .course-rating-score,
+.ascend .course-rating-score { font-size: 12px; font-weight: 700; color: #fde68a; line-height: 1; letter-spacing: 0; }
+.ascend .course-rating-count { color: #b7c5df; font-size: 11px; }
+.ascend .course-stars { display: inline-flex; align-items: center; gap: 1px; }
+.ascend .course-stars .is-filled { color: #fbbf24; }
+.ascend .course-stars .is-empty { color: rgba(183, 197, 223, 0.35); }
 
 .ascend .course-carousel-card-copy strong {
   font-size: clamp(17px, 1.55vw, 21px);

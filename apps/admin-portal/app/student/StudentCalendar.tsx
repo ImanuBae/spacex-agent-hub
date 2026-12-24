@@ -5,6 +5,7 @@ import type { Enrollment, LibraryCourse } from "../../lib/student-portal";
 import { classEvents, dayKey, practiceSchedules, scheduleFile } from "../../lib/student-portal";
 import { useLibrary, useSchedules, useStudentClock, useStudentResource } from "./portal-data";
 import { ClassRow } from "./StudentDashboard";
+import StudyCalendar from "./StudyCalendar";
 import { ResourceState, StudentEmpty, StudentHeading, StudentPanel } from "./StudentUI";
 
 export default function StudentCalendar() {
@@ -44,6 +45,7 @@ export default function StudentCalendar() {
     <StudentHeading title="Lịch học" subtitle="Múi giờ Việt Nam · UTC+7">
       <button type="button" className="sp-button" onClick={download} disabled={!view.length}>Tải lịch ICS</button>
     </StudentHeading>
+    <StudyCalendar />
     <div className="sp-filters">
       <label><span>Lọc theo lớp</span><select value={selection} onChange={event => setSelection(event.target.value)}><option value="">Tất cả lớp</option>
         {[...new Map(allSchedules.map(item => [item.classId, item])).values()].map(item => <option key={item.classId} value={item.classId}>{item.name}</option>)}</select></label>

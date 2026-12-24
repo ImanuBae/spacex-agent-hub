@@ -1,21 +1,5 @@
 /* One full-width list shares the Portal canvas edges. On a phone every field
    and decision stays in the row instead of pushing actions off the viewport. */
-.hub-theme.hub-scheduling-shell {
-  background-image: none;
-  --hub-line: #1b2232;
-  --hub-line-strong: #343d50;
-}
-.hub-theme .teacher-time-screen .ops-panel,
-.hub-theme .teacher-time-screen .ops-dialog {
-  background: var(--hub-bg);
-  backdrop-filter: none;
-  border-radius: 8px;
-}
-.hub-theme .teacher-time-screen button.primary {
-  background: var(--hub-ink);
-  color: var(--hub-bg);
-  border-radius: 6px;
-}
 .teacher-time-screen td:nth-child(3) {
   max-width: 320px;
   overflow-wrap: anywhere;

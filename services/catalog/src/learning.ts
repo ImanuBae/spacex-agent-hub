@@ -1,12 +1,16 @@
 import type { Express, RequestHandler } from "express";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import { z } from "zod";
 import { allowRoles } from "@spacex/auth";
 import { HttpError, requireServiceSecret } from "@spacex/http";
 import {
-  CurriculumInput, LearningUpdate, hasManagedLearning, pythonCourseCode, pythonLegacyLessons,
+  CurriculumInput, LearningUpdate, StudyActivity, StudyCommand, StudyGrant, hasManagedLearning, pythonCourseCode, pythonLegacyLessons,
   type Curriculum, type CurriculumModule, type LearningChange, type LearningProgress,
 } from "@spacex/contracts";
+
+import { advance, event, lock, recordCompletion, saveDay, transaction } from "./study-days.js";
+import { study } from "./study.js";
+import { localTime, overlapSeconds } from "./study-schedule.js";
 
 function publication(modules: CurriculumModule[]) {
   return modules.filter(module => module.published).map(module => ({
@@ -46,19 +50,6 @@ function progressAfter(progress: LearningProgress, change: LearningChange, modul
   } } };
 }
 
-async function transaction<T>(pool: Pool, run: (client: PoolClient) => Promise<T>) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await run(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally { client.release(); }
-}
-
 export function registerLearningRoutes(app: Express, pool: Pool, secret = process.env.CATALOG_LEARNING_SECRET) {
   const catalogue = "/api/v1/courses/:courseId/curriculum";
   const learner = "/internal/learning/:courseId/:accountId";
@@ -75,6 +66,58 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
     if (!row || !hasManagedLearning(row.code)) throw notFound();
     return row.code;
   }
+
+  app.post("/internal/study/:accountId", internal, async (req, res) => {
+    const account = id.parse(req.params.accountId);
+    const { grants, command } = z.strictObject({ grants: z.array(StudyGrant), command: StudyCommand }).parse(req.body);
+    const data = await transaction(pool, async client => {
+      await lock(client, account);
+      return study(client, account, grants, command);
+    });
+    res.json({ data });
+  });
+
+  app.post(learner + "/quiz", internal, async (req, res) => {
+    const courseId = id.parse(req.params.courseId), accountId = id.parse(req.params.accountId);
+    const input = z.strictObject({
+      attempt: id, quizId: z.literal("python-practice"), version: z.int().positive(),
+      questions: z.array(z.strictObject({ id: z.string().max(60), skill: z.string().max(80).optional(), correct: z.boolean() })).min(1).max(100),
+    }).parse(req.body);
+    if (await course(pool, courseId) !== pythonCourseCode) throw notFound();
+    const payload = { ...input, score: input.questions.filter(q => q.correct).length, total: input.questions.length };
+    const row = await transaction(pool, async client => {
+      await lock(client, accountId);
+      await advance(client, accountId);
+      const { rows: [row] } = await client.query(`INSERT INTO study_events(account_id,course_id,id,kind,payload)
+      VALUES($1,$2,$3,'quiz',$4) ON CONFLICT(account_id,id) DO UPDATE SET id=excluded.id
+      WHERE study_events.kind='quiz' AND study_events.course_id=$2 RETURNING payload`, [accountId, courseId, input.attempt, payload]);
+      return row;
+    });
+    if (!row) throw stale();
+    res.json({ data: row.payload });
+  });
+
+  app.post(learner + "/activity", internal, async (req, res) => {
+    const courseId = id.parse(req.params.courseId), account = id.parse(req.params.accountId);
+    const { operationId, sessionId, lessonId, seconds } = StudyActivity.parse(req.body);
+    await transaction(pool, async client => {
+      await lock(client, account);
+      const { rows: [opened] } = await client.query(`SELECT received_at FROM study_events WHERE account_id=$1
+        AND course_id=$2 AND lesson_id=$3 AND session_id=$4 AND kind IN ('open','import','activity') ORDER BY seq DESC LIMIT 1`,
+      [account, courseId, lessonId, sessionId]);
+      if (!opened) throw notFound();
+      const end = Date.now(), today = localTime(end).slice(0, 10);
+      const start = Math.max(end - seconds * 1000, opened.received_at.getTime(), Date.parse(today + "T00:00:00+07:00"));
+      const { rows } = await client.query(`SELECT payload FROM study_events WHERE account_id=$1 AND day=$2 AND kind='activity'
+        AND (payload->>'end')::bigint > $3`, [account, today, start]);
+      const previous: [number, number][] = rows.map(r => [r.payload.start, r.payload.end]);
+      const unique = overlapSeconds([...previous, [start, end]]) - overlapSeconds(previous);
+      await client.query(`INSERT INTO study_events(account_id,course_id,lesson_id,session_id,id,kind,payload,day)
+        VALUES($1,$2,$3,$4,$5,'activity',$6,$7) ON CONFLICT(account_id,id) DO NOTHING`,
+      [account, courseId, lessonId, sessionId, operationId, { start, end, seconds: unique, quality: "estimated" }, today]);
+    });
+    res.status(204).end();
+  });
 
   app.get(catalogue, director, async (req, res) => {
     const courseId = id.parse(req.params.courseId);
@@ -111,23 +154,48 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
   });
   app.put(learner, internal, async (req, res) => {
     const courseId = id.parse(req.params.courseId), accountId = id.parse(req.params.accountId);
-    const { version, change } = LearningUpdate.parse(req.body);
+    const { version, change, operationId, sessionId } = LearningUpdate.parse(req.body);
     const serialized = JSON.stringify(change);
     const data = await transaction(pool, async client => {
+      await lock(client, accountId);
       const code = await course(client, courseId);
+      if (operationId) {
+        const { rows: [old] } = await client.query(`SELECT payload, course_id=$3 AND payload->'change'=$4::jsonb AS matches
+          FROM study_events WHERE account_id=$1 AND id=$2`, [accountId, operationId, courseId, serialized]);
+        if (old) {
+          if (!old.matches || old.payload.version !== version) throw stale();
+          return old.payload.result;
+        }
+      }
       const { rows: [curriculum] } = await client.query<{ published_modules: CurriculumModule[] }>(
         "SELECT published_modules FROM course_curricula WHERE course_id=$1 FOR SHARE", [courseId]);
       await client.query("INSERT INTO course_learning_progress(course_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [courseId, accountId]);
       const { rows: [row] } = await client.query<{ progress: LearningProgress; version: number; replay: boolean }>(
         "SELECT progress,version,(last_change=$3::jsonb) AS replay FROM course_learning_progress WHERE course_id=$1 AND account_id=$2 FOR UPDATE",
         [courseId, accountId, serialized]);
-      const replay = version + 1 === row.version && row.replay;
+      const replay = !operationId && version + 1 === row.version && row.replay;
       if (!replay && row.version !== version) throw stale();
       const progress = progressAfter({ ...row.progress, version }, change, curriculum?.published_modules ?? [], code === pythonCourseCode);
       if (replay) return { ...row.progress, version: row.version };
+      const state = await advance(client, accountId);
+      const current = state.days.at(-1);
+      if (change.kind === "import" && current) {
+        for (const item of current.items) {
+          if (!item.exempt && item.courseId === courseId && change.completed.some(c => c.id === item.lessonId))
+            item.exempt = "imported";
+        }
+        await saveDay(client, accountId, current);
+      }
+      const lesson = change.kind === "import" ? change.last : change.lessonId;
+      const itemId = change.kind === "complete" && !!row.progress.lessons[lesson]?.completed !== change.completed
+        ? await recordCompletion(client, state, { courseId, lessonId: lesson }, change.completed)
+        : state.days.at(-1)?.items.find(i => i.courseId === courseId && i.lessonId === lesson)?.id;
+      const result = { ...progress, version: version + 1 };
+      await event(client, state, change.kind, { version, change, itemId, result: operationId ? result : undefined },
+        { course: courseId, lesson, session: sessionId, id: operationId, source: change.kind === "import" ? "device" : "student" });
       await client.query("UPDATE course_learning_progress SET version=version+1,progress=$3,last_change=$4 WHERE course_id=$1 AND account_id=$2",
         [courseId, accountId, JSON.stringify(progress), serialized]);
-      return { ...progress, version: version + 1 };
+      return result;
     });
     res.json({ data });
   });

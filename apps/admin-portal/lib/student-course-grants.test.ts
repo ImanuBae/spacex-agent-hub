@@ -11,7 +11,7 @@ vi.mock("./server-session", () => ({
 
 const student = { id: "student-one", role: "student", active: true };
 const session = (account = student, enrollments: unknown[] = []) => vi.mocked(authenticatedFetch).mockImplementation(async path =>
-  Response.json({ data: path === "/api/v1/auth/me" ? account : enrollments }));
+  Response.json({ data: path === "/api/v1/auth/me" ? account : path === "/api/v1/auth/learner" ? { memberships: [] } : enrollments }));
 const request = (query = "") => new Request("https://portal.test/api/student-library" + query);
 
 describe("student library access", () => {
@@ -20,7 +20,41 @@ describe("student library access", () => {
     vi.stubEnv("STUDENT_COURSE_GRANTS", JSON.stringify({ "student-one": ["PYTHON", "SQL", "UNPUBLISHED"] }));
     vi.stubEnv("STUDENT_PRACTICE_SCHEDULES", "{}");
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it("builds the study scope from the session and active managed courses only", async () => {
+    vi.stubEnv("CATALOG_LEARNING_SECRET", "synthetic-study-key");
+    const catalog = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(
+      async () => Response.json({ data: { days: [] } }));
+    vi.stubGlobal("fetch", catalog);
+    const study = (command: object, origin = "https://portal.test") => POST(new Request("https://portal.test/api/student-library?study", {
+      method: "POST", headers: { origin }, body: JSON.stringify(command),
+    }));
+    expect((await study({kind:"view",accountId:"another"})).status).toBe(400);
+    expect((await study({kind:"view",grants:[]})).status).toBe(400);
+    expect((await study({kind:"view"},"https://attacker.test")).status).toBe(403);
+    session({ ...student, role:"teacher" });
+    expect((await study({kind:"view"})).status).toBe(403);
+    expect(catalog).not.toHaveBeenCalled();
+    session(student, [
+      { id: "purchase", currentEntitlement: { packageId: "one", state: "ACTIVE" }, snapshot: {} },
+      { id: "expired", currentEntitlement: { packageId: "two", state: "ACTIVE", expiresAt: "2020-01-01T00:00:00Z" }, snapshot: {} },
+    ]);
+    vi.mocked(gatewayFetch).mockResolvedValue(Response.json({ data: [
+      { courseId: "server", packageId: "one", courseCode: "DEMO-PYTHON" },
+      { courseId: "expired", packageId: "two", courseCode: "OER-PAST" },
+      { courseId: "local", packageId: "three", courseCode: "SQL", sellable: true },
+    ] }));
+    expect((await study({kind:"view"})).status).toBe(200);
+    const [url, options] = catalog.mock.calls.filter(([url]) => url.includes("/internal/study/"))[0];
+    expect(url).toMatch(/\/internal\/study\/student-one$/);
+    expect(JSON.parse(String(options.body)).grants).toEqual([{ courseId: "server", enrollmentId: "purchase" }]);
+    session({ ...student, id: "student-two" });
+    await study({kind:"view"});
+    const second = catalog.mock.calls.filter(([url]) => url.includes("/internal/study/"))[1];
+    expect(second[0]).toMatch(/\/internal\/study\/student-two$/);
+    expect(JSON.parse(String(second[1].body)).grants).toEqual([]);
+  });
 
   it("returns each granted public course once with its published metadata", async () => {
     session();

@@ -28,10 +28,11 @@
   overflow-wrap: anywhere;
 }
 .enrollment-payment {
-  background: var(--hub-bg);
+  background: var(--hub-bg-2);
+  border: 1px solid var(--hub-line);
   padding: 16px;
   margin: 16px 0;
-  border-radius: 6px;
+  border-radius: 16px;
   overflow-wrap: anywhere;
 }
 .enrollment-payment .enrollment-payment-facts {

@@ -6,8 +6,10 @@ import type { PublicOffer } from "@spacex/contracts";
 import { courseStatus, offerFor, orderStatuses, registrationCode, type Enrollment, type LibraryCourse } from "../../lib/student-portal";
 import { dateTime } from "../../lib/services/classes";
 import CourseCover from "../khoa-hoc/CourseCover";
+import CourseRatingBadge from "../khoa-hoc/CourseRatingBadge";
 import HubIcon from "../dashboard/components/HubIcon";
 import StudentStudy from "./StudentStudy";
+import StudentCourseReview from "./StudentCourseReview";
 import { useStudent } from "./StudentShell";
 import type { StudyCourse } from "./StudentLearning";
 import { useDeviceLearning } from "./learning-device";
@@ -36,7 +38,10 @@ function CourseCard({ row, offer, state, study }: {
   return <article className="sp-course-card">
     <Link className="sp-card-cover" aria-label={title} href={href}><CourseCover code={offer?.courseCode ?? ""} /></Link>
     <div className="sp-card-info">
-      <span className="sp-status" data-state={row.currentEntitlement.state}>{state}</span>
+      <div className="sp-card-badges">
+        <span className="sp-status" data-state={row.currentEntitlement.state}>{state}</span>
+        {offer && <CourseRatingBadge average={offer.ratingAverage} count={offer.ratingCount} compact />}
+      </div>
       <h2><Link href={href}>{title}</Link></h2>
       <p>{courseCategory(title)} · {registrationCode(row.id)}</p>
       <p>{row.currentEntitlement.remainingSessions} buổi còn lại{row.currentEntitlement.expiresAt && ` · Đến ${dateTime(row.currentEntitlement.expiresAt)}`}</p>
@@ -122,6 +127,7 @@ export default function StudentCourses() {
         <CourseCover code={course.courseCode} />
         <span><strong>{course.courseName}</strong>
           <small>{course.lessonIds.length} bài tự học{course.practiceSessions?.length ? ` · ${course.practiceSessions.length} buổi trải nghiệm` : ""}</small></span>
+        <CourseRatingBadge average={course.ratingAverage} count={course.ratingCount} compact />
         <span className="sp-text-link">Mở học liệu <HubIcon name="arrow" size={15} /></span>
       </Link>)}
     </StudentPanel>}
@@ -158,6 +164,7 @@ export function StudentCourseDetail({ id }: { id: string }) {
         <CourseCover code={offer?.courseCode ?? ""} />
         <dl className="sp-details">
           <dt>Trạng thái quyền học</dt><dd>{courseStatus(row, undefined, now)}</dd>
+          {offer && <><dt>Đánh giá</dt><dd><CourseRatingBadge average={offer.ratingAverage} count={offer.ratingCount} compact /></dd></>}
           <dt>Đăng ký</dt><dd>{orderStatuses[row.status] ?? row.status}</dd>
           <dt>Lớp / gói học</dt><dd>{[row.snapshot.className, row.snapshot.packageName].filter(Boolean).join(" · ") || "—"}</dd>
           <dt>Buổi còn lại</dt><dd>{row.currentEntitlement.remainingSessions}</dd>
@@ -177,6 +184,9 @@ export function StudentCourseDetail({ id }: { id: string }) {
           : library.data && <p className="sp-muted">Chưa có học liệu được cấp cho khóa này.</p>}
         <p className="sp-muted">Điều kiện hoàn thành và cấp chứng chỉ sẽ hiển thị khi khóa học có cấu hình đánh giá.</p>
       </StudentPanel>
+      {offer?.courseId && (["ACTIVE", "COMPLETED", "SUSPENDED"].includes(row.currentEntitlement.state) || row.status === "CONFIRMED") && (
+        <StudentCourseReview courseId={offer.courseId} courseName={offer.courseName} />
+      )}
     </div>}
   </>;
 }

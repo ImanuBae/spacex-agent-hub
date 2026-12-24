@@ -21,6 +21,8 @@ export function getMenuByRole(role: UserRole): MenuItem[] {
     case "center_director":
       return [
         { label: "Tổng quan", href: "/dashboard/overview" },
+        { label: "Phân tích khóa học", href: "/dashboard/course-analytics" },
+        { label: "Tiến độ học tập", href: "/dashboard/study-progress" },
         { label: "Hộp thư", href: "/dashboard/mailbox" },
         { label: "Lead & đăng ký", href: "/dashboard/leads" },
         { label: "Đăng ký học", href: "/dashboard/enrollments" },
@@ -39,6 +41,8 @@ export function getMenuByRole(role: UserRole): MenuItem[] {
     case "branch_director":
       return [
         { label: "Tổng quan chi nhánh", href: "/dashboard/overview" },
+        { label: "Phân tích khóa học", href: "/dashboard/course-analytics" },
+        { label: "Tiến độ học tập", href: "/dashboard/study-progress" },
         { label: "Hộp thư", href: "/dashboard/mailbox" },
         { label: "Lead & đăng ký", href: "/dashboard/leads" },
         { label: "Đăng ký học", href: "/dashboard/enrollments" },

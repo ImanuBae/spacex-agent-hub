@@ -45,6 +45,43 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
     if (!response.ok) throw new HttpError(503, "ENROLLMENT_UNAVAILABLE", "Chưa thể kiểm tra đăng ký.");
     return checkoutLearner.parse((await response.json() as { data: unknown }).data);
   }
+  async function confirmedSelfRegistrationByEmail(cfg: LearnerConfig, email: string) {
+    if (!cfg.enrollmentUrl || Buffer.byteLength(cfg.enrollmentSecret ?? "") < 32) return null;
+    let response: Response;
+    try { response = await fetch(`${cfg.enrollmentUrl}/internal/enrollment/self-registration/by-email`, {
+      method: "POST", headers: { "content-type": "application/json", "x-enrollment-iam-secret": cfg.enrollmentSecret! },
+      body: JSON.stringify({ email }), redirect: "error", signal: AbortSignal.timeout(5000),
+    }); }
+    catch { throw new HttpError(503, "ENROLLMENT_UNAVAILABLE", "Chưa thể kiểm tra đăng ký."); }
+    if (response.status === 404 || response.status === 409) return null;
+    if (!response.ok) throw new HttpError(503, "ENROLLMENT_UNAVAILABLE", "Chưa thể kiểm tra đăng ký.");
+    return checkoutLearner.parse((await response.json() as { data: unknown }).data);
+  }
+  async function activateCheckoutLearner(c: PoolClient, source: z.infer<typeof checkoutLearner>) {
+    let account = (await c.query<Account>("SELECT * FROM accounts WHERE email=$1 FOR UPDATE", [source.email])).rows[0];
+    if (account && (!account.active || account.role !== "student")) throw new HttpError(409, "LEARNER_ACCOUNT_UNAVAILABLE", "Email này cần được hỗ trợ để mở cổng học viên.");
+    if (!account) {
+      const password = await hashPassword(randomBytes(48).toString("base64url"));
+      account = (await c.query<Account>(`INSERT INTO accounts(id,email,name,password_hash,role,branch_ids)
+        VALUES($1,$2,$3,$4,'student',$5) ON CONFLICT(email) DO NOTHING RETURNING *`,
+      [randomUUID(), source.email, source.name, password, [source.branchId]])).rows[0];
+      if (!account) throw new HttpError(409, "ACCOUNT_CHANGED", "Tài khoản vừa thay đổi. Hãy thử xác minh lại.");
+    }
+    const enrollments = source.enrollments ?? [source];
+    const branches = [...new Set([...account.branch_ids, ...enrollments.map(item => item.branchId)])];
+    if (branches.length !== account.branch_ids.length) {
+      account = (await c.query<Account>("UPDATE accounts SET branch_ids=$2 WHERE id=$1 RETURNING *", [account.id, branches])).rows[0];
+    }
+    for (const item of enrollments) {
+      const added = await c.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by,enrollment_id) VALUES($1,$2,$3,$1,$4)
+        ON CONFLICT (learner_id) DO NOTHING`, [account.id, item.learnerId, item.branchId, item.enrollmentId]);
+      const mapping = (await c.query("SELECT * FROM learner_identities WHERE learner_id=$1", [item.learnerId])).rows[0];
+      if (mapping?.account_id !== account.id || mapping?.branch_id !== item.branchId || (mapping.enrollment_id && mapping.enrollment_id !== item.enrollmentId)) throw denied();
+      if (!mapping.enrollment_id) await c.query("UPDATE learner_identities SET enrollment_id=$2 WHERE learner_id=$1", [item.learnerId, item.enrollmentId]);
+      if (added.rowCount || !mapping.enrollment_id) await audit(c, account.id, "learner.checkout_verified", item.enrollmentId);
+    }
+    return account;
+  }
   app.post("/api/v1/learner-identities", async (req, res) => {
     const cfg = configured(), token = bearer(req.get("authorization")), user = await live(token);
     if (!["center_director", "branch_director"].includes(user.role)) throw denied();
@@ -67,6 +104,17 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
       await audit(c, user.sub, "learner.identity_verified", id);
       return { accountId: id, learnerId: input.learnerId, branchId: input.branchId };
     }); res.status(201).json({ data: result });
+  });
+  app.get("/api/v1/learner-identities", async (req, res) => {
+    const user = await live(bearer(req.get("authorization")));
+    if (!["center_director", "branch_director"].includes(user.role)) throw denied();
+    const { branchId } = z.strictObject({ branchId: z.uuid().optional() }).parse(req.query);
+    if (branchId) checkBranch(user, branchId);
+    const branches = branchId ? [branchId] : user.role === "center_director" ? null : user.branchIds;
+    const { rows } = await pool.query(`SELECT l.account_id AS "accountId",l.learner_id AS "learnerId",l.branch_id AS "branchId",a.name
+      FROM learner_identities l JOIN accounts a ON a.id=l.account_id WHERE a.active=true AND a.role='student'
+      AND l.branch_id=ANY(a.branch_ids) AND ($1::uuid[] IS NULL OR l.branch_id=ANY($1)) ORDER BY l.account_id,l.learner_id`, [branches]);
+    res.set("cache-control", "no-store").json({ data: rows });
   });
   app.get("/api/v1/learner-identities/:learnerId", async (req, res) => {
     const user = await live(bearer(req.get("authorization")));
@@ -123,28 +171,7 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
         await c.query("UPDATE checkout_otp_challenges SET failures=failures+1 WHERE id=$1", [input.challengeId]);
         return null;
       }
-      let account = (await c.query<Account>("SELECT * FROM accounts WHERE email=$1 FOR UPDATE", [source.email])).rows[0];
-      if (account && (!account.active || account.role !== "student")) throw new HttpError(409, "LEARNER_ACCOUNT_UNAVAILABLE", "Email này cần được hỗ trợ để mở cổng học viên.");
-      if (!account) {
-        const password = await hashPassword(randomBytes(48).toString("base64url"));
-        account = (await c.query<Account>(`INSERT INTO accounts(id,email,name,password_hash,role,branch_ids)
-          VALUES($1,$2,$3,$4,'student',$5) ON CONFLICT(email) DO NOTHING RETURNING *`,
-        [randomUUID(), source.email, source.name, password, [source.branchId]])).rows[0];
-        if (!account) throw new HttpError(409, "ACCOUNT_CHANGED", "Tài khoản vừa thay đổi. Hãy thử xác minh lại.");
-      }
-      const enrollments = source.enrollments ?? [source];
-      const branches = [...new Set([...account.branch_ids, ...enrollments.map(item => item.branchId)])];
-      if (branches.length !== account.branch_ids.length) {
-        account = (await c.query<Account>("UPDATE accounts SET branch_ids=$2 WHERE id=$1 RETURNING *", [account.id, branches])).rows[0];
-      }
-      for (const item of enrollments) {
-        const added = await c.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by,enrollment_id) VALUES($1,$2,$3,$1,$4)
-          ON CONFLICT (learner_id) DO NOTHING`, [account.id, item.learnerId, item.branchId, item.enrollmentId]);
-        const mapping = (await c.query("SELECT * FROM learner_identities WHERE learner_id=$1", [item.learnerId])).rows[0];
-        if (mapping?.account_id !== account.id || mapping?.branch_id !== item.branchId || (mapping.enrollment_id && mapping.enrollment_id !== item.enrollmentId)) throw denied();
-        if (!mapping.enrollment_id) await c.query("UPDATE learner_identities SET enrollment_id=$2 WHERE learner_id=$1", [item.learnerId, item.enrollmentId]);
-        if (added.rowCount || !mapping.enrollment_id) await audit(c, account.id, "learner.checkout_verified", item.enrollmentId);
-      }
+      const account = await activateCheckoutLearner(c, source);
       await c.query("UPDATE checkout_otp_challenges SET consumed_at=clock_timestamp() WHERE id=$1", [input.challengeId]);
       return issue(c, account);
     });
@@ -153,11 +180,15 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
   });
   app.post("/api/v1/auth/otp/request", async (req, res) => {
     const cfg = configured(), input = RequestOtp.parse(req.body), code = randomInt(0, 1000000).toString().padStart(6, "0"), id = randomUUID();
-    const row = await tx(async c => {
+    const existing = await tx(async c => {
       const account = (await c.query(`SELECT a.*,l.learner_id,l.branch_id FROM accounts a JOIN learner_identities l ON l.account_id=a.id
         WHERE a.email=$1 AND a.active=true AND a.role='student' AND l.branch_id=ANY(a.branch_ids)
         ORDER BY l.created_at,l.learner_id LIMIT 1 FOR UPDATE OF a`, [input.email])).rows[0];
-      if (!account) throw invalid();
+      if (!account) {
+        const blocked = (await c.query("SELECT role,active FROM accounts WHERE email=$1", [input.email])).rows[0];
+        if (blocked && (!blocked.active || blocked.role !== "student")) throw invalid();
+        return null;
+      }
       otpBudget((await c.query(`SELECT count(*)::int AS count,
         ceil(extract(epoch FROM min(created_at)+interval '15 minutes'-statement_timestamp()))::int AS retry_after
         FROM otp_challenges WHERE account_id=$1 AND created_at>statement_timestamp()-interval '15 minutes'`, [account.id])).rows[0]);
@@ -165,14 +196,54 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
       await audit(c, account.id, "otp.requested", id);
       return { ...challenge, accountId: account.id, learnerId: account.learner_id, branchId: account.branch_id, email: account.email };
     });
-    const receipt = await sendOtp(cfg, { challengeId: id, accountId: row.accountId, learnerId: row.learnerId,
-      branchId: row.branchId, email: row.email, code, expiresAt: row.expires_at });
-    await pool.query("UPDATE otp_challenges SET delivery_ref=$2 WHERE id=$1", [id, receipt.intentId]);
+    if (existing) {
+      const receipt = await sendOtp(cfg, { challengeId: id, accountId: existing.accountId, learnerId: existing.learnerId,
+        branchId: existing.branchId, email: existing.email, code, expiresAt: existing.expires_at });
+      await pool.query("UPDATE otp_challenges SET delivery_ref=$2 WHERE id=$1", [id, receipt.intentId]);
+      res.status(201).json({ data: { challengeId: id, deliveryRef: receipt.intentId, expiresAt: existing.expires_at } });
+      return;
+    }
+    const source = await confirmedSelfRegistrationByEmail(cfg, input.email);
+    if (!source) throw invalid();
+    const row = await tx(async c => {
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,4002))", [source.email]);
+      await c.query("DELETE FROM checkout_otp_challenges WHERE created_at<=clock_timestamp()-interval '15 minutes'");
+      otpBudget((await c.query(`SELECT count(*)::int AS count,
+        ceil(extract(epoch FROM min(created_at)+interval '15 minutes'-statement_timestamp()))::int AS retry_after
+        FROM checkout_otp_challenges WHERE email=$1 AND created_at>statement_timestamp()-interval '15 minutes'`, [source.email])).rows[0]);
+      return (await c.query(`INSERT INTO checkout_otp_challenges(id,enrollment_id,learner_id,branch_id,email,session_binding,code_hash)
+        VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING expires_at`, [id, source.enrollmentId, source.learnerId, source.branchId,
+        source.email, input.challengeSessionId, otpHash(auth.secret, id, code)])).rows[0];
+    });
+    const receipt = await sendOtp(cfg, { challengeId: id, accountId: source.learnerId, learnerId: source.learnerId,
+      branchId: source.branchId, email: source.email, code, expiresAt: row.expires_at });
+    await pool.query("UPDATE checkout_otp_challenges SET delivery_ref=$2 WHERE id=$1", [id, receipt.intentId]);
     res.status(201).json({ data: { challengeId: id, deliveryRef: receipt.intentId, expiresAt: row.expires_at } });
   });
   app.post("/api/v1/auth/otp/verify", async (req, res) => {
-    configured(); const input = VerifyOtp.parse(req.body);
-    const result = await tx(async c => {
+    const cfg = configured(); const input = VerifyOtp.parse(req.body);
+    const hasStandard = (await pool.query("SELECT 1 FROM otp_challenges WHERE id=$1", [input.challengeId])).rowCount;
+    if (!hasStandard) {
+      const pending = (await pool.query("SELECT email FROM checkout_otp_challenges WHERE id=$1", [input.challengeId])).rows[0];
+      if (!pending) throw invalid();
+      const source = await confirmedSelfRegistrationByEmail(cfg, pending.email);
+      if (!source) throw invalid();
+      const result = await tx(async c => {
+        await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,4002))", [source.email]);
+        const row = (await c.query("SELECT *,expires_at>clock_timestamp() AS valid FROM checkout_otp_challenges WHERE id=$1 FOR UPDATE", [input.challengeId])).rows[0];
+        if (!row?.valid || !row.delivery_ref || row.consumed_at || row.failures >= 5 || row.session_binding !== input.challengeSessionId ||
+          input.purpose !== "STUDENT_LOGIN" || row.email !== source.email) return null;
+        if (!timingSafeEqual(Buffer.from(row.code_hash, "hex"), Buffer.from(otpHash(auth.secret, input.challengeId, input.code), "hex"))) {
+          await c.query("UPDATE checkout_otp_challenges SET failures=failures+1 WHERE id=$1", [input.challengeId]);
+          return null;
+        }
+        const account = await activateCheckoutLearner(c, source);
+        await c.query("UPDATE checkout_otp_challenges SET consumed_at=clock_timestamp() WHERE id=$1", [input.challengeId]);
+        return issue(c, account);
+      });
+      if (!result) throw invalid(); res.json({ data: result }); return;
+    }
+    const verified = await tx(async c => {
       const account = (await c.query("SELECT a.* FROM accounts a JOIN otp_challenges o ON o.account_id=a.id WHERE o.id=$1 FOR UPDATE OF a", [input.challengeId])).rows[0];
       const row = (await c.query("SELECT *,expires_at>clock_timestamp() AS valid FROM otp_challenges WHERE id=$1 FOR UPDATE", [input.challengeId])).rows[0];
       if (!account || !account.active || account.role !== "student" || !row || !row.delivery_ref || row.consumed_at || !row.valid || row.failures >= 5 || row.session_binding !== input.challengeSessionId || row.purpose !== input.purpose) return null;
@@ -183,9 +254,23 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
         await audit(c, account.id, "otp.rejected", input.challengeId); return null;
       }
       await c.query("UPDATE otp_challenges SET consumed_at=clock_timestamp() WHERE id=$1", [input.challengeId]);
-      const tokens = await issue(c, account); await audit(c, account.id, "otp.consumed", input.challengeId); return tokens;
+      await audit(c, account.id, "otp.consumed", input.challengeId);
+      return account as Account;
     });
-    if (!result) throw invalid(); res.json({ data: result });
+    if (!verified) throw invalid();
+    let extra: z.infer<typeof checkoutLearner> | null = null;
+    try { extra = await confirmedSelfRegistrationByEmail(cfg, verified.email); } catch { /* keep normal login resilient */ }
+    const result = await tx(async c => {
+      let account = verified;
+      if (extra) {
+        try {
+          await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,4002))", [extra.email]);
+          account = await activateCheckoutLearner(c, extra);
+        } catch { /* ignore conflicting extra mapping; still sign in verified student */ }
+      }
+      return issue(c, account);
+    });
+    res.json({ data: result });
   });
   app.get("/internal/iam/otp/:id", async (req, res) => {
     const cfg = configured();

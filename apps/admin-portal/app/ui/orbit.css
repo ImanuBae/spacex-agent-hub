@@ -11,23 +11,27 @@
   aspect-ratio: 1;
   right: var(--orbit-right, 3%);
   top: var(--orbit-top, 5%);
-  opacity: var(--orbit-opacity, .72);
-  border: 1px solid #93d9ea4a;
+  opacity: var(--orbit-opacity, .78);
+  border: 1.5px solid var(--orbit-ring, rgba(96, 165, 250, 0.45));
   border-radius: 50%;
-  background:
-    radial-gradient(ellipse at 32% 14%, var(--orbit-light, #4b98b4), transparent 51%),
-    radial-gradient(ellipse at 38% 35%, var(--orbit-mid, #24477e), var(--orbit-dark, #090f27) 73%);
-  box-shadow: inset 10px 8px 28px #9fe2ff47;
+  background: radial-gradient(circle, var(--orbit-glow, rgba(59, 130, 246, 0.18)), transparent 68%);
+  box-shadow: 0 0 28px rgba(59, 130, 246, 0.22);
 }
 .orbit-art > span::after {
   content: "";
   position: absolute;
   inset: 29% -26%;
-  border: 1px solid var(--orbit-ring, #a5d9fb75);
-  outline: 1px solid var(--orbit-ring, #a5d9fb38);
+  border: 1px dashed var(--orbit-ring-gold, rgba(250, 204, 21, 0.42));
+  outline: 1px solid var(--orbit-ring, rgba(96, 165, 250, 0.22));
   outline-offset: 10px;
   border-radius: 50%;
   transform: rotate(-24deg);
+}
+.student-portal[data-theme="light"] .orbit-art > span {
+  --orbit-ring: rgba(29, 78, 216, 0.24);
+  --orbit-ring-gold: rgba(180, 83, 9, 0.30);
+  --orbit-glow: rgba(59, 130, 246, 0.10);
+  box-shadow: none;
 }
 .orbit-hero { position: relative; isolation: isolate; }
 @media (prefers-reduced-motion: no-preference) {
