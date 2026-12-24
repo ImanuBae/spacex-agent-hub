@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { Enrollment, LibraryCourse } from "../../lib/student-portal";
 import { classEvents, dayKey, practiceSchedules, scheduleFile } from "../../lib/student-portal";
 import { useLibrary, useSchedules, useStudentClock, useStudentResource } from "./portal-data";
@@ -9,6 +10,13 @@ import StudyCalendar from "./StudyCalendar";
 import { ResourceState, StudentEmpty, StudentHeading, StudentPanel } from "./StudentUI";
 
 export default function StudentCalendar() {
+  const params = useSearchParams();
+  const classId = params.get("class") ?? "";
+  const startsAt = params.get("startsAt") ?? "";
+  return <CalendarView key={JSON.stringify([classId, startsAt])} classId={classId} startsAt={startsAt} />;
+}
+
+function CalendarView({ classId, startsAt }: { classId: string; startsAt: string }) {
   const enrollments = useStudentResource<Enrollment[]>("student/enrollments");
   const library = useLibrary<LibraryCourse[]>();
   const { schedules, failed, retry } = useSchedules(enrollments.data);
@@ -16,7 +24,11 @@ export default function StudentCalendar() {
   const [grid, setGrid] = useState(true);
   const now = useStudentClock();
   const today = dayKey(new Date(now));
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const requestedStart = /^\d{4}-\d{2}-\d{2}T/.test(startsAt) ? Date.parse(startsAt) : NaN;
+  const hasTarget = Boolean(classId && Number.isFinite(requestedStart));
+  const [month, setMonth] = useState(() => (hasTarget ? dayKey(new Date(requestedStart)) : today).slice(0, 7));
+  const targetRow = useRef<HTMLElement>(null);
+  const focused = useRef(false);
   const [day, setDay] = useState("");
   const allSchedules = [...(schedules ?? []), ...practiceSchedules(library.data ?? [])];
   const events = classEvents(allSchedules.filter(item => !selection || item.classId === selection));
@@ -24,6 +36,14 @@ export default function StudentCalendar() {
   const nextMonth = next && dayKey(next.startsAt).slice(0, 7);
   const monthEvents = events.filter(event => dayKey(event.startsAt).startsWith(month));
   const view = grid ? monthEvents.filter(event => !day || dayKey(event.startsAt) === day) : events;
+  const target = hasTarget ? view.find(event => event.schedule.classId === classId && Date.parse(event.startsAt) === requestedStart) : undefined;
+  const targetVisible = Boolean(target);
+  useEffect(() => {
+    if (!focused.current && targetVisible && targetRow.current) {
+      targetRow.current.focus();
+      focused.current = true;
+    }
+  }, [targetVisible]);
   const [year, number] = month.split("-").map(Number);
   const first = new Date(Date.UTC(year, number - 1, 1));
   const offset = (first.getUTCDay() + 6) % 7;
@@ -77,7 +97,7 @@ export default function StudentCalendar() {
     </StudentPanel>}
     <StudentPanel className="sp-stack-panel" title={grid ? day ? `Buổi học ngày ${Number(day.slice(8))}/${number}` : "Buổi học trong tháng" : "Tất cả buổi học"}>
       {!loading && !view.length && <StudentEmpty icon="schedule" title={failed ? "Chưa tải được buổi học cho lựa chọn này" : "Chưa có buổi học trong khoảng này"} />}
-      {view.map(event => <ClassRow key={event.schedule.classId + event.startsAt} event={event} />)}
+      {view.map(event => <ClassRow key={event.schedule.classId + event.startsAt} event={event} focusedRef={event === target ? targetRow : undefined} />)}
     </StudentPanel>
   </>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Ref } from "react";
 import type { ClassEvent, Enrollment } from "../../lib/student-portal";
 import { classEvents, courseStatus, dayKey, offerFor, practiceSchedules, registrationCode } from "../../lib/student-portal";
 import { dateTime } from "../../lib/services/classes";
@@ -16,14 +17,15 @@ import type { StudyCourse } from "./StudentLearning";
 import { ResourceState, StudentEmpty, StudentHeading, StudentPanel } from "./StudentUI";
 import { useLibrary, useOffers, useSchedules, useStudentClock, useStudentResource } from "./portal-data";
 import "../khoa-hoc/courses.css";
+import "./student-next-parity.css";
 
-export function ClassRow({ event }: { event: ClassEvent }) {
+export function ClassRow({ event, focusedRef }: { event: ClassEvent; focusedRef?: Ref<HTMLElement> }) {
   const { schedule, startsAt, endsAt } = event;
   const href = schedule.practiceCourseCode ? `/student/hoc-lieu/${schedule.practiceCourseCode}` : `/student/khoa-hoc/${schedule.enrollmentId}#student-study`;
   const mode = schedule.mode === "practice" ? "Tự học" : schedule.mode === "online" ? "Trực tuyến" : schedule.roomName ?? "Tại phòng";
   const date = dayKey(startsAt);
   const clock = (value: string) => new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
-  return <article className="sp-class-row">
+  return <article className="sp-class-row" ref={focusedRef} tabIndex={focusedRef ? -1 : undefined} data-selected-session={focusedRef ? "true" : undefined}>
     <time className="sp-date-block" dateTime={startsAt}><strong>{date.slice(8)}</strong><span>Tháng {Number(date.slice(5, 7))}</span></time>
     <div><Link href={href}>{schedule.name}</Link>
       <p>{clock(startsAt)} – {clock(endsAt)} · {mode}</p>
@@ -50,20 +52,67 @@ export default function StudentDashboard() {
   const suggestions = catalog.filter(offer => offer.sellable && !enrolled.some(row => row.snapshot.courseId === offer.courseId))
     .filter((offer, index, rows) => rows.findIndex(row => row.courseId === offer.courseId) === index).slice(0, 2);
   const next = upcoming[0];
-  const first = [...lessons].sort((a, b) => (b.record?.at ?? 0) - (a.record?.at ?? 0))[0]?.course;
+  const first = lessons.filter(row => row.completed.length < row.course.lessonIds.length)
+    .sort((a, b) => (b.record?.at ?? 0) - (a.record?.at ?? 0))[0];
+  const lessonDetails = useLibrary<{ lessons: { id: string; title: string }[] }>(first?.course.courseCode, Boolean(first));
+  const availableLessons = lessonDetails.data?.lessons.filter(lesson => first?.course.lessonIds.includes(lesson.id) && !first.record?.lessons[lesson.id]?.completed);
+  const currentLesson = availableLessons?.find(lesson => lesson.id === first?.record?.last) ?? availableLessons?.[0];
+  const courseHref = first && currentLesson
+    ? `/student/hoc-lieu/${encodeURIComponent(first.course.courseCode)}/${encodeURIComponent(currentLesson.id)}` : undefined;
+  const nextScheduleHref = next
+    ? `/student/lich-hoc?${new URLSearchParams({ class: next.schedule.classId, startsAt: next.startsAt })}`
+    : "/student/lich-hoc";
   const total = lessons.reduce((count, row) => count + row.course.lessonIds.length, 0);
   const done = lessons.reduce((count, row) => count + row.completed.length, 0);
-  const today = new Date(now);
-  const day = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" }).format(today);
-  const scheduleLoading = !enrollments.error && (!enrollments.data || Boolean(active.length && !schedules.schedules));
+  const day = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" }).format(now);
+  const scheduleLoading = !enrollments.error && (!enrollments.data || (enrolled.some(row => row.currentEntitlement.state === "ACTIVE") && !schedules.schedules));
+  const loading = (!library.data && !library.error) || scheduleLoading;
+  const canExplore = Boolean(library.data && enrollments.data && !scheduleLoading && !schedules.failed && !enrollments.error);
+  const primaryTitle = first ? "Tiếp tục học" : next ? "Buổi học tiếp theo" : canExplore ? "Bắt đầu học" : "Việc tiếp theo";
 
-  return <>
+  return <div className="sp-screen05">
     <div className="sp-welcome orbit-hero"><OrbitArt />
-    <StudentHeading title={`Chào ${account.name || "bạn"}!`} subtitle={day}>
-      <Link className="sp-button" href="/student/thong-bao"><HubIcon name="bell" size={17} /> Thông báo</Link>
-      <Link className="sp-button sp-primary" href="/khoa-hoc">Khám phá khóa học <HubIcon name="arrow" size={17} /></Link>
-    </StudentHeading></div>
-    <div className="sp-stats">
+      <StudentHeading title={`Chào ${account.name || "bạn"}!`} subtitle={day}>
+        <Link className="sp-button" href="/student/thong-bao"><HubIcon name="bell" size={17} /> Thông báo</Link>
+        {first && <Link className="sp-button" href="/khoa-hoc">Khám phá khóa học <HubIcon name="arrow" size={17} /></Link>}
+      </StudentHeading>
+    </div>
+
+    <StudyToday />
+    <div className="sp-dashboard">
+      <StudentPanel title={primaryTitle} className="sp-span-8 sp-continue" href={first ? "/student/khoa-hoc" : undefined} label="Khóa học của tôi">
+        {(!first && !next) && <ResourceState error={library.error} retry={library.reload} loading={loading && !enrollments.error} />}
+        {!first && !next && !canExplore && !loading && !library.error &&
+          <p>Chưa xác định được buổi tiếp theo. Bạn có thể thử tải lại ở mục Lịch sắp tới.</p>}
+        {(first || next || canExplore) && <div className="sp-continue-body">
+          <div>
+            <h3>{first?.course.courseName ?? next?.schedule.name ?? "Khám phá khóa học phù hợp"}</h3>
+            {first && <CourseRatingBadge average={first.course.ratingAverage} count={first.course.ratingCount} compact />}
+            {first ? <>
+              {currentLesson && <p>{currentLesson.title}</p>}
+              <div className="sp-continue-progress">
+                <p>{first.completed.length}/{first.course.lessonIds.length} bài đã học xong</p>
+                <progress value={first.completed.length} max={first.course.lessonIds.length} aria-label="Tiến độ khóa học này" />
+              </div>
+            </> : <p>{next ? dateTime(next.startsAt) : "Chọn chương trình học và lịch khai giảng phù hợp với bạn."}</p>}
+            {(!first || courseHref) && <Link data-testid="student-next" className="sp-button sp-primary" href={courseHref ?? (next ? nextScheduleHref : "/khoa-hoc")}>
+              {first ? (first.record?.last || first.completed.length ? "Tiếp tục học" : "Bắt đầu học") : next ? "Xem lịch" : "Khám phá khóa học"} <HubIcon name="arrow" size={16} />
+            </Link>}
+            {first && !courseHref && <>
+              <ResourceState error={lessonDetails.error} retry={lessonDetails.reload} loading={!lessonDetails.data} label="Đang kiểm tra bài học có thể mở…" />
+              {lessonDetails.data && <p>Chưa có bài học tiếp theo. <Link className="sp-text-link" href="/student/hoc-lieu">Xem học liệu</Link></p>}
+            </>}
+          </div>
+          {(first || (!next && suggestions[0])) && <CourseCover code={first?.course.courseCode ?? suggestions[0].courseCode} />}
+        </div>}
+      </StudentPanel>
+      <StudentPanel title="Lịch sắp tới" className="sp-span-4 sp-upcoming" href={nextScheduleHref} label="Xem lịch">
+        <ResourceState error={enrollments.error} retry={enrollments.reload} loading={scheduleLoading} />
+        {schedules.failed > 0 && <ResourceState error={new Error("Một số lịch lớp chưa tải được.")} retry={schedules.retry} />}
+        {upcoming.slice(0, 2).map(event => <ClassRow key={event.schedule.classId + event.startsAt} event={event} />)}
+        {!scheduleLoading && !enrollments.error && !schedules.failed && !upcoming.length && <StudentEmpty icon="schedule" title="Chưa có buổi học sắp tới" />}
+      </StudentPanel>
+      <section className="sp-span-12 sp-stats sp-screen05-stats" aria-label="Tóm tắt tình trạng học tập">
       {[
         ["Đang tham gia", enrollments.data ? active.length : "—", "/student/khoa-hoc", "courses"],
         ["Đã hoàn thành", complete.length || "—", "/student/tien-do", "progress"],
@@ -73,31 +122,7 @@ export default function StudentDashboard() {
       ].map(([label, value, href, icon]) => <Link className="sp-stat" href={String(href)} key={label}>
         <span><HubIcon name={String(icon)} size={16} />{label}</span><strong>{value}</strong>
       </Link>)}
-    </div>
-
-    <StudyToday />
-    <div className="sp-dashboard">
-      <StudentPanel title="Tiếp tục học" className="sp-span-8 sp-continue" href="/student/khoa-hoc" label="Khóa học của tôi">
-        <ResourceState error={library.error} retry={library.reload} loading={!library.data && !next} />
-        <div className="sp-continue-body">
-          <div>
-            <p className="sp-muted">{first ? "Học liệu của bạn" : next ? "Buổi học tiếp theo" : "Bắt đầu từ danh mục khóa học"}</p>
-            <h3>{first?.courseName ?? next?.schedule.name ?? "Bạn muốn học kỹ năng nào tiếp theo?"}</h3>
-            {first && <CourseRatingBadge average={first.ratingAverage} count={first.ratingCount} compact />}
-            <p>{first ? first.goal : next ? dateTime(next.startsAt) : "Xem chương trình học và chọn lịch khai giảng phù hợp."}</p>
-            <Link className="sp-button sp-primary" href={first ? `/student/hoc-lieu/${first.courseCode}` : next ? "/student/lich-hoc" : "/khoa-hoc"}>
-              {first ? "Mở bài học" : next ? "Xem lịch học" : "Xem danh mục"} <HubIcon name="arrow" size={16} />
-            </Link>
-          </div>
-          {(first || suggestions[0]) && <CourseCover code={first?.courseCode ?? suggestions[0].courseCode} />}
-        </div>
-      </StudentPanel>
-      <StudentPanel title="Lịch sắp tới" className="sp-span-4" href="/student/lich-hoc" label="Xem lịch">
-        <ResourceState error={enrollments.error} retry={enrollments.reload} loading={scheduleLoading} />
-        {schedules.failed > 0 && <ResourceState error={new Error("Một số lịch lớp chưa tải được.")} retry={schedules.retry} />}
-        {upcoming.slice(0, 2).map(event => <ClassRow key={event.schedule.classId + event.startsAt} event={event} />)}
-        {!scheduleLoading && !enrollments.error && !schedules.failed && !upcoming.length && <StudentEmpty icon="schedule" title="Chưa có buổi học sắp tới" />}
-      </StudentPanel>
+      </section>
       <StudentPanel title="Khóa học gần đây" className="sp-span-8" href="/student/khoa-hoc">
         <ResourceState error={enrollments.error} retry={enrollments.reload} loading={!enrollments.data} />
         {enrollments.data?.length === 0 && <StudentEmpty icon="courses" title="Bạn chưa đăng ký khóa học nào" />}
@@ -138,5 +163,5 @@ export default function StudentDashboard() {
       </StudentPanel>
       <div className="sp-span-12"><Link className="sp-text-link" href="/student/yeu-cau">Yêu cầu điều chỉnh và lời mời vào lớp <HubIcon name="arrow" size={16} /></Link></div>
     </div>
-  </>;
+  </div>;
 }

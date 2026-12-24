@@ -1,0 +1,51 @@
+.sp-screen05 .sp-welcome {
+  margin-block-end: 16px;
+  padding: clamp(14px, 2vw, 24px);
+  background: var(--hub-panel);
+}
+.student-portal[data-theme="dark"] .sp-screen05 .sp-welcome { --orbit-opacity: .27; }
+.sp-screen05 .sp-dashboard {
+  gap: clamp(12px, 1.8vw, 20px);
+}
+.sp-screen05 .sp-panel { padding: clamp(14px, 2vw, 24px); }
+.sp-screen05 :is(.sp-continue, .sp-upcoming) .sp-panel-head h2 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.sp-screen05 .sp-continue {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--hub-accent) 7%, var(--hub-panel)), var(--hub-panel) 64%);
+  border-color: color-mix(in srgb, var(--hub-accent) 35%, var(--hub-line));
+}
+.sp-screen05 .sp-continue-body { align-items: center; }
+.sp-screen05 .sp-continue-body p { color: var(--hub-muted); }
+.sp-screen05 .sp-continue-progress { margin-block: 8px 4px; max-width: 285px; }
+.sp-screen05 .sp-continue-progress progress { height: 6px; }
+.sp-screen05 .sp-button { min-height: 44px; }
+.sp-screen05 .sp-screen05-stats {
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+}
+.sp-screen05 .sp-screen05-stats strong { font-size: clamp(19px, 2vw, 27px); }
+.sp-class-row[data-selected-session="true"] {
+  background: var(--sp-active);
+  border-radius: 8px;
+  padding-inline: 8px;
+  scroll-margin-block: 20px;
+}
+.sp-class-row[data-selected-session="true"]:focus {
+  outline: 2px solid var(--hub-accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 760px) {
+  .sp-screen05 .sp-continue .sp-panel-head { margin-block-end: 8px; }
+  .sp-screen05 .sp-welcome .sp-actions { display: none; }
+  .sp-screen05 .sp-welcome { padding-block: 10px; margin-block-end: 10px; }
+  .sp-screen05 .sp-welcome .sp-heading p { margin-top: 4px; }
+  .sp-screen05 .sp-continue-body .course-cover { display: none; }
+}
+
+@media (max-width: 640px) {
+  .sp-screen05 .sp-screen05-stats { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 7px; }
+  .sp-screen05 .sp-screen05-stats .sp-stat { padding: 8px; }
+}

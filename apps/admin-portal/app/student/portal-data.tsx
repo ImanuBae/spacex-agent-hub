@@ -81,17 +81,18 @@ export async function library<T>(course?: string, signal?: AbortSignal) {
   return body.data as T;
 }
 
-export function useLibrary<T>(course?: string) {
+export function useLibrary<T>(course?: string, enabled = true) {
   const [result, setResult] = useState<{ course?: string; data?: T; error?: unknown }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     void library<T>(course, controller.signal).then(
       data => { if (!controller.signal.aborted) setResult({ course, data }); },
       error => { if (!controller.signal.aborted) setResult({ course, error }); },
     );
     return () => controller.abort();
-  }, [course, attempt]);
-  const current = result?.course === course ? result : undefined;
+  }, [course, attempt, enabled]);
+  const current = enabled && result?.course === course ? result : undefined;
   return { data: current?.data, error: current?.error, reload: () => setAttempt(n => n + 1) };
 }
