@@ -91,20 +91,39 @@ describe.skipIf(!url)("durable messaging (isolated PostgreSQL)", () => {
   it.skipIf(!process.env.RABBITMQ_TEST_URL)("round-trips outbox → real RabbitMQ → inbox with one SQL effect", async () => {
     const brokerUrl = process.env.RABBITMQ_TEST_URL!, e = await enqueue();
     const queue = `test.reliable.${randomUUID()}`, consumer = queue;
-    const broker = await connectBroker(brokerUrl, () => undefined), raw = await amqp.connect(brokerUrl), channel = await raw.createChannel();
+    const errors: Error[] = [];
+    const broker = await connectBroker(brokerUrl, error => errors.push(error)), raw = await amqp.connect(brokerUrl), channel = await raw.createChannel();
     let cancel: (() => Promise<unknown>) | undefined;
+    let committedDeliveries = 0, resolveBoth!: () => void;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const bothCommitted = new Promise<void>(resolve => { resolveBoth = resolve; });
     try {
-      cancel = await broker.subscribe(queue, e.type, input => receiveEvent(pool, consumer, input));
-      await dispatchOutbox(pool, input => broker.publish(input));
+      cancel = await broker.subscribe(queue, e.type, async input => {
+        expect(input.id).toBe(e.id);
+        await receiveEvent(pool, consumer, input);
+        if (++committedDeliveries === 2) resolveBoth();
+      });
+      expect(await dispatchOutbox(pool, input => broker.publish(input))).toBe(1);
       await broker.publish(e); // duplicate transport delivery
-      for (let i = 0; i < 100; i++) {
-        if ((await pool.query("SELECT 1 FROM event_inbox WHERE consumer=$1 AND id=$2", [consumer, e.id])).rowCount) break;
-        await new Promise(resolve => setTimeout(resolve, 30));
-      }
+      // A visible inbox row proves only the first commit. The duplicate upsert
+      // can lock that row, so an independent SKIP LOCKED worker may return 0.
+      // Synchronize on both durable delivery completions, not row visibility.
+      await Promise.race([bothCommitted, new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new Error("Two durable broker deliveries did not complete")), 5000);
+      })]);
+      expect(committedDeliveries).toBe(2);
+      expect(errors).toEqual([]);
+      expect((await pool.query("SELECT status,attempts FROM event_inbox WHERE consumer=$1 AND id=$2", [consumer, e.id])).rows)
+        .toEqual([{ status: "PENDING", attempts: 0 }]);
       const handler = async (c: pg.PoolClient, input: EventEnvelope) => { await c.query("INSERT INTO effects VALUES($1,1)", [input.id]); };
       expect(await processInbox(pool, consumer, handler)).toBe(1);
       expect(await processInbox(pool, consumer, handler)).toBe(0);
+      expect((await pool.query("SELECT status,attempts FROM event_inbox WHERE consumer=$1 AND id=$2", [consumer, e.id])).rows)
+        .toEqual([{ status: "DONE", attempts: 0 }]);
+      expect((await pool.query("SELECT count(*)::int AS n FROM effects WHERE event_id=$1", [e.id])).rows[0].n).toBe(1);
+      expect((await channel.checkQueue(`${queue}.dead`)).messageCount).toBe(0);
     } finally {
+      clearTimeout(deadline);
       await cancel?.(); await broker.close();
       await channel.deleteQueue(queue); await channel.deleteQueue(`${queue}.dead`);
       await channel.close(); await raw.close();
