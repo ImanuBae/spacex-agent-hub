@@ -66,7 +66,7 @@ export default function Landing() {
       <header className="relay-shell relay-header">
         <Brand showBadge />
         <nav className="relay-nav" aria-label="Điều hướng chính">
-          <a href="#courses">Khóa học</a>
+          <Link href="/khoa-hoc">Khóa học</Link>
           <a href="#roadmap">Lộ trình</a>
           <a href="#contact">Liên hệ</a>
         </nav>
@@ -80,7 +80,7 @@ export default function Landing() {
             </h1>
             <p>Khám phá khóa học trực tuyến và tại TP.HCM. Xem lộ trình, học phí và nội dung từng khóa.</p>
             <div className="relay-actions">
-              <a className="relay-button relay-primary" href="#courses">Xem khóa học</a>
+              <Link className="relay-button relay-primary" href="/khoa-hoc">Xem khóa học</Link>
               <a className="relay-button relay-secondary" href="#roadmap"><RelayIcon name="route" /> Lộ trình 3D</a>
             </div>
             <span className="relay-label relay-muted">Trực tuyến &amp; TP.HCM · Có khóa dành cho người mới</span>
@@ -127,14 +127,14 @@ export default function Landing() {
           </div>
           <div>
             <h2 className="relay-label relay-accent">NGHIỆP VỤ</h2>
-            <a href="#courses">Khóa &amp; gói học</a>
+            <Link href="/khoa-hoc">Khóa &amp; gói học</Link>
             <a href="#roadmap">Lộ trình học</a>
           </div>
           <div>
             <h2 className="relay-label relay-accent">LỘ TRÌNH</h2>
             <Link href="/chat">AI hỗ trợ</Link>
             <a href="#solutions">Hội thoại &amp; CRM</a>
-            <a href="#courses">Đăng ký &amp; thanh toán</a>
+            <Link href="/khoa-hoc">Đăng ký &amp; thanh toán</Link>
           </div>
           <div>
             <h2 className="relay-label relay-accent">TRUY CẬP</h2>
