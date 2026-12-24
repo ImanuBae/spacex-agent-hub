@@ -5,7 +5,7 @@ import {
   type CurriculumModule, type LearningProgress, type StudyDay, type StudyGrant, type StudySettings,
 } from "@spacex/contracts";
 import { key, localTime, schedule, shift, type Course, type Ref } from "./study-schedule.js";
-import { recordSuggestionOutcomes } from "./study-rules.js";
+import { mappedStudyReviewLesson, recordSuggestionOutcomes } from "./study-rules.js";
 
 export type Plan = {
   id: string; version: number; settings: StudySettings; paused: boolean; grants: StudyGrant[];
@@ -59,8 +59,13 @@ async function loadCourses(client: PoolClient, account: string, grants: StudyGra
     const legacySkills: Record<string, string[]> = { lists: ["python.list.index"], loops: ["python.condition"], csv: ["python.csv"] };
     const lessons = [...legacy.map(l => ({ ...l, skills: legacySkills[l.id] })), ...(modules ?? []).flatMap(m => m.lessons)].map(({ id, title, skills }) =>
       ({ id, title, skills, done: !!progress?.lessons[id]?.completed }));
-    const { rows: reviews } = await client.query<{ id: string; lessonId: string; after: string }>(
-      'SELECT id,lesson_id AS "lessonId",after_day::text AS after FROM study_reviews WHERE account_id=$1 AND course_id=$2 AND completed=false', [account, c.id]);
+    const { rows } = await client.query<{ id: string; lessonId: string; after: string; skill: string | null }>(
+      `SELECT r.id,r.lesson_id AS "lessonId",r.after_day::text AS after,s.suggestion->'review'->>'skill' AS skill
+      FROM study_reviews r JOIN study_suggestions s ON s.id=r.suggestion_id AND s.account_id=r.account_id
+      WHERE r.account_id=$1 AND r.course_id=$2 AND r.completed=false`, [account, c.id]);
+    // Historical rollover is not retroactively evaluated against today's skill metadata.
+    const reviews = (asOf ? rows : rows.filter(r => r.skill && mappedStudyReviewLesson({ ...c, lessons }, r.skill, r.lessonId)))
+      .map(({ id, lessonId, after }) => ({ id, lessonId, after }));
     courses.push({ ...c, lessons, grant, reviews, expiresAt: grant.expiresAt });
   }
   return courses;
@@ -72,12 +77,15 @@ export async function saveDay(client: PoolClient, account: string, day: StudyDay
   [account, day.day, day]);
 }
 
-function reconcile(day: StudyDay, courses: Course[]) {
+function reconcile(day: StudyDay, courses: Course[], selected?: readonly string[]) {
   for (const item of day.items) {
     if (item.exempt || item.done) continue;
     const course = courses.find(c => c.id === item.courseId);
     if (!course) item.exempt = "access";
     else if (!course.lessons.some(l => l.id === item.lessonId)) item.exempt = "removed";
+    else if (selected && item.kind === "review" &&
+      (!selected.includes(course.id) || !course.reviews?.some(r => r.id === item.reviewId && r.lessonId === item.lessonId)))
+      item.exempt = "removed";
   }
   for (const c of courses) {
     if (day.cumulative[c.id]) day.cumulative[c.id].actual = c.lessons.filter(l => l.done).length;
@@ -112,7 +120,7 @@ export async function advance(client: PoolClient, account: string, fresh?: Study
   const last = days.at(-1);
   if (last && !last.closed && last.day === today) {
     const before = JSON.stringify(last);
-    reconcile(last, courses);
+    reconcile(last, courses, plan.settings.courseIds);
     if (JSON.stringify(last) !== before) await saveDay(client, account, last);
   }
   let next = plan.next;
@@ -130,7 +138,7 @@ export async function advance(client: PoolClient, account: string, fresh?: Study
       day = newDay(plan, next, initial, days);
       days.push(day);
     }
-    reconcile(day, active);
+    reconcile(day, active, past ? undefined : plan.settings.courseIds);
     if (past) {
       day.closed = true;
       const missing = day.items.filter(i => !i.exempt && !i.done).length;

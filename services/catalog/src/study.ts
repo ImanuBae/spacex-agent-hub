@@ -4,7 +4,7 @@ import { HttpError } from "@spacex/http";
 import type { StudyCommand, StudyGrant, StudyPreview, StudyView } from "@spacex/contracts";
 import { advance, event, newDay, saveDay, type State } from "./study-days.js";
 import { key, localTime, schedule, shift, valid } from "./study-schedule.js";
-import { suggestion } from "./study-rules.js";
+import { currentStudyReview, suggestion } from "./study-rules.js";
 
 const stale = () => new HttpError(409, "PLAN_CHANGED", "Lịch hoặc tiến độ đã thay đổi. Hãy tải lại và xem trước lịch mới.");
 const denied = () => new HttpError(403, "COURSE_NOT_GRANTED", "Bạn không còn quyền học khóa này.");
@@ -121,7 +121,7 @@ export async function study(client: PoolClient, account: string, grants: StudyGr
       await configure(client, state, { kind: "save", version: old.version, settings, preview: preview!.preview! });
     } else if (command.accept && proposal.kind === "review") {
       const review = proposal.review;
-      if (!courses.some(c => c.id === review.courseId && c.lessons.some(l => l.id === review.lessonId && l.done))) throw denied();
+      if (!currentStudyReview(courses, old.settings.courseIds, review)) throw denied();
       const { rows: [queued] } = await client.query("INSERT INTO study_reviews(account_id,course_id,lesson_id,after_day,suggestion_id) VALUES($1,$2,$3,$4,$5) RETURNING id",
         [account, review.courseId, review.lessonId, shift(today), command.id]);
       const course = courses.find(c => c.id === review.courseId)!;
@@ -135,6 +135,12 @@ export async function study(client: PoolClient, account: string, grants: StudyGr
   } else if (command.kind === "review") {
     const current = days.at(-1), item = current?.items.find(i => i.id === command.itemId && i.kind === "review" && !i.exempt);
     if (!current || current.closed || !item?.reviewId) throw stale();
+    const { rows: [review] } = await client.query<{ courseId: string; lessonId: string; skill: string }>(
+      `SELECT r.course_id AS "courseId",r.lesson_id AS "lessonId",s.suggestion->'review'->>'skill' AS skill
+      FROM study_reviews r JOIN study_suggestions s ON s.id=r.suggestion_id AND s.account_id=r.account_id
+      WHERE r.account_id=$1 AND r.id=$2 AND r.course_id=$3 AND r.lesson_id=$4`,
+      [account, item.reviewId, item.courseId, item.lessonId]);
+    if (!currentStudyReview(courses, old?.settings.courseIds ?? [], review)) throw denied();
     item.done = command.completed;
     await saveDay(client, account, current);
     await client.query("UPDATE study_reviews SET completed=$3 WHERE account_id=$1 AND id=$2", [account, item.reviewId, command.completed]);

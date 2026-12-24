@@ -48,7 +48,21 @@ export async function searchPublicOffers(pool: Pool, { query, branchId, budget, 
                 EXISTS (SELECT 1 FROM jsonb_array_elements_text(
                     coalesce(learning->'aliases','[]'::jsonb) || coalesce(learning->'skills','[]'::jsonb)
                 ) AS labels(label) WHERE ${foldSql("label")}=$4) AS exact_label,
-                ($4<>'' AND strpos(' '||meta_key||' ',' '||$4||' ')>0) AS exact_meta,
+                ($4<>'' AND EXISTS (
+                    SELECT 1 FROM (
+                        SELECT item #>> '{}' AS label FROM jsonb_array_elements(
+                            CASE WHEN jsonb_typeof(learning->'aliases')='array' THEN learning->'aliases' ELSE '[]'::jsonb END ||
+                            CASE WHEN jsonb_typeof(learning->'skills')='array' THEN learning->'skills' ELSE '[]'::jsonb END ||
+                            CASE WHEN jsonb_typeof(learning->'audience')='array' THEN learning->'audience' ELSE '[]'::jsonb END
+                        ) AS labels(item) WHERE jsonb_typeof(item)='string'
+                        UNION ALL
+                        SELECT track->>'name' FROM jsonb_array_elements(
+                            CASE WHEN jsonb_typeof(learning->'tracks')='array' THEN learning->'tracks' ELSE '[]'::jsonb END
+                        ) AS tracks(track) WHERE jsonb_typeof(track->'name')='string'
+                        UNION ALL SELECT level::text
+                    ) AS meta_labels(label)
+                    WHERE strpos(' '||${foldSql("label")}||' ',' '||$4||' ')>0
+                )) AS exact_meta,
                 ($6<>'' AND $6=field_key) AS exact_field
             FROM documents CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE strpos(' '||title_key||' ',' '||term||' ')>0) AS title_hits,

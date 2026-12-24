@@ -28,6 +28,9 @@ export function schedule(settings: StudySettings, courses: Course[], from: strin
   const queue: StudyItem[] = [];
   const expires = new Map<string, string>();
   for (const c of ordered) {
+    const hours = c.learning?.hours;
+    if (c.lessons.some(lesson => !lesson.done) && (hours === undefined || !Number.isFinite(hours) || hours <= 0))
+      warnings.add(`${c.name} chưa có dữ liệu thời lượng khóa học. Lịch vẫn tính theo số bài/ngày.`);
     for (const code of c.learning?.prerequisites ?? []) {
       if (!ordered.slice(0, ordered.indexOf(c)).some(p => p.code === code) &&
           !courses.some(p => p.code === code && p.lessons.length && p.lessons.every(l => l.done)))

@@ -2,9 +2,21 @@ import type { PoolClient } from "pg";
 import { HttpError } from "@spacex/http";
 import type { StudyDay, StudySuggestion } from "@spacex/contracts";
 import type { State } from "./study-days.js";
-import { schedule, shift, valid } from "./study-schedule.js";
+import { schedule, shift, valid, type Course } from "./study-schedule.js";
 
 type Choice = Pick<StudySuggestion, "kind" | "reason" | "limit" | "review" | "evidence" | "attempts">;
+// A review is useful only while its exact completed lesson still teaches the skill.
+export function mappedStudyReviewLesson(course: Pick<Course, "learning" | "lessons">, skill: string, lessonId?: string) {
+  if (!skill || (course.learning?.skills && !course.learning.skills.includes(skill))) return;
+  return course.lessons.find(l => (lessonId === undefined || l.id === lessonId) && l.done && l.skills?.includes(skill));
+}
+
+export function currentStudyReview(courses: Course[], selected: readonly string[], review: StudySuggestion["review"]) {
+  if (!review || !selected.includes(review.courseId)) return false;
+  const course = courses.find(c => c.id === review.courseId);
+  return !!course && !!mappedStudyReviewLesson(course, review.skill, review.lessonId);
+}
+
 export function paceRule(days: StudyDay[], limit: number, remaining: number, hasDebt = true): Choice | undefined {
   if (!remaining) return;
   const recent = days.filter(d => d.closed && !d.paused && valid(d).length).slice(-7);
@@ -35,7 +47,8 @@ export async function suggestion(client: PoolClient, state: State): Promise<Stud
   await client.query("UPDATE study_suggestions SET status='expired',decided_at=clock_timestamp() WHERE account_id=$1 AND status='pending' AND (plan_version<>$2 OR (source='rule' AND period<>$3))", [account, plan.version, period]);
   const { rows: [pending] } = await client.query("SELECT id,suggestion,plan_version FROM study_suggestions WHERE account_id=$1 AND status='pending' ORDER BY created_at DESC LIMIT 1", [account]);
   await recordSuggestionOutcomes(client, state);
-  if (pending) return { ...pending.suggestion, id: pending.id, version: pending.plan_version };
+  if (pending && (pending.suggestion.kind !== "review" ||
+      currentStudyReview(courses, plan.settings.courseIds, pending.suggestion.review))) return { ...pending.suggestion, id: pending.id, version: pending.plan_version };
   if ((await client.query("SELECT 1 FROM study_suggestions WHERE account_id=$1 AND period=$2", [account, period])).rowCount) return;
   const remaining = courses.filter(c => plan.settings.courseIds.includes(c.id)).reduce((n, c) => n + c.lessons.filter(l => !l.done).length, 0);
   const hasDebt = history.some(d => valid(d).some(i => !i.done && courses.some(c => c.id === i.courseId &&
@@ -52,7 +65,7 @@ export async function suggestion(client: PoolClient, state: State): Promise<Stud
       type Answer = { skill?: string; correct: boolean };
       const wrong = pair.map(a => (a.payload.questions as Answer[]).filter(q => !q.correct && q.skill).map(q => q.skill!));
       const skill = wrong[0].find(s => wrong[1].includes(s));
-      const lesson = skill && c.lessons.find(l => l.done && l.skills?.includes(skill));
+      const lesson = skill && mappedStudyReviewLesson(c, skill);
       if (!lesson) continue;
       choice = { kind: "review", review: { courseId: c.id, lessonId: lesson.id, skill: skill! },
         attempts: pair.map(a => a.id),
