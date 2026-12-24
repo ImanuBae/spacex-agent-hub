@@ -8,21 +8,19 @@ export function registerPaymentInsights(app: Express, pool: Pool, auth: AuthConf
     await verifyReportingMachine(auth, bearer(req.get("authorization")), "payment");
     const { start, end } = InsightsFilter.parse(req.query);
     const { rows } = await pool.query(`WITH movements AS (
-      SELECT l.id,p.enrollment_id,p.branch_id,l.received_at AS at,
-        CASE WHEN p.snapshot ? 'onlineCheckout' THEN a.amount ELSE l.amount END AS received,0::bigint AS refunded,
+      SELECT l.id::text || ':' || p.id::text AS id,p.enrollment_id,p.branch_id,l.received_at AS at,a.amount AS received,0::bigint AS refunded,
         CASE WHEN l.provider='SEPAY' THEN 'live' ELSE 'synthetic' END AS dataset
-      FROM payment_ledger l LEFT JOIN payment_allocations a ON a.ledger_id=l.id
-      LEFT JOIN payment_requests p ON p.id=a.payment_id
+      FROM payment_ledger l JOIN payment_allocations a ON a.ledger_id=l.id
+      JOIN payment_requests p ON p.id=a.payment_id
       UNION ALL
-      SELECT l.id,NULL::uuid,NULL::uuid,l.received_at,l.amount-a.amount,0::bigint,
+      SELECT l.id::text || ':unassigned',NULL::uuid,NULL::uuid,l.received_at,
+        l.amount-coalesce(a.allocated,0),0::bigint,
         CASE WHEN l.provider='SEPAY' THEN 'live' ELSE 'synthetic' END
-      FROM payment_ledger l JOIN LATERAL (
-        SELECT sum(allocated.amount)::bigint AS amount FROM payment_allocations allocated
-          JOIN payment_requests member ON member.id=allocated.payment_id
-          WHERE allocated.ledger_id=l.id AND member.snapshot ? 'onlineCheckout'
-      ) a ON true WHERE l.amount>a.amount
+      FROM payment_ledger l LEFT JOIN LATERAL (
+        SELECT sum(amount) AS allocated FROM payment_allocations WHERE ledger_id=l.id
+      ) a ON true WHERE l.amount>coalesce(a.allocated,0)
       UNION ALL
-      SELECT x.id,a.enrollment_id,a.branch_id,x.created_at,
+      SELECT x.id::text,a.enrollment_id,a.branch_id,x.created_at,
         CASE WHEN x.direction='CHARGE' THEN x.amount ELSE 0 END,
         CASE WHEN x.direction<>'CHARGE' THEN x.amount ELSE 0 END,'synthetic'
       FROM synthetic_payment_executions x JOIN payment_adjustments a ON a.id=x.adjustment_id
