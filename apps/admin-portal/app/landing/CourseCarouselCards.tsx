@@ -119,7 +119,7 @@ export default function CourseCarouselCards({ courses }: { courses: PublicOffer[
     return (
       <ul className="course-carousel-list" aria-label={duplicate ? undefined : "Khóa học công khai"} ref={duplicate ? repeat : list} aria-hidden={duplicate || undefined} role="list">
         {courses.map((offers, index) => {
-          const { courseId, courseCode, courseName, level, sessionCount, deliveryModes, ratingAverage, ratingCount } = offers[0];
+          const { courseId, courseCode, courseName, level, sessionCount, deliveryModes, ratingAverage, ratingCount } = offers.find(offer => offer.selfStudy) ?? offers[0];
           const priced = offers.filter(showsPrice);
           const fee = priced.length
             ? (offers.length > 1 ? "Từ " : "") + money(Math.min(...priced.map(offer => offer.priceVnd)))

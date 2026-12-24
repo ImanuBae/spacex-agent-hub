@@ -118,7 +118,7 @@ export function createEnrollmentApp(pool: Pool, auth: AuthConfig, config: Enroll
         const cls=await api(config.classUrl,`/api/v1/classes/${input.classId}`,token);checkBranch(u,people.branchId);
         if(cls.branchId!==people.branchId||cls.packageId!==input.packageId||cls.status!=="OPEN")throw conflict("CLASS_NOT_SELLABLE");
         const quote=await api(config.catalogUrl,`/api/v1/packages/${input.packageId}/quote`,token);
-        if(quote.courseId!==cls.courseId||quote.sessionCount!==cls.sessions.length||!Number.isSafeInteger(quote.priceVnd)||quote.priceVnd<=0)throw conflict("QUOTE_MISMATCH");
+        if(quote.courseId!==cls.courseId||quote.sessionCount!==(cls.selfPaced?cls.sessionCount:cls.sessions.length)||!Number.isSafeInteger(quote.priceVnd)||quote.priceVnd<=0)throw conflict("QUOTE_MISMATCH");
         const snapshot={...input,classVersion:cls.version,actorId:u.sub,branchId:people.branchId,amountDue:quote.priceVnd,currency:"VND",quoteId:quoteVersion(quote),quoteVersion:quoteVersion(quote),policyVersion:`${quote.courseVersion}:${quote.packageVersion}`,termsVersion,terms,quote,crm:people};
         await iamRequest(auth.identityUrl,"/api/v1/auth/introspect",token,{});
         const r=(await c.query("INSERT INTO confirmations(id,enrollment_id,actor_id,session_id,branch_id,snapshot,payload,operation_key,event_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[randomUUID(),randomUUID(),u.sub,u.sid,people.branchId,snapshot,input,key,randomUUID()])).rows[0];

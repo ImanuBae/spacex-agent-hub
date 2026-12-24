@@ -34,7 +34,7 @@ export async function searchPublicOffers(pool: Pool, { query, branchId, budget, 
             WHERE ($7::text[] IS NULL OR c.code=ANY($7)) AND ($8::text IS NULL OR $8=ANY(c.delivery_modes)) AND ${listedOffer} AND (cardinality(c.branch_ids)=0 OR $1::uuid=ANY(c.branch_ids))
         ), eligible AS (
             SELECT DISTINCT ON ("courseId") * FROM visible
-            WHERE $2::bigint IS NULL OR ($9>3 AND "courseCode" LIKE 'OER-%') OR (sellable AND CASE WHEN $3 THEN "priceVnd"<$2 ELSE "priceVnd"<=$2 END)
+            WHERE $2::bigint IS NULL OR ($9>3 AND "courseCode" LIKE 'OER-%' AND NOT sellable) OR (sellable AND CASE WHEN $3 THEN "priceVnd"<$2 ELSE "priceVnd"<=$2 END)
             ORDER BY "courseId",sellable DESC,"priceVnd","packageId"
         ), documents AS (
             SELECT eligible.*,${foldSql('"courseName"')} AS title_key,${foldSql("goal")} AS goal_key,

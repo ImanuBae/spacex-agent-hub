@@ -2,20 +2,16 @@
   "version": "7",
   "dialect": "postgresql",
   "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1792334619118,
-      "tag": "0000_exotic_tomas",
-      "breakpoints": true
-    },
+    { "idx": 0, "version": "7", "when": 1792334619118, "tag": "0000_exotic_tomas", "breakpoints": true },
     { "idx": 1, "version": "7", "when": 1793610000000, "tag": "0001_offer_history", "breakpoints": true },
     { "idx": 2, "version": "7", "when": 1793700000000, "tag": "0002_policy_text", "breakpoints": true },
     { "idx": 3, "version": "7", "when": 1795824000000, "tag": "0003_learning", "breakpoints": true },
     { "idx": 4, "version": "7", "when": 1797379200000, "tag": "0004_course_field", "breakpoints": true },
-    { "idx": 5, "version": "7", "when": 1797520400000, "tag": "0005_learning_advisor", "breakpoints": true },
-    { "idx": 6, "version": "7", "when": 1797900000000, "tag": "0006_study", "breakpoints": true },
-    { "idx": 7, "version": "7", "when": 1797986400000, "tag": "0007_insights", "breakpoints": true },
-    { "idx": 8, "version": "7", "when": 1798072800000, "tag": "0008_course_reviews", "breakpoints": true }
+    { "idx": 5, "version": "7", "when": 1797379200001, "tag": "0006_paid_self_study", "breakpoints": true },
+    { "idx": 6, "version": "7", "when": 1797520400000, "tag": "0005_learning_advisor", "breakpoints": true },
+    { "idx": 7, "version": "7", "when": 1797900000000, "tag": "0006_study", "breakpoints": true },
+    { "idx": 8, "version": "7", "when": 1797986400000, "tag": "0007_insights", "breakpoints": true },
+    { "idx": 9, "version": "7", "when": 1798072800000, "tag": "0008_course_reviews", "breakpoints": true },
+    { "idx": 10, "version": "7", "when": 1798159200000, "tag": "0009_restore_paid_self_study", "breakpoints": true }
   ]
 }

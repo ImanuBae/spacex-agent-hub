@@ -88,3 +88,14 @@ it("treats preferences as suggestions only for one clear interest", async () => 
     expect(interestTrack("không thích làm báo cáo")).toBeUndefined();
     expect(interestTrack("báo cáo và giao diện")).toBeUndefined();
 });
+
+it("applies the price ceiling to paid OER while allowing non-sellable references", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    await searchPublicOffers({ query } as unknown as Pool, {
+        query: "SQL", branchId: crypto.randomUUID(), candidates: 5, budget: { ceiling: 500000, exclusive: true },
+    });
+    const [statement, args] = query.mock.calls[0];
+    expect(statement).toContain(`"courseCode" LIKE 'OER-%' AND NOT sellable`);
+    expect(statement).toContain(`sellable AND CASE WHEN $3 THEN "priceVnd"<$2 ELSE "priceVnd"<=$2 END`);
+    expect(args.slice(1, 3)).toEqual([500000, true]);
+});

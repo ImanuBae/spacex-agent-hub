@@ -63,7 +63,7 @@ export interface PublicOffer {
   packageId: string; packageCode: string; packageName: string;
   courseId: string; courseCode: string; courseName: string;
   goal: string; description: string; level: string; deliveryModes: string[];
-  branchIds: string[]; priceVnd: number; sessionCount: number; sellable: boolean;
+  branchIds: string[]; priceVnd: number; sessionCount: number; sellable: boolean; selfStudy?: boolean;
   ratingAverage?: number; ratingCount?: number;
 }
 
@@ -76,5 +76,17 @@ export type PublicOfferDetail = PublicOffer & {
 export interface PublicClass {
   id: string; branchId: string; courseId: string; packageId: string;
   code: string; name: string; mode: string; version: number;
-  startsAt: string | null; sessionCount: number; availableSeats: number;
+  sessions?: { startsAt: string; endsAt: string }[];
+  startsAt: string | null; sessionCount: number; availableSeats: number; selfPaced?: boolean;
+}
+
+export const OnlineCheckoutLimit = 20;
+
+export function conflictingClasses<T extends Pick<PublicClass, "id" | "selfPaced" | "sessions">>(classes: T[]) {
+  const sessions = classes.flatMap(cls => cls.selfPaced ? [] : (cls.sessions ?? []).map(session => ({ cls, ...session })));
+  sessions.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  for (let i = 1; i < sessions.length; i++) {
+    const first = sessions[i - 1], second = sessions[i];
+    if (first.cls.id !== second.cls.id && Date.parse(second.startsAt) < Date.parse(first.endsAt)) return [first, second] as const;
+  }
 }

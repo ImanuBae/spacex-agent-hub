@@ -21,7 +21,7 @@ export default async function CoursesView({ backdrop = false, registration = fal
     } catch { /* The customer can still open the consultation. */ }
   }
   const classesByPackage = Object.fromEntries(await Promise.all((offers ?? [])
-    .filter(offer => offer.sellable && !isOpenCourse(offer.courseCode))
+    .filter(offer => offer.sellable && (!isOpenCourse(offer.courseCode) || offer.selfStudy))
     .map(async ({ packageId }) => {
       const response = await gatewayFetch(`/api/v1/public-checkouts/classes/${packageId}`).catch(() => null);
       const classes: PublicClass[] | null = response?.ok ? (await response.json()).data : null;
@@ -31,6 +31,11 @@ export default async function CoursesView({ backdrop = false, registration = fal
     classes?.filter(cls => cls.availableSeats > 0)
       .sort((a, b) => (a.startsAt ? Date.parse(a.startsAt) : Infinity) - (b.startsAt ? Date.parse(b.startsAt) : Infinity))[0],
   ]));
+  const nextClassesByMode = Object.fromEntries(Object.entries(classesByPackage).map(([id, classes]) => {
+    const next = (mode: string) => classes?.filter(cls => cls.mode === mode && cls.availableSeats > 0)
+      .sort((a, b) => (a.startsAt ? Date.parse(a.startsAt) : Infinity) - (b.startsAt ? Date.parse(b.startsAt) : Infinity))[0];
+    return [id, { online: next("online"), onsite: next("onsite") }];
+  }));
   const listed = registration ? offers?.filter(offer => nextClasses[offer.packageId]) : offers;
   const unavailable = Object.values(classesByPackage).some(classes => classes === null);
   return (
@@ -47,11 +52,11 @@ export default async function CoursesView({ backdrop = false, registration = fal
         </div>
         {registration && listed?.length === 0 ? <section className="public-frame public-status" id="course-results">
           <h2>{unavailable ? "Chưa kiểm tra được lịch lớp" : "Chưa có lớp đang nhận đăng ký"}</h2>
-          <p>{offers && offers.length > 0 && offers.every(offer => isOpenCourse(offer.courseCode))
+          <p>{offers && offers.length > 0 && offers.every(offer => isOpenCourse(offer.courseCode) && !offer.selfStudy)
             ? "Danh mục hiện chỉ có học liệu mở. Liên hệ trung tâm để được hướng dẫn nhận quyền học."
             : "Liên hệ trung tâm để được tư vấn lịch lớp và cách nhận quyền học."}</p>
           <Link className="btn btn-primary" href="/lien-he">Liên hệ tư vấn</Link>
-        </section> : listed ? <DemoCatalog catalog={listed} nextClasses={nextClasses} classCodes={Object.fromEntries(
+        </section> : listed ? <DemoCatalog catalog={listed} nextClasses={nextClasses} nextClassesByMode={nextClassesByMode} classCodes={Object.fromEntries(
           Object.entries(classesByPackage).map(([id, classes]) => [id, classes?.map(cls => cls.code) ?? []]),
         )} registration={registration} /> : !backdrop && <div className="public-frame public-status" id="course-results">
           <p role="alert">Chưa tải được danh sách khóa học.</p>

@@ -121,6 +121,8 @@
   text-decoration: none;
   transition: background-color 140ms ease, color 140ms ease;
 }
+.public-page .public-nav .public-cart { gap: 5px; white-space: nowrap; }
+.public-page .public-cart svg { width: 20px; height: 20px; flex: none; }
 .public-page .public-nav a:is(:hover, [aria-current="page"]) {
   background: rgba(59, 130, 246, 0.2);
   color: #fcd34d;
@@ -263,6 +265,8 @@
   padding-block: 28px 94px;
   color: var(--muted);
 }
+.public-footer :is(.public-frame, nav) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.public-footer .public-frame { justify-content: space-between; }
 .public-footer a {
   display: inline-flex;
   align-items: center;
@@ -320,6 +324,11 @@
 }
 @media (max-width: 374px) {
   .public-header .public-portal-cta .relay-icon { display: none; }
+  .public-page .public-nav { max-width: 100%; padding-inline: 6px; gap: 3px; }
+  .public-page .public-nav a { padding-inline: 7px; font-size: 13px; }
+  .public-page .public-nav .public-cart { min-width: 44px; justify-content: center; }
+  .public-page .public-cart-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 }
 @media (prefers-reduced-motion: reduce) {
   .public-page *, .public-page *::before, .public-page *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }

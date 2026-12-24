@@ -63,6 +63,7 @@ export const CoursePackageInput = z.object({
   code: z.string().trim().min(1).max(50),
   name: z.string().trim().min(1).max(200),
   sessionCount: z.number().int().positive(),
+  selfStudy: z.boolean().optional(),
   policyText: z.string().trim().max(10000).default(""),
   priceVnd: tuitionVnd,
   status: z.enum(["draft", "active", "closed"]).default("draft"),
