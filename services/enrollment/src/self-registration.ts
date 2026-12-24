@@ -7,9 +7,9 @@ import { HttpError, requireServiceSecret } from "@spacex/http";
 import type { EnrollmentConfig } from "./app.js";
 
 const id = z.uuid();
-const selection = z.object({ packageId: id.toLowerCase(), classId: id.toLowerCase() }).strict();
+const selection = z.object({ packageId: id.toLowerCase(), classId: id.toLowerCase(), journeyId: id.optional() }).strict();
 const previewInput = z.union([
-  selection.extend({ journeyId: id.optional() }).strict(),
+  selection,
   z.object({ items: z.array(selection).min(1).max(OnlineCheckoutLimit) }).strict(),
 ]);
 const key = z.uuidv4();
@@ -136,8 +136,7 @@ export function registerSelfRegistration(app: Express, pool: Pool, config: Enrol
       }
       const offers = await Promise.all(selected.map(({ packageId, classId }) => currentOffer(packageId, classId)));
       if (cart) checkCart(offers);
-      const journeyId = "items" in input ? null : input.journeyId ?? null;
-      const lines = offers.map(offer => ({ id: randomUUID(), enrollment_id: randomUUID(), event_id: randomUUID(), offer: cart ? offer : { ...offer, journeyId } }));
+      const lines = offers.map((offer, index) => ({ id: randomUUID(), enrollment_id: randomUUID(), event_id: randomUUID(), offer: { ...offer, journeyId: selected[index].journeyId ?? null } }));
       const first = lines[0];
       return (await c.query<Draft>(`INSERT INTO self_registrations(id,enrollment_id,browser_key_hash,event_id,offer,cart_items)
         VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [first.id, first.enrollment_id, hash(browserKey), first.event_id, first.offer, cart ? JSON.stringify(lines) : null])).rows[0];

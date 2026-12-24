@@ -30,6 +30,7 @@ describe.skipIf(!database)("durable enrollment facts for course analytics", () =
     await pool.query("INSERT INTO enrollments(id,confirmation_id,actor_id,branch_id,learner_id,class_id,snapshot,status,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,'CONFIRMED','synthetic')", [enrollment, confirmation, actor, branch, learner, classId, snapshot]);
     await pool.query("INSERT INTO event_outbox(id,event) VALUES($1,$2)", [randomUUID(), { type: "enrollment.confirmed", entityId: enrollment, occurredAt: confirmedAt }]);
     await pool.query(await readFile(new URL("../migrations/0005_interest.sql", import.meta.url), "utf8"));
+    await pool.query(await readFile(new URL("../migrations/0005_online_checkout.sql", import.meta.url), "utf8"));
     await pool.query("DELETE FROM event_outbox");
     await insertDraft(newDraft);
     identity = createApp("source-identity", app => app.post("/internal/iam/machine/introspect", (req, res) => res.json({ data: {
@@ -54,5 +55,37 @@ describe.skipIf(!database)("durable enrollment facts for course analytics", () =
     const rows = (await response.json()).data;
     expect(rows.find((r: { id: string }) => r.id === enrollment)).toMatchObject({ confirmedAt, effectiveAt: confirmedAt, packageId, courseId });
     expect(rows).toHaveLength(3);
+  });
+  it("expands every cart item with its own journey and confirmation without changing legacy single previews", async () => {
+    const rows = await pool.query<{ enrollment_id: string }>("SELECT enrollment_id FROM self_registrations WHERE id IN ($1,$2)", [oldDraft, newDraft]);
+    const legacyIds = rows.rows.map(row => row.enrollment_id);
+    const lines = [0, 1].map(() => ({
+      id: randomUUID(), enrollment_id: randomUUID(), event_id: randomUUID(), learnerId: randomUUID(),
+      offer: { packageId: randomUUID(), termsVersion: offer.termsVersion, quote: { courseId: randomUUID() },
+        cls: { id: randomUUID(), branchId: randomUUID() }, journeyId: randomUUID() },
+    }));
+    const first = lines[0];
+    await pool.query("INSERT INTO self_registrations(id,enrollment_id,browser_key_hash,event_id,offer,cart_items) VALUES($1,$2,$3,$4,$5,$6)",
+      [first.id, first.enrollment_id, "synthetic-" + first.id, first.event_id, first.offer,
+        JSON.stringify(lines.map(({ id, enrollment_id, event_id, offer }) => ({ id, enrollment_id, event_id, offer })))]);
+    for (const line of lines) {
+      const { offer: selected } = line;
+      const snapshot = { selfRegistration: true, classId: selected.cls.id, packageId: selected.packageId,
+        learnerId: line.learnerId, quote: selected.quote, termsVersion: selected.termsVersion };
+      await pool.query("INSERT INTO confirmations(id,enrollment_id,actor_id,session_id,branch_id,snapshot,payload,operation_key,event_id) VALUES($1,$2,$3,$4,$5,$6,'{}',$7,$8)",
+        [line.id, line.enrollment_id, randomUUID(), randomUUID(), selected.cls.branchId, snapshot, randomUUID(), line.event_id]);
+    }
+    const response = await fetch(base + "/internal/reporting/course-source?start=2026-11-01&end=2026-11-30", { headers: { authorization: "Bearer synthetic-source" } });
+    expect(response.status).toBe(200);
+    const result = (await response.json()).data;
+    expect(result).toHaveLength(5);
+    expect(new Set(result.map((row: { id: string }) => row.id)).size).toBe(5);
+    for (const line of lines) {
+      expect(result.find((row: { id: string }) => row.id === line.enrollment_id)).toMatchObject({
+        learnerId: line.learnerId, branchId: line.offer.cls.branchId, classId: line.offer.cls.id,
+        packageId: line.offer.packageId, courseId: line.offer.quote.courseId, journeyId: line.offer.journeyId, dataset: "synthetic",
+      });
+    }
+    for (const id of legacyIds) expect(result.find((row: { id: string }) => row.id === id)).toMatchObject({ packageId, courseId, journeyId: offer.journeyId });
   });
 });

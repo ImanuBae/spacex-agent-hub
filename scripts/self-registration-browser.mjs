@@ -723,6 +723,34 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     assert.equal(draft.items.length, 2);
     checkoutId = draft.id;
     checkoutKey = (await previewResponse.request().allHeaders())["x-checkout-key"];
+    const requestedLines = previewResponse.request().postDataJSON().items;
+    const expectedJourneys = await page.evaluate(packageIds => packageIds.map(packageId =>
+      sessionStorage.getItem("hub-interest-view:" + packageId)), [first.packageId, second.packageId]);
+    assert(expectedJourneys.every(id => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)));
+    assert.equal(new Set(expectedJourneys).size, 2);
+    assert.deepEqual(Object.fromEntries(requestedLines.map(line => [line.packageId, line.journeyId])),
+      Object.fromEntries([first, second].map((item, i) => [item.packageId, expectedJourneys[i]])));
+    const savedCart = async () => (await h.pools.enrollment.query("SELECT cart_items FROM self_registrations WHERE id=$1", [checkoutId])).rows[0].cart_items;
+    const beforeReplay = await savedCart();
+    assert.deepEqual(beforeReplay.map(line => [line.offer.packageId, line.offer.cls.id, line.offer.journeyId]),
+      requestedLines.map(line => [line.packageId, line.classId, line.journeyId]));
+    const previewHeaders = { origin, "x-checkout-key": checkoutKey };
+    const replayed = await page.request.post(origin + root + "/preview", { headers: previewHeaders,
+      data: { items: requestedLines.map(line => ({ ...line, journeyId: randomUUID() })) } });
+    assert.equal(replayed.status(), 201);
+    assert.equal((await replayed.json()).data.id, checkoutId);
+    assert.deepEqual(await savedCart(), beforeReplay);
+    const stale = await page.request.post(origin + root + "/preview", { headers: previewHeaders,
+      data: { items: requestedLines.map((line, i) => i ? line : { ...line, classId: randomUUID() }) } });
+    assert.equal(stale.status(), 409);
+    assert.equal((await stale.json()).error.code, "OFFER_CHANGED");
+    const duplicate = await page.request.post(origin + root + "/preview", {
+      headers: { origin, "x-checkout-key": randomUUID() }, data: { items: [requestedLines[0], requestedLines[0]] } });
+    assert.equal(duplicate.status(), 409);
+    assert.equal((await duplicate.json()).error.code, "DUPLICATE_CART_PACKAGE");
+    const wrongBrowser = await page.request.get(origin + root + "/" + checkoutId, { headers: { "x-checkout-key": randomUUID() } });
+    assert.equal(wrongBrowser.status(), 404);
+    assert.deepEqual(await savedCart(), beforeReplay);
     await checkStorefront("review", "#cart-main #checkout-title");
     await cartPage.getByRole("checkbox").check();
     const confirmed = page.waitForResponse(response => response.url().endsWith(root + "/" + checkoutId + "/confirm"));
@@ -787,6 +815,7 @@ export async function onlineCartAcceptance({ h, api, offer, worker, adjustmentWo
     }
     assert.equal((await readOrder()).status, "CONFIRMED");
     const receipt = { items: 2, conflictingSchedule: 409, offlineUsesSingleRegistration: true,
+      distinctPerItemJourneys: true, immutableJourneyReplay: true, staleSelectionRejected: true, duplicatePackageRejected: true, wrongBrowserDenied: true,
       ledgerEntries: 1, allocations: [80000, 120000], verificationEmails: 1, coursesOpened: 2 };
     await writeFile(path.join(h.directory, "online-cart-result.json"), JSON.stringify(receipt, null, 2));
     return receipt;

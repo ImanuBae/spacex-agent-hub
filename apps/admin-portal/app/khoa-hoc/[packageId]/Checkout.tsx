@@ -102,7 +102,7 @@ export default function Checkout({ offer, classes, cart }: CheckoutProps) {
       const saved = readAttempt();
       const attempt = saved?.classId === selectionKey ? saved : { key: crypto.randomUUID(), id: "", classId: selectionKey, submitted: false, packageIds: cart?.selections.map(item => item.packageId) };
       remember(attempt);
-      const price = await checkoutRequest<Preview>(`${checkoutApi}/preview`, attempt.key, cart ? { items: cart.selections } : { packageId: offer!.packageId, classId, journeyId: journeyFor(offer!.packageId) });
+      const price = await checkoutRequest<Preview>(`${checkoutApi}/preview`, attempt.key, cart ? { items: cart.selections.map(item => ({ ...item, journeyId: journeyFor(item.packageId) })) } : { packageId: offer!.packageId, classId, journeyId: journeyFor(offer!.packageId) });
       remember({ ...attempt, id: price.id });
       setPreview(price); setAccepted(false); move("review");
     } catch (failure) {

@@ -14,10 +14,12 @@ export function registerEnrollmentInsights(app: Express, pool: Pool, auth: AuthC
         NULL::text AS journey,c.snapshot->>'termsVersion' AS terms
       FROM confirmations c WHERE c.snapshot->>'selfRegistration' IS DISTINCT FROM 'true'
       UNION ALL
-      SELECT s.enrollment_id,c.snapshot->>'learnerId', (s.offer->'cls'->>'branchId')::uuid,
-        s.offer->'cls'->>'id',s.offer->'quote'->>'courseId',s.offer->>'packageId',s.created_at,
-        s.offer->>'journeyId',s.offer->>'termsVersion'
-      FROM self_registrations s LEFT JOIN confirmations c ON c.id=s.id
+      SELECT (item->>'enrollment_id')::uuid,c.snapshot->>'learnerId', (item->'offer'->'cls'->>'branchId')::uuid,
+        item->'offer'->'cls'->>'id',item->'offer'->'quote'->>'courseId',item->'offer'->>'packageId',s.created_at,
+        item->'offer'->>'journeyId',item->'offer'->>'termsVersion'
+      FROM self_registrations s CROSS JOIN LATERAL jsonb_array_elements(coalesce(s.cart_items,
+        jsonb_build_array(jsonb_build_object('id',s.id,'enrollment_id',s.enrollment_id,'offer',s.offer)))) item
+      LEFT JOIN confirmations c ON c.id=(item->>'id')::uuid
     ) SELECT p.id,p.learner AS "learnerId",p.branch_id AS "branchId",p.class AS "classId",p.course AS "courseId",p.package AS "packageId",
       p.preview_at AS "previewAt",e.created_at AS "orderedAt",coalesce(e.confirmed_at,confirmed.at) AS "confirmedAt",coalesce(e.confirmed_at,confirmed.at) AS "effectiveAt",p.journey AS "journeyId",
       CASE WHEN p.terms LIKE 'DEMO-%' THEN 'synthetic' ELSE 'live' END AS dataset,
