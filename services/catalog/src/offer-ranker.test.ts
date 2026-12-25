@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { rerank, type OfferRanker } from "./offer-ranker.js";
 import { searchPublicOffers } from "./offer-search.js";
 
@@ -15,7 +15,10 @@ const fields = offers.map((o, i) => ({
 }));
 const facts = { available: true, scheduleFits: true, funnelReady: true };
 const stage: OfferRanker = { dataset: "synthetic", mode: "on", eligibility: scope => ({...scope,...facts}), score: f => f[3] };
-afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+// Semantic fixtures must not depend on CI executor scheduling. The explicit
+// timeout case below overrides this monotonic clock with an elapsed 6 ms.
+beforeEach(() => { vi.spyOn(performance, "now").mockReturnValue(0); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 it("ranks the eligible SQL tail only, preserving exact titles and hiding private fields", async () => {
     const score = vi.fn(stage.score);

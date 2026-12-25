@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {AddressInfo} from "node:net";
 import {randomUUID} from "node:crypto";
 import {createApp} from "./app.js";
@@ -17,7 +17,8 @@ const rankedFields=offers.map((o,i)=>({...o,priceVnd:String(o.priceVnd),
   exact_title:i===0,exact_label:false,exact_meta:false,exact_field:false,exact_title_length:i===0?7:0,keyword_score:"18",title_hits:"1",branch_ids:[branchId]}));
 const fallbackFields=offers.map(o=>({...o,priceVnd:String(o.priceVnd)}));
 const config={secret:"synthetic-catalog-test-secret-at-least-32-bytes",issuer:"catalog-test",audience:"catalog-test"};
-afterEach(()=>{vi.unstubAllEnvs();query.mockReset()});
+beforeEach(()=>{vi.spyOn(performance,"now").mockReturnValue(0)});
+afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();query.mockReset()});
 async function request(ranker?:OfferRanker){
   const app=createApp("catalog-test",app=>registerCatalogRoutes(app,config,undefined,undefined,ranker));
   const server=app.listen(0,"127.0.0.1");
