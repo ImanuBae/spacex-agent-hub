@@ -32,9 +32,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-async function send(body: unknown = input, source = origin) {
+async function send(body: unknown = input, source = origin, expected = account.id) {
   const res = await POST(new Request(origin + "/api/student-library/lesson", {
-    method: "POST", headers: { origin: source, "content-type": "application/json", authorization: "Bearer rogue" },
+    method: "POST", headers: { "x-lesson-account": expected, origin: source, "content-type": "application/json", authorization: "Bearer rogue" },
     body: JSON.stringify(body),
   }));
   expect(res.headers.get("cache-control")).toBe("no-store");
@@ -46,7 +46,9 @@ function mockSuccess(data: unknown) {
 
 it("stays disabled before any owner call", async () => {
   vi.stubEnv("LESSON_READ_ENABLED", undefined);
-  expect((await send()).status).toBe(404);
+  const res = await send();
+  expect(res.status).toBe(404);
+  expect((await res.json()).error.code).toBe("LESSON_READ_DISABLED");
   expect(fetchMock).not.toHaveBeenCalled();
 });
 it("requires exact origin and rejects caller-provided scope proofs or oversized input", async () => {
@@ -96,4 +98,14 @@ it("rejects leaked, mismatched or expired downstream DTOs", async () => {
     expect(response.status).toBe(503);
     expect(await response.text()).not.toMatch(/private|starter|learnerId/);
   }
+});
+
+it("rejects an old account tab before forwarding and distinguishes a missing lesson", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ data: account }));
+  expect((await send(input, origin, enrollmentId)).status).toBe(403);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fetchMock.mockResolvedValueOnce(Response.json({ data: account })).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const res = await send();
+  expect(res.status).toBe(404);
+  expect((await res.json()).error.code).toBe("NOT_FOUND");
 });

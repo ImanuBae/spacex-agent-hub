@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
-import { pythonCourseCode, pythonLegacyLessons, type LearningChange, type LearningProgress } from "@spacex/contracts";
+import { pythonCourseCode, pythonLegacyLessons, type LearningChange, type LearningProgress } from "@spacex/contracts/dist/learning.js";
+import { isValidUuid } from "@spacex/contracts/dist/lesson-blocks.js";
+import { availableSections, lessonFromView, selectionKey, type ReaderSection } from "../../lib/lesson-blocks-reader";
+import { LessonBlocksReader } from "./LessonBlocksReader";
+import { useLessonRead } from "./use-lesson-read";
+import "./lesson-blocks-reader.css";
 import type { Lesson } from "../../lib/student-lessons";
 import type { LibraryCourse } from "../../lib/student-portal";
 import HubIcon from "../dashboard/components/HubIcon";
@@ -20,16 +25,43 @@ import "../khoa-hoc/courses.css";
 export type StudyCourse = LibraryCourse & { lessonIds: string[]; progress?: LearningProgress };
 type DetailedCourse = StudyCourse & { lessons: Lesson[]; quiz?: QuizQuestion[]; quizRevision?: string };
 
-export default function StudentLearning({ code, lessonId }: { code?: string; lessonId?: string }) {
+type LibraryRoute = { code?: string; lessonId?: string };
+export default function StudentLearning({ code, lessonId }: LibraryRoute) {
   const { account } = useStudent();
-  const device = useDeviceLearning(account.id);
+  const id = lessonId && isValidUuid(lessonId) ? lessonId.toLowerCase() : lessonId;
+  return <LibrarySession key={JSON.stringify([account.id, code, id])} code={code} lessonId={id} accountId={account.id} />;
+}
+
+function LibrarySession(props: LibraryRoute & { accountId: string }) {
+  const [denied, setDenied] = useState(false);
+  const deny = useCallback(() => setDenied(true), []);
+  useEffect(() => {
+    window.addEventListener("hub:unauthorized", deny);
+    return () => window.removeEventListener("hub:unauthorized", deny);
+  }, [deny]);
+  // Unmount the library resource as well as the lesson on a rejected session.
+  if (denied) return <StudentEmpty title="Bạn không còn quyền đọc bài học này.">
+    <Link className="sp-text-link" href="/student/hoc-lieu">Về học liệu</Link>
+  </StudentEmpty>;
+  return <Library {...props} deny={deny} />;
+}
+
+function Library({ code, lessonId, accountId, deny }: LibraryRoute & { accountId: string; deny: () => void }) {
+  const device = useDeviceLearning(accountId);
   const resource = useLibrary<StudyCourse[] | DetailedCourse>(code);
   const courses = Array.isArray(resource.data) ? resource.data : undefined;
   const current = !Array.isArray(resource.data) ? resource.data : undefined;
+  const last = current?.progress?.version ? current.progress.last : current && device.data[current.courseCode]?.last;
+  const wanted = lessonId ?? last;
+  const entry = current?.lessons.find(item => item.id === wanted ||
+    (wanted && isValidUuid(wanted) && item.id.toLowerCase() === wanted.toLowerCase()));
+  const selected = entry ?? (lessonId ? undefined : current?.lessons[0]);
   if (code) return <>
     <Link className="sp-back" href="/student/hoc-lieu">← Học liệu</Link>
     <ResourceState error={resource.error} retry={resource.reload} loading={!current} label="Đang kiểm tra quyền học liệu…" />
-    {current && <LessonReader key={current.courseCode + "/" + (lessonId ?? "")} course={current} lessonId={lessonId} device={device} />}
+    {current && (current.courseCode !== code || (lessonId && !selected)
+      ? <StudentEmpty title="Không tìm thấy bài học"><Link href={`/student/hoc-lieu/${encodeURIComponent(code)}`}>Về đề cương</Link></StudentEmpty>
+      : <LessonReader key={selected?.id} course={current} entry={selected} device={device} accountId={accountId} deny={deny} />)}
   </>;
   return <>
     <StudentHeading title="Học liệu" subtitle="Bài đọc, video tham khảo và tệp thực hành đã được cấp quyền." />
@@ -57,8 +89,14 @@ export default function StudentLearning({ code, lessonId }: { code?: string; les
   </>;
 }
 
-function LessonReader({ course, lessonId, device }: { course: DetailedCourse; lessonId?: string; device: ReturnType<typeof useDeviceLearning> }) {
-  const [tab, setTab] = useState("content");
+function LessonReader({ course, entry, device, accountId, deny }: {
+  course: DetailedCourse; entry?: Lesson; device: ReturnType<typeof useDeviceLearning>; accountId: string; deny: () => void;
+}) {
+  const { state, request, retry, canChange } = useLessonRead(accountId, course.courseCode, entry?.id, deny);
+  const view = state.kind === "ready" ? state.view : undefined;
+  const active = state.kind === "disabled" || (state.kind === "ready" && state.active);
+  const scope = state.kind === "ready" ? state.scopeKey : state.kind;
+  const [tab, setTab] = useState<{ scope: string; section: ReaderSection }>();
   const [status, setStatus] = useState("");
   const deviceRecord = device.data[course.courseCode];
   const [updated, setUpdated] = useState<LearningProgress>();
@@ -68,11 +106,13 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
   const session = useRef<string | undefined>(undefined);
   const saving = useRef(false);
   const [pending, setPending] = useState(false);
-  const lesson = course.lessons.find(item => item.id === (lessonId ?? record?.last)) ?? course.lessons[0];
+  const lesson = view ? lessonFromView(view) : entry;
+  const sections = lesson ? availableSections(lesson, view, !!course.quiz?.length) : [];
+  const selectedTab = tab?.scope === scope && sections.includes(tab.section) ? tab.section : sections[0];
   const base = `/student/hoc-lieu/${course.courseCode}`;
   const done = course.lessons.filter(item => record?.lessons[item.id]?.completed).length;
   const saveOnDevice = device.save;
-  const activeId = !lessonId || lesson?.id === lessonId ? lesson?.id : undefined;
+  const activeId = active ? lesson?.id : undefined;
   const progressVersion = progress?.version;
   const saveProgress = useCallback(async (change: LearningChange) => {
     if (progressVersion === undefined || saving.current) return false;
@@ -84,8 +124,9 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
         body: JSON.stringify({ version: progressVersion, change, sessionId: session.current,
           operationId: change.kind === "video" ? undefined : crypto.randomUUID() }),
       });
-      const body = await response.json();
+      if (response.status === 403) deny();
       if (response.status === 401) window.dispatchEvent(new Event("hub:unauthorized"));
+      const body = await response.json();
       if (response.status === 409) {
         const latest = await library<DetailedCourse>(course.courseCode);
         setUpdated(latest.progress);
@@ -102,7 +143,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
       saving.current = false;
       setPending(false);
     }
-  }, [course.courseCode, progressVersion]);
+  }, [course.courseCode, progressVersion, deny]);
   useEffect(() => {
     if (!activeId || initialized.current) return;
     if (progressVersion === undefined) {
@@ -129,10 +170,11 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
     return () => { mounted = false; };
   }, [activeId, course.courseCode, deviceRecord, progress?.last, progressVersion, saveOnDevice, saveProgress]);
 
-  const external = tab === "video" && lesson?.video && "embed" in lesson.video;
+  const external = selectedTab === "video" && lesson?.video && "embed" in lesson.video;
   const managed = progressVersion !== undefined;
   useEffect(() => {
     if (!activeId || !managed || external) return;
+    const controller = new AbortController();
     let last = performance.now(), signal = last;
     function activity() { signal = performance.now(); }
     function reset() { last = signal = performance.now(); }
@@ -142,73 +184,87 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
       if (document.hidden || !session.current || now - signal > 60000 || seconds < 1 || seconds > 30) return;
       void fetch("/api/student-library?activity&course=" + encodeURIComponent(course.courseCode), {
         method: "POST", headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ lessonId: activeId, seconds, sessionId: session.current, operationId: crypto.randomUUID() }),
+      }).then(response => {
+        if (controller.signal.aborted) return;
+        if (response.status === 403) deny();
+        if (response.status === 401) window.dispatchEvent(new Event("hub:unauthorized"));
       }).catch(() => undefined);
     }, 20000);
     document.addEventListener("visibilitychange", reset);
     const signals = ["pointerdown", "keydown", "scroll", "playing"];
     signals.forEach(name => document.addEventListener(name, activity, true));
     return () => {
+      controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", reset);
       signals.forEach(name => document.removeEventListener(name, activity, true));
     };
-  }, [activeId, course.courseCode, external, managed]);
+  }, [activeId, course.courseCode, external, managed, deny]);
 
-  if (!lesson) return <>
+  if (!entry || !lesson) return <>
     <StudentHeading title={course.courseName} subtitle={course.goal} />
     <StudentEmpty icon="folder" title="Khóa học chưa có bài giảng trong cổng học viên">
       <Link className="sp-text-link" href={`/khoa-hoc/${course.packageId}`}>Xem chương trình công khai →</Link>
     </StudentEmpty>
   </>;
-  if (lessonId && lesson.id !== lessonId) return <StudentEmpty title="Không tìm thấy bài học"><Link href={base}>Về đề cương</Link></StudentEmpty>;
+  if (state.kind === "missing") return <StudentEmpty title="Không tìm thấy bài học"><Link href={base}>Về đề cương</Link></StudentEmpty>;
+  if (state.kind === "loading" || state.kind === "denied") return <p role="status">Đang kiểm tra quyền đọc bài học…</p>;
+  if (state.kind === "error") return <div className="sp-panel" role="alert">
+    <p>Chưa xác minh được quyền đọc bài học. Vui lòng thử lại.</p>
+    <button className="sp-button" type="button" onClick={retry}>Tải lại</button>
+  </div>;
+  if (state.kind === "choose") return <StudentPanel title="Chọn quyền học">
+    <p>Chọn lượt đăng ký hoặc quyền được cấp để mở đúng phiên bản bài học.</p>
+    {state.truncated && <p className="sp-muted">Danh sách chỉ xét 100 lượt đăng ký gần nhất.</p>}
+    <div className="sp-lbr-choices">
+      {state.choices.map((choice, index) =>
+        <button type="button" className="sp-button" key={selectionKey(choice)} onClick={() => request(choice)}>
+          {choice.scope === "manual" ? "Quyền học được cấp" : `Lượt đăng ký ${index + 1}`}
+        </button>)}
+    </div>
+  </StudentPanel>;
 
-  const index = course.lessons.indexOf(lesson);
+  const index = course.lessons.indexOf(entry);
   const saved = deviceRecord?.lessons[lesson.id];
   const completed = Boolean(record?.lessons[lesson.id]?.completed);
   const playback = progress?.lessons[lesson.id];
-  const tabs = [
-    ["content", "Bài giảng"],
-    ...(lesson.video ? [["video", "Video"]] : []),
-    ["resources", "Tài nguyên"],
-    ...(course.quiz?.length ? [["quiz", "Quiz tự luyện"]] : []),
-    ["notes", "Ghi chú"],
-  ];
-  const selectedTab = tabs.some(([key]) => key === tab) ? tab : "content";
   function save(id: string, patch?: Parameters<typeof device.save>[2]) {
     setStatus(device.save(course.courseCode, id, patch) ? "" : "Không thể lưu trên trình duyệt này.");
   }
-  function go() { setTab("content"); }
+  function go() { setTab(undefined); }
   function download() {
-    if (!lesson.download) return;
+    if (!lesson?.download) return;
     const url = URL.createObjectURL(new Blob([lesson.download.content], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = lesson.download.name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return <>
+    {!active && <p role="status">Đang xác minh lại quyền học…</p>}
+    <div hidden={!active}>
     <StudentHeading title={course.courseName} subtitle="Học liệu tự học" />
     <div className="sp-lesson-layout">
-      <section className="sp-panel sp-lesson-content" aria-label={lesson.title} data-study-lesson={course.courseCode + "/" + lesson.id}>
+      <section className="sp-panel sp-lesson-content sp-lbr-root" aria-label={lesson.title} data-study-lesson={course.courseCode + "/" + lesson.id}>
         <p className="sp-muted">{lesson.module ?? "Bài đọc & thực hành"} · Bài {index + 1} / {course.lessons.length}</p>
         <h2>{lesson.title}</h2>
-        <nav className="sp-lesson-tabs" aria-label="Nội dung bài học">
-          {tabs.map(([key, label]) =>
-            <button key={key} className="sp-button" aria-pressed={key === selectedTab} onClick={() => setTab(key)}>{label}</button>)}
-        </nav>
-        {selectedTab === "content" && <>
+        {canChange && <button type="button" className="sp-button" onClick={() => request()}>Đổi quyền học</button>}
+        <LessonBlocksReader key={scope} view={view} sections={sections} selected={selectedTab}
+          active={active} onSelect={section => setTab({ scope, section })}>
+        {selectedTab === "text" && <>
           <p className="sp-lesson-text">{lesson.body}</p>
           {lesson.example && <pre tabIndex={0}><code>{lesson.example}</code></pre>}
           {lesson.practice && <><h3>Thực hành</h3><p>{lesson.practice}</p></>}
         </>}
-        {selectedTab === "video" && lesson.video && ("embed" in lesson.video ? <div className="sp-lesson-video">
+        {active && selectedTab === "video" && lesson.video && ("embed" in lesson.video ? <div className="sp-lesson-video">
           <iframe src={lesson.video.embed} title={lesson.video.title} allowFullScreen
             allow="encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
           <a className="sp-text-link" href={lesson.video.source} target="_blank" rel="noreferrer">Xem tại CS50P · Video tiếng Anh ↗</a>
         </div> : <LessonVideo key={lesson.video.mediaId} media={lesson.video}
           seconds={playback?.mediaId === lesson.video.mediaId ? playback.seconds : undefined}
           onSave={(mediaId, seconds) => saveProgress({ kind: "video", lessonId: lesson.id, mediaId, seconds })} />)}
-        {selectedTab === "quiz" && course.quiz && <StudentQuiz key={course.quizRevision ?? "legacy"} course={course.courseCode} questions={course.quiz} revision={course.quizRevision} />}
+        {selectedTab === "quiz" && course.quiz && <StudentQuiz key={course.quizRevision ?? "legacy"} course={course.courseCode} questions={course.quiz} revision={course.quizRevision} onDenied={deny} />}
         {selectedTab === "resources" && <>
           {lesson.resources?.map(item => <a className="sp-text-link sp-block-link" key={item.id ?? item.href} href={item.href} target="_blank" rel="noreferrer">{item.title} ↗</a>)}
           {lesson.download && <button className="sp-button" type="button" onClick={download}>Tải {lesson.download.name}</button>}
@@ -217,6 +273,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
         {selectedTab === "notes" && <label className="sp-note"><span>Ghi chú cá nhân · lưu trên trình duyệt này</span>
           <textarea key={lesson.id} defaultValue={saved?.note ?? ""} maxLength={5000} rows={6} onChange={event => save(lesson.id, { note: event.target.value })} />
         </label>}
+        </LessonBlocksReader>
         {status && <p role="alert">{status}</p>}
         <div className="sp-lesson-footer">
           <button className="sp-button" aria-pressed={Boolean(saved?.bookmarked)} onClick={() => save(lesson.id, { bookmarked: !saved?.bookmarked })}>
@@ -251,6 +308,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
         </ol>
       </StudentPanel>
       </aside>
+    </div>
     </div>
   </>;
 }

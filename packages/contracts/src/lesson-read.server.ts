@@ -1,17 +1,14 @@
 // Server subpath only. Keep owner inputs out of the browser-facing barrel.
 import { z } from "zod";
-import { isValidUuid, lessonCourseCodeSchema, lessonIdSchema, studentLessonViewV1Schema } from "./lesson-blocks.js";
+import { isValidUuid, lessonCourseCodeSchema, lessonIdSchema } from "./lesson-blocks.js";
 
-export const proofLifetimeMs = 60_000;
-export const enrollmentListCap = 100;
+import { selection, enrollmentListCap } from "./lesson-reader.js";
+export { enrollmentListCap, proofLifetimeMs, studentReadEnvelope, type LessonSelection } from "./lesson-reader.js";
+
 export const lessonReadPath = "/internal/lessons/student-read";
 export const lessonSeatPath = "/internal/classes/lesson-seat-authority";
 
 const id = z.uuid().toLowerCase();
-const selection = z.discriminatedUnion("scope", [
-  z.strictObject({ scope: z.literal("manual") }),
-  z.strictObject({ scope: z.literal("enrollment"), enrollmentId: id }),
-]);
 export const lessonReadInput = z.strictObject({
   courseCode: lessonCourseCodeSchema,
   lessonId: lessonIdSchema.transform(key => isValidUuid(key) ? key.toLowerCase() : key),
@@ -22,21 +19,6 @@ export const lessonOwnerInput = lessonReadInput.extend({
   manualCourseCode: lessonCourseCodeSchema.optional(),
 }).refine(value => value.manualCourseCode === undefined || value.manualCourseCode === value.courseCode);
 export type LessonOwnerInput = z.infer<typeof lessonOwnerInput>;
-export type LessonSelection = z.infer<typeof selection>;
-
-export const studentReadEnvelope = z.strictObject({
-  data: z.discriminatedUnion("kind", [
-    z.strictObject({
-      kind: z.literal("choose"),
-      choices: z.array(selection).min(1).max(enrollmentListCap + 1)
-        .refine(rows => new Set(rows.map(row => row.scope === "manual" ? row.scope : row.enrollmentId)).size === rows.length),
-      truncated: z.boolean(),
-    }),
-    z.strictObject({
-      kind: z.literal("lesson"), selection, lesson: studentLessonViewV1Schema, validUntil: z.iso.datetime(),
-    }),
-  ]),
-});
 
 const classScope = { classId: id, branchId: id, courseId: id, packageId: id };
 const seat = z.strictObject({ ...classScope, learnerId: id, seatId: id, holdId: id });

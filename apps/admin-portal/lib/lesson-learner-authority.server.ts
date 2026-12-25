@@ -32,7 +32,7 @@ async function parseBody(request: Request) {
 
 // A separate read-only route. No mutation of library, progress, consent or grants.
 export async function readStudentLesson(request: Request) {
-  if (process.env.LESSON_READ_ENABLED !== "true") return apiError(404, "NOT_FOUND", "Không tìm thấy bài học.");
+  if (process.env.LESSON_READ_ENABLED !== "true") return apiError(404, "LESSON_READ_DISABLED", "Không tìm thấy bài học.");
   if (!process.env.PORTAL_ORIGIN || !checkOrigin(request)) return denied();
   const body = await parseBody(request).catch(() => undefined);
   if (!body) return apiError(400, "INVALID_INPUT", "Yêu cầu không hợp lệ.");
@@ -43,9 +43,13 @@ export async function readStudentLesson(request: Request) {
         Buffer.byteLength(secret) < 32 || secret === process.env.CATALOG_LEARNING_SECRET) return unavailable();
     const session = await authenticatedFetch("/api/v1/auth/me");
     if (session.status === 401) return apiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập học viên.");
+    if (session.status === 403) return denied();
     if (!session.ok) return unavailable();
     const me = account.safeParse((await session.json()).data);
-    if (!me.success) return denied();
+    // An old tab may outlive a session change. This header can only deny a
+    // mismatch. The authenticated session still supplies the actual account.
+    const expected = request.headers.get("x-lesson-account");
+    if (!me.success || (expected !== null && me.data.id !== expected)) return denied();
     // Read the HttpOnly cookie after authenticatedFetch has handled rotation.
     const token = (await cookies()).get("hub_access")?.value;
     if (!token) return denied();
