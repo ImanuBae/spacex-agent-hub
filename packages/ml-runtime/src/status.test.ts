@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { compileKnowledgeTracingRaschV2, createModelRuntimeTracker } from "./index.js";
+
+describe("createModelRuntimeTracker", () => {
+  it("transitions across off, fallback, and on and records honest isolated counters", () => {
+    const offTracker = createModelRuntimeTracker("nlu", "off");
+    expect(offTracker.snapshot()).toMatchObject({ configuredMode: "off", effectiveStatus: "off", lastFallbackReason: "MODE_OFF" });
+    expect(offTracker.canRunLive()).toBe(false);
+
+    const tracker = createModelRuntimeTracker("knowledge-tracing", "on");
+    expect(tracker.snapshot()).toMatchObject({ configuredMode: "on", effectiveStatus: "fallback", artifactLoaded: false });
+    expect(tracker.canRunLive()).toBe(false);
+
+    tracker.setArtifactFailed("CHECKSUM_MISMATCH");
+    expect(tracker.snapshot()).toMatchObject({ effectiveStatus: "fallback", lastFallbackReason: "CHECKSUM_MISMATCH", lastOutcome: "fallback" });
+
+    tracker.setArtifactLoaded({ version: "1.0.0", sha256: "a".repeat(64), dataset: "synthetic", schemaVersion: "m2-rasch-dev-exploration-v2" });
+    expect(tracker.canRunLive()).toBe(true);
+    expect(tracker.snapshot()).toMatchObject({ effectiveStatus: "on", artifactLoaded: true, lastFallbackReason: null });
+
+    tracker.recordApplied(3.214);
+    tracker.recordDenied("NO_CONSENT");
+    tracker.recordIneligible("INSUFFICIENT_QUIZ_HISTORY");
+    tracker.recordError("INFERENCE_EXCEPTION", 1.5);
+    tracker.recordFallback("LOW_CONFIDENCE", 0.8);
+
+    expect(tracker.snapshot()).toMatchObject({
+      effectiveStatus: "on",
+      invocations: 5,
+      modelApplied: 1,
+      fallbacks: 4,
+      errors: 1,
+      deniedNoConsent: 1,
+      ineligibleData: 1,
+      lastLatencyMs: 0.8,
+      lastOutcome: "fallback",
+      lastFallbackReason: "LOW_CONFIDENCE",
+    });
+  });
+});
+
+describe("compileKnowledgeTracingRaschV2", () => {
+  it("computes bounded mastery for prior graded quiz events", () => {
+    const skills = ["python.list.index", "python.condition", "python.csv"];
+    const item_order = skills.flatMap(skill => [1, 2, 3, 4].map(i => `synthetic-${skill}-${i}`));
+    const score = compileKnowledgeTracingRaschV2({
+      dataset: "synthetic",
+      enable: false,
+      schema: "m2-rasch-dev-exploration-v2",
+      item_order,
+      other_weight: 0.25,
+      ridge: 1,
+      prior: { gap: -0.05, items: item_order.map((_, i) => -0.2 + i * 0.05), progression: 0.15 },
+    });
+    const out = score({
+      targetSkill: "python.condition",
+      at: "2026-12-25T12:00:00.000Z",
+      history: [
+        { skill: "python.condition", correct: true, at: "2026-12-24T10:00:00.000Z" },
+        { skill: "python.list.index", correct: false, at: "2026-12-24T10:05:00.000Z" },
+        { skill: "python.condition", correct: true, at: "2026-12-25T10:00:00.000Z" },
+      ],
+    });
+    expect(Number.isFinite(out.mastery)).toBe(true);
+    expect(out.mastery).toBeGreaterThanOrEqual(0.01);
+    expect(out.mastery).toBeLessThanOrEqual(0.99);
+    expect(out.observations).toBe(3);
+  });
+});

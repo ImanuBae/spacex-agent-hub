@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 export const MlModelKey = z.enum([
@@ -272,3 +273,84 @@ export const MlConsentStateView = z.strictObject({
   recordedAt: z.iso.datetime().nullable(),
 });
 export type MlConsentStateView = z.infer<typeof MlConsentStateView>;
+
+export const ModelLiveStatusView = z.strictObject({
+  modelName: MlModelKey,
+  configuredMode: z.enum(["off", "shadow", "on"]),
+  effectiveStatus: z.enum(["on", "fallback", "off"]),
+  artifactLoaded: z.boolean(),
+  artifactVersion: z.string().nullable(),
+  artifactSha256: z.string().nullable(),
+  artifactDataset: z.enum(["synthetic", "live"]).nullable(),
+  schemaVersion: z.string().nullable(),
+  invocations: z.int().nonnegative(),
+  modelApplied: z.int().nonnegative(),
+  fallbacks: z.int().nonnegative(),
+  errors: z.int().nonnegative(),
+  deniedNoConsent: z.int().nonnegative(),
+  ineligibleData: z.int().nonnegative(),
+  lastLatencyMs: z.number().finite().nonnegative().nullable(),
+  lastOutcome: z.enum(["applied", "fallback", "error", "denied", "ineligible"]).nullable(),
+  lastFallbackReason: z.string().nullable(),
+  lastCheckedAt: z.string().nullable(),
+});
+export type ModelLiveStatusView = z.infer<typeof ModelLiveStatusView>;
+
+export type ApprovedMlConsentPolicy = Readonly<{
+  modelKey: Extract<MlModelKey, "knowledge-tracing" | "duration-estimator" | "pace-reminder-bandit">;
+  purpose: "ML_PERSONALIZED_INFERENCE";
+  title: string;
+  statementVersion: string;
+  statementText: string;
+  statementSha256: string;
+}>;
+
+const buildPolicy = (
+  modelKey: ApprovedMlConsentPolicy["modelKey"],
+  title: string,
+  statementVersion: string,
+  statementText: string,
+): ApprovedMlConsentPolicy =>
+  Object.freeze({
+    modelKey,
+    purpose: "ML_PERSONALIZED_INFERENCE",
+    title,
+    statementVersion,
+    statementText,
+    statementSha256: createHash("sha256").update(statementText, "utf8").digest("hex"),
+  });
+
+export const APPROVED_ML_CONSENT_POLICIES: readonly ApprovedMlConsentPolicy[] = Object.freeze([
+  buildPolicy(
+    "knowledge-tracing",
+    "M2 · Ước lượng mức nắm vững kỹ năng",
+    "ml-m2-inf-v1",
+    "Tôi đồng ý để SpaceX Agent Hub sử dụng lịch sử trả lời quiz trong lớp đã ghi danh của tôi nhằm ước lượng mức độ nắm vững kỹ năng (M2) và đề xuất bài ôn tập cá nhân hóa. Tôi có thể thu hồi bất kỳ lúc nào; khi thu hồi hệ thống tự động quay về quy tắc ôn tập cũ.",
+  ),
+  buildPolicy(
+    "duration-estimator",
+    "M3a · Ước lượng thời lượng học hôm nay",
+    "ml-m3a-inf-v1",
+    "Tôi đồng ý để SpaceX Agent Hub sử dụng thông tin bài học còn lại trong lộ trình đã ghi danh của tôi nhằm ước lượng thời lượng học cần thiết (M3a). Tôi có thể thu hồi bất kỳ lúc nào; khi thu hồi hệ thống tự động dùng tổng thời lượng video theo quy tắc cũ.",
+  ),
+  buildPolicy(
+    "pace-reminder-bandit",
+    "M3b · Gợi ý nhịp học và khung giờ nhắc",
+    "ml-m3b-inf-v1",
+    "Tôi đồng ý để SpaceX Agent Hub sử dụng thống kê hoàn thành lịch học 7 ngày gần nhất trong lớp đã ghi danh nhằm gợi ý nhịp học và khung giờ nhắc đọc-duy nhất (M3b), không tự ý sửa lịch của tôi. Tôi có thể thu hồi bất kỳ lúc nào.",
+  ),
+]);
+
+export const MlSystemStatusResponse = z.strictObject({
+  checkedAt: z.string(),
+  models: z.array(ModelLiveStatusView),
+  governance: z.strictObject({
+    reachable: z.boolean(),
+    ledgerTableReady: z.boolean(),
+    activeGrants: z.int().nonnegative().nullable(),
+    totalEvents: z.int().nonnegative().nullable(),
+    policiesCount: z.int().nonnegative(),
+  }),
+  unavailableServices: z.array(z.string()),
+});
+export type MlSystemStatusResponse = z.infer<typeof MlSystemStatusResponse>;

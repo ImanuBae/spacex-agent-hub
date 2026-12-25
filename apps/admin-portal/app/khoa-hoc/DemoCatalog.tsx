@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { isOpenCourse, type PublicClass, type PublicOffer } from "@spacex/contracts";
@@ -14,22 +14,79 @@ import { courseTopic, levels, modes } from "./course-roadmaps";
 const categories = ["Tất cả", "Lập trình", "Dữ liệu", "Toán", "Kinh doanh", "Thiết kế"] as const;
 const searchText = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
 
-export default function DemoCatalog({ catalog, nextClasses, nextClassesByMode, classCodes, registration }: {
+export default function DemoCatalog({ catalog, nextClasses, nextClassesByMode, classCodes, registration, defaultBranchId }: {
   catalog: PublicOffer[]; nextClasses: Record<string, PublicClass | undefined>; nextClassesByMode: Record<string, { online?: PublicClass; onsite?: PublicClass }>;
-  classCodes: Record<string, string[]>; registration: boolean;
+  classCodes: Record<string, string[]>; registration: boolean; defaultBranchId?: string;
 }) {
   const params = useSearchParams();
   const [query, setQuery] = useState(() => (params.get("q") ?? "").slice(0, 100));
   const [category, setCategory] = useState(() => categories.find(item => item === params.get("topic")) ?? "Tất cả");
   const [mode, setMode] = useState<"online" | "onsite" | null>(() => params.get("mode") === "online" ? "online" : params.get("mode") === "onsite" ? "onsite" : null);
+  const [ranked, setRanked] = useState<{ query: string; packageIds: string[] } | null>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
-  const normalized = searchText(query.trim());
-  const offers = catalog.filter(offer =>
+  const trimmedQuery = query.trim();
+
+  useEffect(() => {
+    if (trimmedQuery.length < 2) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const search = new URLSearchParams({ q: trimmedQuery });
+        if (defaultBranchId) search.set("branchId", defaultBranchId);
+        const response = await fetch(`/api/v1/public-offers?${search.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          setRanked(null);
+          return;
+        }
+        const payload = await response.json() as { data?: { packageId?: string }[] };
+        const packageIds = Array.isArray(payload.data)
+          ? payload.data.map(item => item?.packageId).filter((id): id is string => typeof id === "string" && id.length > 0)
+          : [];
+        setRanked({ query: trimmedQuery, packageIds });
+      } catch {
+        if (!controller.signal.aborted) setRanked(null);
+      }
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmedQuery, defaultBranchId]);
+
+  const normalized = searchText(trimmedQuery);
+  const matchesFacet = (offer: PublicOffer) =>
     (!mode || (registration ? Boolean(nextClassesByMode[offer.packageId]?.[mode]) : offer.deliveryModes.includes(mode))) &&
-    (category === "Tất cả" || courseTopic(offer.courseCode) === category) &&
+    (category === "Tất cả" || courseTopic(offer.courseCode) === category);
+  const localOffers = catalog.filter(offer =>
+    matchesFacet(offer) &&
     searchText([offer.courseName, offer.packageName, offer.courseCode, offer.packageCode,
       ...(classCodes[offer.packageId] ?? [])].join(" ")).includes(normalized)
   ).sort((a, b) => Number(Boolean(nextClasses[b.packageId])) - Number(Boolean(nextClasses[a.packageId])));
+  const activeRanked = trimmedQuery.length >= 2 && ranked?.query === trimmedQuery && ranked.packageIds.length > 0 ? ranked.packageIds : null;
+  const offers = activeRanked ? (() => {
+    const byId = new Map(catalog.map(offer => [offer.packageId, offer]));
+    const ordered: PublicOffer[] = [];
+    const seen = new Set<string>();
+    for (const pkgId of activeRanked) {
+      const offer = byId.get(pkgId);
+      if (offer && !seen.has(pkgId) && matchesFacet(offer)) {
+        ordered.push(offer);
+        seen.add(pkgId);
+      }
+    }
+    for (const offer of localOffers) {
+      if (!seen.has(offer.packageId)) {
+        ordered.push(offer);
+        seen.add(offer.packageId);
+      }
+    }
+    return ordered;
+  })() : localOffers;
 
   function updateFilters(query: string, category: (typeof categories)[number]) {
     setQuery(query);

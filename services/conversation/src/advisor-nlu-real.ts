@@ -2,7 +2,8 @@ import {createHash} from "node:crypto";
 import {lstat,open} from "node:fs/promises";
 import {join} from "node:path";
 import {
-  compileNluV03Scorer,loadJsonArtifact,NLU_V03_MAX_BYTES,NLU_V03_SCHEMA,
+  compileNluV03Scorer, loadJsonArtifact, loadVerifiedProductionArtifact,
+  NLU_V03_MAX_BYTES, NLU_V03_SCHEMA, type ModelRuntimeTracker,
 } from "@spacex/ml-runtime";
 import {createPublicCatalogNluBeta, type AdvisorNlu, type PublicCatalogNluBeta} from "./advisor-nlu.js";
 
@@ -27,10 +28,47 @@ export async function createSyntheticAdvisorNlu(options?: Opt): Promise<AdvisorN
 // Separate explicit server construction path. Historical synthetic quality is
 // not a release-gate pass; this can only emit a confirmation of a fixed public
 // curriculum question, never a raw classifier access path.
-export async function createPinnedPublicCatalogNluBeta(enabled: boolean, artifactDir?: string): Promise<PublicCatalogNluBeta | undefined> {
+export async function createPinnedPublicCatalogNluBeta(enabled: boolean, artifactDir?: string, tracker?: ModelRuntimeTracker): Promise<PublicCatalogNluBeta | undefined> {
   if (enabled !== true || typeof artifactDir !== "string" || !artifactDir) return;
   const score = await loadPinned(artifactDir);
-  return score ? createPublicCatalogNluBeta(score) : undefined;
+  return score ? createPublicCatalogNluBeta(score, tracker) : undefined;
+}
+
+export async function createLiveAdvisorNlu(
+  env: NodeJS.ProcessEnv,
+  tracker: ModelRuntimeTracker,
+): Promise<AdvisorNlu | undefined> {
+  if (tracker.snapshot().configuredMode !== "on" && env.WEB_CHAT_PUBLIC_NLU_BETA !== "true") {
+    return undefined;
+  }
+  const artifactDir = env.ML_ARTIFACT_DIR_M1 || env.WEB_CHAT_PUBLIC_NLU_ARTIFACT_DIR;
+  if (!artifactDir) {
+    tracker.setArtifactFailed("ARTIFACT_DIR_MISSING");
+    return undefined;
+  }
+  try {
+    const loaded = await loadVerifiedProductionArtifact(
+      artifactDir,
+      { modelName: "nlu", featureSchemaVersion: NLU_V03_SCHEMA, maxBytes: NLU_V03_MAX_BYTES },
+      (weights, manifest) => compileNluV03Scorer(manifest, weights),
+    );
+    tracker.setArtifactLoaded({
+      version: loaded.version,
+      sha256: loaded.sha256,
+      dataset: loaded.dataset,
+      schemaVersion: loaded.schemaVersion,
+    });
+    return Object.freeze({
+      dataset: loaded.dataset,
+      mode: "on" as const,
+      allowProduction: true,
+      tracker,
+      predict: (text: string) => loaded.artifact.weights(text),
+    });
+  } catch (err) {
+    tracker.setArtifactFailed(err instanceof Error ? err.message : "ARTIFACT_LOAD_FAILED");
+    return undefined;
+  }
 }
 
 async function loadPinned(artifactDir: string) {

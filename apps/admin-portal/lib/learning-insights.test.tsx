@@ -167,7 +167,8 @@ describe("optional owner guidance response", () => {
     expect(html).not.toContain("Cờ mô hình ML: TẮT");
     expect(html).toContain("M1 · NLU tư vấn hội thoại");
     expect(html).toContain("M2 · Kỹ năng &amp; đánh giá");
-    expect(html).toContain("M3 · Thời lượng &amp; nhịp/nhắc học");
+    expect(html).toContain("M3a · Thời lượng học");
+    expect(html).toContain("M3b · Nhịp học &amp; nhắc học");
     expect(html).toContain("M4 · Xếp hạng khóa học");
     expect(html).toContain("3 · Chưa đủ dữ liệu");
     expect(html).toContain("Lớp Python K12");

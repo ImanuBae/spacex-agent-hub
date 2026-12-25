@@ -44,8 +44,15 @@ export type ClassEligibilityLookup = (
 ) => Promise<ReadonlyMap<string, OfferEligibilityFact> | undefined>;
 
 export type OfferRanker = {
-    dataset: "synthetic";
+    dataset: "synthetic" | "live";
     mode: "off" | "shadow" | "on";
+    allowProduction?: boolean;
+    tracker?: {
+        recordApplied: (latencyMs: number) => void;
+        recordFallback: (reason: string, latencyMs?: number) => void;
+        recordError: (reason: string, latencyMs?: number) => void;
+        recordIneligible: (reason: string) => void;
+    };
     eligibility?: (scope: OfferScope) => OfferEligibilityFact | undefined;
     verifyClassEligibility?: ClassEligibilityLookup;
     score: (features: readonly number[]) => number;
@@ -56,7 +63,8 @@ const protectedRow = (f: RankingFields) => f.exact_title || f.exact_label || f.e
 export function validateSlateForRanking<T extends RankerCandidate>(
     offers: readonly T[], fields: readonly RankingFields[], input: PublicOfferSearch, ranker: OfferRanker,
 ): boolean {
-    if (process.env.NODE_ENV !== "test" || ranker.dataset !== "synthetic" ||
+    const isProdAllowed = ranker.allowProduction === true;
+    if ((!isProdAllowed && (process.env.NODE_ENV !== "test" || ranker.dataset !== "synthetic")) ||
         (ranker.mode !== "on" && ranker.mode !== "shadow") || input.codes || !input.query.trim() ||
         offers.length < 2 || offers.length > 60 || offers.length !== fields.length) return false;
     const { budget, branchId, mode } = input;
@@ -90,9 +98,12 @@ export function validateSlateForRanking<T extends RankerCandidate>(
 export function rerank<T extends RankerCandidate>(
     offers: T[], fields: RankingFields[], input: PublicOfferSearch, ranker: OfferRanker,
 ): T[] {
+    const start = performance.now();
     try {
-        if (!validateSlateForRanking(offers, fields, input, ranker) || typeof ranker.eligibility !== "function") return offers;
-        const start = performance.now();
+        if (!validateSlateForRanking(offers, fields, input, ranker) || typeof ranker.eligibility !== "function") {
+            ranker.tracker?.recordIneligible("SLATE_OR_ELIGIBILITY_INVALID");
+            return offers;
+        }
         const { budget, branchId } = input;
         // Owner facts may permit scoring, never mutate the SQL slate. A blocked,
         // foreign, mismatched or unknown fact causes whole-slate fallback; only the
@@ -102,30 +113,56 @@ export function rerank<T extends RankerCandidate>(
             const fact = ranker.eligibility(scope);
             if (!fact || fact.courseId !== scope.courseId || fact.packageId !== scope.packageId ||
                 fact.branchId !== scope.branchId || fact.available !== true ||
-                fact.scheduleFits !== true || fact.funnelReady !== true) return offers;
+                fact.scheduleFits !== true || fact.funnelReady !== true) {
+                ranker.tracker?.recordFallback("ELIGIBILITY_DENIED", performance.now() - start);
+                return offers;
+            }
         }
         // SQL priority rows have already been validated. Leave that prefix untouched.
+        const maxMs = ranker.allowProduction ? 15 : 5;
         const tail: { offer: T; score: number }[] = [];
         for (const [i, offer] of offers.entries()) {
             const { keyword_score, title_hits, branch_ids } = fields[i];
             if (protectedRow(fields[i])) {
-                if (tail.length) return offers;
+                if (tail.length) {
+                    ranker.tracker?.recordFallback("PROTECTED_PREFIX_ORDER", performance.now() - start);
+                    return offers;
+                }
                 continue;
             }
-            if (!/^\d+$/.test(String(keyword_score)) || !/^\d+$/.test(String(title_hits))) return offers;
+            if (!/^\d+$/.test(String(keyword_score)) || !/^\d+$/.test(String(title_hits))) {
+                ranker.tracker?.recordFallback("INVALID_LEXICAL_FIELDS", performance.now() - start);
+                return offers;
+            }
             const lexical = Number(keyword_score), hits = Number(title_hits);
             if (!Number.isSafeInteger(lexical) || lexical < 0 || !Number.isSafeInteger(hits) || hits < 0 ||
-                performance.now() - start >= 5) return offers;
-            // Synthetic LambdaRank feature order. All scored rows are available, non-exact.
+                performance.now() - start >= maxMs) {
+                ranker.tracker?.recordFallback("TIMEOUT_OR_RANGE", performance.now() - start);
+                return offers;
+            }
+            // LambdaRank feature order. All scored rows are available, non-exact.
             const score = ranker.score([0, lexical, hits, offer.priceVnd, Number(!!budget),
                 budget ? offer.priceVnd / budget.ceiling : 0, 1, 0, Number(branch_ids.length > 0),
                 Number(offer.deliveryModes.length === 1)]);
-            if (!Number.isFinite(score)) return offers;
+            if (!Number.isFinite(score)) {
+                ranker.tracker?.recordError("NON_FINITE_SCORE", performance.now() - start);
+                return offers;
+            }
             tail.push({ offer, score });
         }
-        if (ranker.mode !== "on" || performance.now() - start >= 5) return offers;
+        const elapsed = performance.now() - start;
+        if (ranker.mode !== "on" || elapsed >= maxMs) {
+            ranker.tracker?.recordFallback("SHADOW_OR_TIMEOUT", elapsed);
+            return offers;
+        }
+        if (!tail.length) {
+            ranker.tracker?.recordIneligible("ALL_ROWS_PROTECTED_EXACT_PREFIX");
+            return offers;
+        }
+        ranker.tracker?.recordApplied(elapsed);
         return [...offers.slice(0, offers.length - tail.length), ...tail.sort((a, b) => b.score - a.score).map(x => x.offer)];
     } catch {
+        ranker.tracker?.recordError("RANKER_EXCEPTION", performance.now() - start);
         return offers;
     }
 }

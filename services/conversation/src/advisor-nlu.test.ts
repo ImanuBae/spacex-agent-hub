@@ -72,3 +72,24 @@ it("abstains on unresolved negation and explicit alternatives even with a confid
     expect(missingGoal({ ...stage, predict }, line, "roadmap")).toBeUndefined();
   expect(predict).not.toHaveBeenCalled();
 });
+
+it("allows single GOAL alongside MODE when allowProduction is true and tracks fallback on error", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const { createModelRuntimeTracker } = await import("@spacex/ml-runtime");
+  const tracker = createModelRuntimeTracker("nlu", "on");
+  tracker.setArtifactLoaded({ version: "1.0.0", sha256: "a".repeat(64), dataset: "synthetic", schemaVersion: "nlu-1a-v3" });
+  const prodStage: AdvisorNlu = {
+    dataset: "synthetic",
+    mode: "on",
+    allowProduction: true,
+    tracker,
+    predict: () => ({
+      ...result,
+      slots: [{ type: "MODE", startToken: 0, endToken: 1 }, slot],
+    }),
+  };
+  expect(missingGoal(prodStage, text, "roadmap")).toBe("python");
+  expect(tracker.snapshot()).toMatchObject({ effectiveStatus: "on", modelApplied: 1, errors: 0 });
+  expect(missingGoal({ ...prodStage, predict: () => { throw new Error("m1 failure"); } }, text, "roadmap")).toBeUndefined();
+  expect(tracker.snapshot()).toMatchObject({ effectiveStatus: "on", modelApplied: 1, errors: 1 });
+});

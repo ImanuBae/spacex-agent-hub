@@ -775,4 +775,59 @@ describe("CRM M5 ML consent ledger & APIs", () => {
     expect(sql).toContain("ML_DATA_COLLECTION");
     expect(sql).toContain("ML_MODEL_TRAINING");
   });
+
+  it("allows explicit GRANT and REVOKE of APPROVED_ML_CONSENT_POLICIES in production", async () => {
+    const { APPROVED_ML_CONSENT_POLICIES } = await import("@spacex/contracts");
+    const policy = APPROVED_ML_CONSENT_POLICIES.find(p => p.modelKey === "knowledge-tracing")!;
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const grantBody = {
+        personId: learnerA,
+        branchId: branchA,
+        enrollmentId: enrollA1,
+        classId: classA1,
+        modelKey: policy.modelKey,
+        purpose: policy.purpose,
+        action: "GRANT",
+        expectedScopeSeq: 0,
+        priorEventId: null,
+        statementVersion: policy.statementVersion,
+        statementText: policy.statementText,
+        method: "STUDENT_PORTAL",
+        validFrom,
+        validUntil,
+      };
+      const g = await reqJson("/api/v1/student/ml-consents", "POST", grantBody, {
+        authorization: `Bearer ${studentTokenA}`,
+        "idempotency-key": randomUUID(),
+      });
+      expect(g.status, JSON.stringify(g.body)).toBe(201);
+
+      const allowed = await reqJson("/internal/crm/ml-consents/check", "POST", {
+        personId: learnerA, branchId: branchA, enrollmentId: enrollA1, classId: classA1,
+        modelKey: policy.modelKey, purpose: policy.purpose,
+      }, { "x-ml-consent-secret": SECRET });
+      expect(allowed.body.data.allowed).toBe(true);
+
+      const r = await reqJson("/api/v1/student/ml-consents", "POST", {
+        ...grantBody,
+        action: "REVOKE",
+        expectedScopeSeq: 1,
+        priorEventId: g.body.data.eventId,
+        grantEventId: g.body.data.eventId,
+      }, {
+        authorization: `Bearer ${studentTokenA}`,
+        "idempotency-key": randomUUID(),
+      });
+      expect(r.status).toBe(201);
+
+      const revoked = await reqJson("/internal/crm/ml-consents/check", "POST", {
+        personId: learnerA, branchId: branchA, enrollmentId: enrollA1, classId: classA1,
+        modelKey: policy.modelKey, purpose: policy.purpose,
+      }, { "x-ml-consent-secret": SECRET });
+      expect(revoked.body.data).toMatchObject({ allowed: false, reason: "REVOKED" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

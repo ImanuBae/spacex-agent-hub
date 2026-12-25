@@ -6,6 +6,8 @@ import { advance, event, newDay, saveDay, type State } from "./study-days.js";
 import { key, localTime, schedule, shift, valid } from "./study-schedule.js";
 import { currentStudyReview, suggestion } from "./study-rules.js";
 import { studyGuidance, type StudyModels } from "./study-guidance.js";
+import type { Pool } from "pg";
+import type { LiveCatalogModels } from "./live-ml.js";
 
 const stale = () => new HttpError(409, "PLAN_CHANGED", "Lịch hoặc tiến độ đã thay đổi. Hãy tải lại và xem trước lịch mới.");
 const denied = () => new HttpError(403, "COURSE_NOT_GRANTED", "Bạn không còn quyền học khóa này.");
@@ -83,7 +85,7 @@ async function reminder(client: PoolClient, state: State, command: StudyCommand)
   return command.choice === "later" ? "later" : command.choice === "hide" ? undefined : mode;
 }
 
-export async function study(client: PoolClient, account: string, grants: StudyGrant[], command: StudyCommand, models?: StudyModels): Promise<StudyView> {
+export async function study(client: PoolClient, account: string, grants: StudyGrant[], command: StudyCommand, models?: StudyModels, liveModels?: LiveCatalogModels, pool?: Pool): Promise<StudyView> {
   const state = await advance(client, account, grants);
   const { today, days, courses } = state;
   const old = state.plan;
@@ -177,7 +179,7 @@ export async function study(client: PoolClient, account: string, grants: StudyGr
     recent.some(d => valid(d).some(i => !i.done && courses.some(c => c.id === i.courseId &&
       (i.kind === "review" ? c.reviews?.some(r => r.id === i.reviewId) : c.lessons.some(l => l.id === i.lessonId && !l.done)))));
   return {
-    guidance: await studyGuidance(state, proposed, notice, models),
+    guidance: await studyGuidance(state, proposed, notice, models, liveModels, pool),
     today, days: days.slice(-30), draft, reminder: notice, support, forecast: forecast && week(forecast, today),
     settings: plan?.settings, version: plan?.version ?? 0, paused: !!plan?.paused, suggestion: proposed,
     courses: courses.filter(c => c.lessons.length).map(({ id, code, name, lessons, expiresAt, learning }) =>

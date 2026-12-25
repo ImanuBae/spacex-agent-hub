@@ -11,6 +11,7 @@ import {
 import { advance, event, lock, recordCompletion, saveDay, transaction } from "./study-days.js";
 import { study } from "./study.js";
 import type { StudyModels } from "./study-guidance.js";
+import type { LiveCatalogModels } from "./live-ml.js";
 import { localTime, overlapSeconds } from "./study-schedule.js";
 
 function publication(modules: CurriculumModule[]) {
@@ -51,7 +52,7 @@ function progressAfter(progress: LearningProgress, change: LearningChange, modul
   } } };
 }
 
-export function registerLearningRoutes(app: Express, pool: Pool, secret = process.env.CATALOG_LEARNING_SECRET, models?: StudyModels) {
+export function registerLearningRoutes(app: Express, pool: Pool, secret = process.env.CATALOG_LEARNING_SECRET, models?: StudyModels, liveModels?: LiveCatalogModels) {
   const catalogue = "/api/v1/courses/:courseId/curriculum";
   const learner = "/internal/learning/:courseId/:accountId";
   const director = allowRoles("center_director");
@@ -73,7 +74,7 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
     const { grants, command } = z.strictObject({ grants: z.array(StudyGrant), command: StudyCommand }).parse(req.body);
     const data = await transaction(pool, async client => {
       await lock(client, account);
-      return study(client, account, grants, command, models);
+      return study(client, account, grants, command, models, liveModels, pool);
     });
     res.json({ data });
   });

@@ -88,7 +88,7 @@ async function courseAccess(requested: string | null, planning = false) {
       const sessions = manuallyGranted && !packages.has(packageId)
         ? practiceSessions(process.env.STUDENT_PRACTICE_SCHEDULES ?? "{}", account.id, courseCode) : [];
       const purchase = packages.get(packageId);
-      if (hasManagedLearning(courseCode)) permissions.set(courseId, { courseId, enrollmentId: purchase?.id,
+      if (hasManagedLearning(courseCode)) permissions.set(courseId, { courseId, learnerId: purchase?.learnerId, enrollmentId: purchase?.id,
         classId: purchase?.currentEntitlement.classId, branchId: purchase?.branchId,
         expiresAt: manuallyGranted ? null : purchase?.currentEntitlement.expiresAt });
       courses.set(courseCode, {

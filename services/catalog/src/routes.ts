@@ -15,6 +15,8 @@ import { registerInterest } from "./interest.js";
 import { registerStudyInsights } from "./study-insights.js";
 import { buildCourseOutline } from "./course-preview.js";
 import { loadCourseReviews, registerCourseReviews } from "./reviews.js";
+import type { LiveCatalogModels } from "./live-ml.js";
+import { requireServiceSecret } from "@spacex/http";
 
 const IdParam = z.string().uuid();
 const CatalogQuery = ListQuery.extend({
@@ -46,10 +48,18 @@ function throwPackageError(error: unknown): never {
 }
 
 
-export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string) {
+export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string, liveModels?: LiveCatalogModels) {
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);
+    app.get("/internal/ml/status", (req, res) => {
+        if (liveModels?.mlConsentSecret) {
+            requireServiceSecret(liveModels.mlConsentSecret, req.get("x-ml-consent-secret"));
+        }
+        res.set("cache-control", "no-store").json({
+            data: { service: "catalog", models: liveModels ? liveModels.statusSnapshots() : [] },
+        });
+    });
     async function liveQuote(id: string, branchId: string) {
         const { rows } = await pool.query("SELECT p.id AS \"packageId\",p.course_id AS \"courseId\",p.price_vnd AS \"priceVnd\",p.session_count AS \"sessionCount\",p.policy_version AS \"packageVersion\",c.policy_version AS \"courseVersion\",p.policy_text AS \"packagePolicy\",c.policy_text AS \"coursePolicy\",p.effective_at AS \"effectiveAt\",statement_timestamp() AS \"quotedAt\" FROM course_packages p JOIN courses c ON c.id=p.course_id WHERE p.id=$1 AND p.status='active' AND c.status='active' AND (c.code NOT LIKE 'OER-%' OR p.self_study) AND p.effective_at<=statement_timestamp() AND c.effective_at<=statement_timestamp() AND (cardinality(c.branch_ids)=0 OR $2::uuid=ANY(c.branch_ids))", [id, branchId]);
         if (!rows[0]) throw new HttpError(409, "NOT_SELLABLE", "Offer inactive or outside branch");
@@ -57,6 +67,41 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
     }
     app.get("/api/v1/public-offers{/:id}", async (req, res) => {
         const id = IdParam.optional().parse(req.params.id);
+        const searchQuery = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 120) : "";
+        const branchQuery = !id && searchQuery
+            ? (IdParam.safeParse(req.query.branchId).data ?? IdParam.safeParse(process.env.CHAT_BRANCH_ID).data)
+            : undefined;
+        if (!id && searchQuery && branchQuery && ranker) {
+            try {
+                const ranked = await searchPublicOffers(pool, { query: searchQuery, branchId: branchQuery, candidates: 48 }, embeddingOrigin, ranker, classUrl, classEligibilitySecret);
+                if (!ranked.length) {
+                    res.json({ data: [] });
+                    return;
+                }
+                const rankedIds = ranked.map(item => item.packageId);
+                const { rows } = await pool.query(`SELECT ${publicOfferColumns},
+                    COALESCE(r.rating_avg, 5)::float AS "ratingAverage",
+                    COALESCE(r.rating_count, 0)::int AS "ratingCount"
+                  FROM course_packages p JOIN courses c ON c.id=p.course_id
+                  LEFT JOIN (
+                    SELECT course_id, ROUND(AVG(rating)::numeric, 1)::float AS rating_avg, COUNT(*)::int AS rating_count
+                    FROM course_reviews
+                    GROUP BY course_id
+                  ) r ON r.course_id=c.id
+                  WHERE p.status='active' AND c.status='active' AND ${effectiveOffer}
+                  AND p.id = ANY($1::uuid[])`, [rankedIds]);
+                const byPackageId = new Map(rows.map(row => [row.packageId as string, {
+                    ...row,
+                    priceVnd: Number(row.priceVnd),
+                    ratingAverage: Number(row.ratingAverage ?? 5),
+                    ratingCount: Number(row.ratingCount ?? 0),
+                }]));
+                res.json({ data: rankedIds.map(pkgId => byPackageId.get(pkgId)).filter((item): item is NonNullable<typeof item> => Boolean(item)) });
+                return;
+            } catch {
+                // Fall back transparently to SQL listing below.
+            }
+        }
         const { rows } = await pool.query(`SELECT ${publicOfferColumns},
             COALESCE(r.rating_avg, 5)::float AS "ratingAverage",
             COALESCE(r.rating_count, 0)::int AS "ratingCount"
@@ -149,7 +194,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         if (["GET", "HEAD"].includes(req.method)) { next(); return; }
         allowRoles("center_director")(req, res, next);
     });
-    registerLearningRoutes(app, pool);
+    registerLearningRoutes(app, pool, process.env.CATALOG_LEARNING_SECRET, undefined, liveModels);
     app.post("/api/v1/courses", async (req, res) => {
         const input = CourseInput.parse(req.body);
         try {

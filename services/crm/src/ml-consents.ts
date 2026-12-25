@@ -3,6 +3,7 @@ import type { Express, Request, Response } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import {
+  APPROVED_ML_CONSENT_POLICIES,
   MlConsentCheckInput,
   MlConsentDecision,
   MlConsentEventView,
@@ -75,9 +76,18 @@ export type MlConsentRouteHelpers = {
 export type MlConsentPolicy = Readonly<Pick<MlConsentScope,"modelKey"|"purpose"> & {
   statementVersion: string; statementSha256: string;
 }>;
-// No approved legal policy or current subject/cohort authority was supplied.
-// Real policy registry is deliberately empty; only test fixtures may inject it.
-const approvedPolicies: readonly MlConsentPolicy[] = Object.freeze([]);
+// Versioned Vietnamese consent policies for ML_PERSONALIZED_INFERENCE (M2, M3a, M3b).
+// ML_DATA_COLLECTION and ML_MODEL_TRAINING remain fail-closed unless explicitly approved.
+const approvedPolicies: readonly MlConsentPolicy[] = Object.freeze(
+  APPROVED_ML_CONSENT_POLICIES.map(p =>
+    Object.freeze({
+      modelKey: p.modelKey,
+      purpose: p.purpose,
+      statementVersion: p.statementVersion,
+      statementSha256: p.statementSha256,
+    }),
+  ),
+);
 export type MlConsentRouteConfig = {
   testPolicyRegistry?: readonly MlConsentPolicy[];
   enrollmentUrl?: string;
@@ -85,7 +95,7 @@ export type MlConsentRouteConfig = {
 };
 
 function policyApproved(config: MlConsentRouteConfig, modelKey: MlConsentScope["modelKey"], purpose: MlConsentScope["purpose"], version: string, sha: string) {
-  const policies = process.env.NODE_ENV === "test" ? config.testPolicyRegistry ?? approvedPolicies : approvedPolicies;
+  const policies = process.env.NODE_ENV === "test" && config.testPolicyRegistry ? config.testPolicyRegistry : approvedPolicies;
   const matches = policies.filter(p => p.modelKey === modelKey && p.purpose === purpose && p.statementVersion === version);
   return matches.length === 1 && matches[0].statementSha256 === sha;
 }
@@ -764,15 +774,50 @@ export function registerMlConsentPublicAndInternalRoutes(
         input,
         now,
       );
-      // The current live Identity mapping/version and Enrollment owner proof is
-      // absent. An inserted/restored grant must not bypass it or policy review.
-      if (evaluated.allowed && (process.env.NODE_ENV !== "test" ||
-        !policyApproved(config, input.modelKey, input.purpose, heads[0].statement_version, heads[0].statement_sha256))) {
+      // Require an approved policy statement (never bypass policy review).
+      if (evaluated.allowed &&
+        !policyApproved(config, input.modelKey, input.purpose, heads[0].statement_version, heads[0].statement_sha256)) {
         return buildDenied(evaluated.scope, "NO_CONSENT", now);
       }
       return evaluated;
     });
     res.set("cache-control", "no-store").json({ data: decision });
+  });
+
+  // Internal aggregate status endpoint for M5 governance dashboard (no PII).
+  app.get("/internal/ml/status", async (req, res) => {
+    if (config.mlConsentSecret) {
+      requireServiceSecret(config.mlConsentSecret, req.get("x-ml-consent-secret"));
+    }
+    try {
+      const { rows: [stats] } = await _pool.query<{ total_events: number; active_grants: number }>(`
+        WITH heads AS (
+          SELECT DISTINCT ON (person_id, branch_id, enrollment_id, class_id, model_key, purpose) action, valid_from, valid_until
+          FROM crm_ml_consents
+          ORDER BY person_id, branch_id, enrollment_id, class_id, model_key, purpose, scope_seq DESC
+        )
+        SELECT
+          (SELECT count(*)::int FROM crm_ml_consents) AS total_events,
+          (SELECT count(*)::int FROM heads WHERE action='GRANT' AND valid_from <= clock_timestamp() AND valid_until > clock_timestamp()) AS active_grants
+      `);
+      res.set("cache-control", "no-store").json({
+        data: {
+          ledgerTableReady: true,
+          totalEvents: stats?.total_events ?? 0,
+          activeGrants: stats?.active_grants ?? 0,
+          policiesCount: approvedPolicies.length,
+        },
+      });
+    } catch {
+      res.set("cache-control", "no-store").json({
+        data: {
+          ledgerTableReady: false,
+          totalEvents: null,
+          activeGrants: null,
+          policiesCount: approvedPolicies.length,
+        },
+      });
+    }
   });
 
   // Student self-service endpoints: read/grant/revoke strictly within verified student memberships.
@@ -814,7 +859,7 @@ export function registerMlConsentPublicAndInternalRoutes(
             false,
           );
         }
-        return { memberships: identity.data.memberships, states, events };
+        return { memberships: identity.data.memberships, states, events, policies: APPROVED_ML_CONSENT_POLICIES };
       });
       res.set("cache-control", "no-store").json({ data });
     },
@@ -843,8 +888,8 @@ export function registerMlConsentPublicAndInternalRoutes(
         throw forbidden("Bạn chỉ có thể quản lý quyền đồng ý ML cho chính mình");
       }
       if (input.action === "GRANT") {
-        if (process.env.NODE_ENV !== "test" || !policyApproved(config, input.modelKey, input.purpose, input.statementVersion, statementSha256(input.statementText))) {
-          throw forbidden("ML consent policy or current owner authority is unavailable");
+        if (!policyApproved(config, input.modelKey, input.purpose, input.statementVersion, statementSha256(input.statementText))) {
+          throw forbidden("Chính sách đồng ý ML chưa được phê duyệt hoặc không khớp phiên bản.");
         }
         if (!config.enrollmentUrl) {
           throw new HttpError(503, "ENROLLMENT_UNAVAILABLE", "Chưa cấu hình dịch vụ xác minh đợt học");

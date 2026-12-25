@@ -119,3 +119,39 @@ export async function loadJsonArtifact<T>(directory: string, expected: ArtifactE
 export function isVerifiedArtifact<T>(value: JsonArtifact<T> | undefined): value is JsonArtifact<T> {
   return value?.[verified] === true;
 }
+
+export type VerifiedProductionArtifact<T> = Readonly<{
+  artifact: JsonArtifact<T>;
+  sha256: string;
+  version: string;
+  dataset: Dataset;
+  schemaVersion: string;
+}>;
+
+export async function loadVerifiedProductionArtifact<T>(
+  directory: string,
+  expected: { modelName: ModelName; featureSchemaVersion?: string; maxBytes?: number },
+  compile: (weights: unknown, manifest: ModelManifest) => T,
+): Promise<VerifiedProductionArtifact<T>> {
+  const max = expected.maxBytes ?? MAX_WEIGHTS_BYTES;
+  if (!Number.isSafeInteger(max) || max < 1 || max > MAX_WEIGHTS_BYTES) throw new Error("Invalid artifact size limit");
+  const manifest = parseManifest(json(await readBounded(join(directory, "manifest.json"), MAX_MANIFEST_BYTES)));
+  if (manifest.modelName !== expected.modelName || manifest.runtime !== "json-weights") {
+    throw new Error("Incompatible artifact model");
+  }
+  if (expected.featureSchemaVersion && manifest.featureSchemaVersion !== expected.featureSchemaVersion) {
+    throw new Error("Incompatible artifact schema");
+  }
+  const bytes = await readBounded(join(directory, "weights.json"), max);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== manifest.sha256) throw new Error("Invalid artifact digest");
+  const compiled = compile(json(bytes), manifest);
+  const artifact = Object.freeze({ [verified]: true as const, manifest, weights: compiled });
+  return Object.freeze({
+    artifact,
+    sha256: digest,
+    version: manifest.version,
+    dataset: manifest.dataset,
+    schemaVersion: manifest.featureSchemaVersion,
+  });
+}

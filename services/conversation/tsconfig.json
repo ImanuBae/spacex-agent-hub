@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "dist", "rootDir": "src", "paths": { "zca-js": ["../../node_modules/zca-js/dist/index.d.ts"] } }, "include": ["src"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "dist", "rootDir": "src", "paths": { "zca-js": ["../../node_modules/zca-js/dist/index.d.ts"], "@spacex/contracts": ["../../packages/contracts/dist/index.d.ts"], "@spacex/ml-runtime": ["../../packages/ml-runtime/dist/index.d.ts"] } }, "include": ["src"] }

@@ -1,9 +1,11 @@
+import type { Pool } from "pg";
 import type { StudyGuidance, StudyItem, StudySuggestion, StudyView } from "@spacex/contracts";
 import { isVerifiedArtifact, parseModelMode, runModel, type JsonArtifact, type ModelMode, type ModelName,
   type compileSyntheticKnowledgeTracing, type compileSyntheticPaceScorer, type compileSyntheticDurationSecondsArtifact } from "@spacex/ml-runtime";
 import type { State } from "./study-days.js";
 import { currentStudyReview } from "./study-rules.js";
 import { valid } from "./study-schedule.js";
+import { checkCrmMlConsent, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
 
 // Optional server dependency for isolated synthetic request tests only. No live issuer or
 // artifact is installed. Neither flags, StudyGrant, nor the plan's dataset convey ML consent.
@@ -36,8 +38,11 @@ function eligible<T>(candidate: Candidate<T>, name: ModelName, schema: string) {
   return m.ipsGain > 0 && m.drGain > 0 && m.hideDelta <= 0 && m.uniqueDelta >= 0;
 }
 
+const clampDelta = (value: number) => Math.max(-1, Math.min(1, value));
+
 export async function studyGuidance(state: State, proposal: StudySuggestion | undefined,
-  notice: StudyView["reminder"], models?: StudyModels): Promise<StudyGuidance | undefined> {
+  notice: StudyView["reminder"], models?: StudyModels,
+  liveModels?: LiveCatalogModels, pool?: Pool): Promise<StudyGuidance | undefined> {
   const { plan, today, days } = state;
   if (!plan || plan.paused) return;
   const courses = state.courses.filter(c => plan.settings.courseIds.includes(c.id) &&
@@ -66,6 +71,172 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
       const { courseId, lessonId, skill } = proposal.review;
       guidance.review = { courseId, lessonId, skill, source: "rule" };
     }
+  }
+
+  if (liveModels && pool && courses.length === 1) {
+    const [course] = courses;
+    const { grant } = course;
+    let learnerId = grant.learnerId;
+    if (!learnerId && grant.branchId) {
+      try {
+        const { rows: [link] } = await pool.query<{ learner_id: string }>(
+          "SELECT learner_id FROM study_account_links WHERE account_id=$1 AND branch_id=$2 LIMIT 1",
+          [state.account, grant.branchId],
+        );
+        if (link?.learner_id) learnerId = link.learner_id;
+      } catch {
+        // Leave learnerId unset; trackers below record MISSING_ENROLLMENT_SCOPE honestly.
+      }
+    }
+    if (!learnerId || !grant.branchId || !grant.enrollmentId || !grant.classId) {
+      if (liveModels.m2Score && liveModels.m2Tracker.canRunLive()) liveModels.m2Tracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
+      if (liveModels.m3aScore && liveModels.m3aTracker.canRunLive()) liveModels.m3aTracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
+      if (liveModels.m3bScore && liveModels.m3bTracker.canRunLive()) liveModels.m3bTracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
+      return guidance;
+    }
+    const scope = {
+      personId: learnerId,
+      branchId: grant.branchId,
+      enrollmentId: grant.enrollmentId,
+      classId: grant.classId,
+    };
+    {
+      // M2: Knowledge Tracing (Rasch v2) — strictly isolated try/catch + M5 consent check.
+      if (liveModels.m2Score && liveModels.m2Tracker.canRunLive()) {
+        const start = performance.now();
+        try {
+          const consent = await checkCrmMlConsent(liveModels, scope, "knowledge-tracing");
+          if (!consent.allowed) {
+            liveModels.m2Tracker.recordDenied(consent.reason);
+          } else {
+            const history = await loadLearnerQuizHistoryForM2(pool, state.account, course.id);
+            const targetReview = guidance.review ?? (() => {
+              const skillCounts = new Map<string, number>();
+              for (const ev of history) skillCounts.set(ev.skill, (skillCounts.get(ev.skill) ?? 0) + 1);
+              const bestSkill = [...skillCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+              if (!bestSkill) return undefined;
+              const lesson = course.lessons.find(l => l.skills?.includes(bestSkill)) ?? course.lessons[0];
+              return lesson ? { courseId: course.id, lessonId: lesson.id, skill: bestSkill, source: "rule" as const } : undefined;
+            })();
+            if (!targetReview || history.length < 2) {
+              liveModels.m2Tracker.recordIneligible("INSUFFICIENT_QUIZ_HISTORY");
+            } else {
+              const result = liveModels.m2Score({
+                targetSkill: targetReview.skill,
+                at: new Date().toISOString(),
+                history,
+              });
+              const elapsed = performance.now() - start;
+              if (Number.isFinite(result.mastery) && result.mastery >= 0 && result.mastery <= 1 && elapsed < 80) {
+                guidance.review = { ...targetReview, mastery: result.mastery, source: "model" };
+                liveModels.m2Tracker.recordApplied(elapsed);
+              } else {
+                liveModels.m2Tracker.recordFallback("M2_OUT_OF_RANGE_OR_TIMEOUT", elapsed);
+              }
+            }
+          }
+        } catch {
+          liveModels.m2Tracker.recordError("M2_INFERENCE_EXCEPTION", performance.now() - start);
+        }
+      }
+      // M3a: Duration Estimator — strictly isolated try/catch + M5 consent check.
+      if (liveModels.m3aScore && liveModels.m3aTracker.canRunLive()) {
+        const start = performance.now();
+        try {
+          const consent = await checkCrmMlConsent(liveModels, scope, "duration-estimator");
+          if (!consent.allowed) {
+            liveModels.m3aTracker.recordDenied(consent.reason);
+          } else if (!remaining.length || remaining.length > 30) {
+            liveModels.m3aTracker.recordIneligible("NO_REMAINING_LESSONS_IN_RANGE");
+          } else {
+            let totalSeconds = 0;
+            for (let i = 0; i < remaining.length; i++) {
+              const item = remaining[i];
+              const lesson = course.lessons.find(l => l.id === item.lessonId);
+              const videoSec = videos[i] ?? 0;
+              const skillCount = lesson?.skills?.length ?? 1;
+              const titleWords = (lesson?.title ?? "").trim().split(/\s+/).filter(Boolean).length;
+              const value = liveModels.m3aScore([
+                videoSec,
+                videoSec > 0 ? 1 : 0,
+                Math.max(120, titleWords * 45),
+                1,
+                2,
+                skillCount,
+                0,
+                0,
+              ]);
+              if (!Number.isFinite(value) || value < 1 || value > 86_400) {
+                throw new Error("Invalid M3a duration");
+              }
+              totalSeconds += value;
+            }
+            const elapsed = performance.now() - start;
+            if (Number.isFinite(totalSeconds) && totalSeconds > 0 && elapsed < 80) {
+              guidance.workload.estimatedMinutes = Math.ceil(totalSeconds / 60);
+              liveModels.m3aTracker.recordApplied(elapsed);
+            } else {
+              liveModels.m3aTracker.recordFallback("M3A_OUT_OF_RANGE_OR_TIMEOUT", elapsed);
+            }
+          }
+        } catch {
+          liveModels.m3aTracker.recordError("M3A_INFERENCE_EXCEPTION", performance.now() - start);
+        }
+      }
+      // M3b: Pace & Reminder Bandit — read-only recommendation, strictly isolated try/catch + M5 consent check.
+      if (liveModels.m3bScore && liveModels.m3bTracker.canRunLive()) {
+        const start = performance.now();
+        try {
+          const consent = await checkCrmMlConsent(liveModels, scope, "pace-reminder-bandit");
+          if (!consent.allowed) {
+            liveModels.m3bTracker.recordDenied(consent.reason);
+          } else {
+            const hours = [8, 14, 20];
+            const active = hours.find(h => plan.settings.reminder === String(h).padStart(2, "0") + ":00");
+            if (history.length < 5 || !planned || !remaining.length || !active) {
+              liveModels.m3bTracker.recordIneligible("INSUFFICIENT_STUDY_DAYS_OR_REMINDER");
+            } else {
+              const under = history.slice().reverse().findIndex(day => valid(day).every(i => i.done));
+              const input = {
+                prior_valid_days: history.length,
+                prior_rate: done / planned,
+                outstanding_last_week: planned - done,
+                consecutive_under_target: under < 0 ? history.length : under,
+                most_active_hour: null,
+                prior_hide_rate: null,
+                prior_later_rate: null,
+              };
+              const delta = clampDelta((guidance.pace.suggestedLimit ?? plan.settings.limit) - plan.settings.limit);
+              const baseline = liveModels.m3bScore(input, [0, active]);
+              if (!baseline) {
+                liveModels.m3bTracker.recordFallback("M3B_BASELINE_EMPTY", performance.now() - start);
+              } else {
+                let best = baseline;
+                let chosen: number | undefined;
+                for (const h of hours) {
+                  const candidate = liveModels.m3bScore(input, [delta, h]);
+                  if (candidate && candidate.reward > best.reward && candidate.hideRate <= baseline.hideRate && candidate.uniqueLessons >= baseline.uniqueLessons) {
+                    best = candidate;
+                    chosen = h;
+                  }
+                }
+                const elapsed = performance.now() - start;
+                if (elapsed < 80) {
+                  if (chosen && chosen !== active) guidance.suggestedReminder = String(chosen).padStart(2, "0") + ":00";
+                  if (chosen && delta) guidance.pace.source = "model";
+                  liveModels.m3bTracker.recordApplied(elapsed);
+                } else {
+                  liveModels.m3bTracker.recordFallback("M3B_TIMEOUT", elapsed);
+                }
+              }
+            }
+          }
+        } catch {
+          liveModels.m3bTracker.recordError("M3B_INFERENCE_EXCEPTION", performance.now() - start);
+        }
+      }
+    }
+    return guidance;
   }
 
   // There is no live ML_TRAINING / ML_SHADOW purpose, authenticated receipt or quality release.

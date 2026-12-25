@@ -6,10 +6,12 @@ import { indexOfferBatch, localEmbeddingOrigin } from "./offer-embeddings.js";
 import { pool } from "./db/client.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { pruneStudyHistory, rollover } from "./study-days.js";
+import { loadLiveCatalogModels } from "./live-ml.js";
 
 const config = loadConfig();
 const logger = createLogger(config.SERVICE_NAME);
 const embeddingOrigin = localEmbeddingOrigin(process.env.CATALOG_EMBEDDING_URL);
+const liveModels = await loadLiveCatalogModels(process.env);
 const shutdown = new AbortController();
 if (process.env.CATALOG_LEARNING_SECRET) void (async () => {
   let cleanup = 0;
@@ -38,7 +40,7 @@ if (embeddingOrigin) void (async () => {
     await delay(wait, undefined, { signal: shutdown.signal, ref: false }).catch(() => undefined);
   }
 })();
-const server = createApp(config.SERVICE_NAME, app => registerCatalogRoutes(app, undefined, undefined, embeddingOrigin, undefined, process.env.CLASS_URL, process.env.CLASS_ELIGIBILITY_SECRET)).listen(config.PORT, config.HOST, () => {
+const server = createApp(config.SERVICE_NAME, app => registerCatalogRoutes(app, undefined, undefined, embeddingOrigin, liveModels.m4Ranker, process.env.CLASS_URL, process.env.CLASS_ELIGIBILITY_SECRET, liveModels)).listen(config.PORT, config.HOST, () => {
   logger.info("service.started", { host: config.HOST, port: config.PORT });
 });
 server.on("error", (error) => {

@@ -5,3 +5,4 @@ export * from "./pace-score.js";
 export * from "./scalar-trees.js";
 export * from "./nlu-scorer.js";
 export * from "./governance.js";
+export * from "./status.js";

@@ -38,6 +38,7 @@ export default async function CoursesView({ backdrop = false, registration = fal
   }));
   const listed = registration ? offers?.filter(offer => nextClasses[offer.packageId]) : offers;
   const unavailable = Object.values(classesByPackage).some(classes => classes === null);
+  const defaultBranchId = Object.values(nextClasses).find(Boolean)?.branchId ?? process.env.CHAT_BRANCH_ID;
   return (
     <div className="ascend public-page course-page">
       {!backdrop && <a className="skip-link" href="#course-main">Đến nội dung chính</a>}
@@ -58,7 +59,7 @@ export default async function CoursesView({ backdrop = false, registration = fal
           <Link className="btn btn-primary" href="/lien-he">Liên hệ tư vấn</Link>
         </section> : listed ? <DemoCatalog catalog={listed} nextClasses={nextClasses} nextClassesByMode={nextClassesByMode} classCodes={Object.fromEntries(
           Object.entries(classesByPackage).map(([id, classes]) => [id, classes?.map(cls => cls.code) ?? []]),
-        )} registration={registration} /> : !backdrop && <div className="public-frame public-status" id="course-results">
+        )} registration={registration} defaultBranchId={defaultBranchId} /> : !backdrop && <div className="public-frame public-status" id="course-results">
           <p role="alert">Chưa tải được danh sách khóa học.</p>
           <form action={registration ? "/student/register" : "/khoa-hoc"}><button className="btn btn-outline" type="submit">Tải lại danh mục</button></form>
         </div>}

@@ -181,6 +181,7 @@ export function LearningInsightsView({ data, error, retry, filter = "" }: {
           </div>
         )}
         <Link className="sp-text-link" href="/student/cai-dat#student-notice-settings">Thay đổi hoặc dừng nhắc học →</Link>
+        <Link className="sp-text-link" href="/student/cai-dat#student-ml-consent">Quản lý quyền đồng ý mô hình gợi ý (M2/M3) →</Link>
       </div>
       <p className="sp-muted sp-insight-footnote">Đề xuất chỉ thay đổi lịch sau khi bạn đồng ý.</p>
     </StudentPanel>

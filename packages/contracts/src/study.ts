@@ -15,6 +15,7 @@ export const StudyGrant = z.strictObject({
   courseId: z.uuid(), expiresAt: z.iso.datetime().nullish(),
   enrollmentId: z.uuid().optional(),
   classId: z.uuid().optional(), branchId: z.uuid().optional(),
+  learnerId: z.uuid().optional(),
 });
 export type StudyGrant = z.infer<typeof StudyGrant>;
 export const StudyActivity = z.strictObject({

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { authenticate, allowRoles, bearer, checkBranch, iamRequest, principal, verifyCommand, registerErasureTarget, type AuthConfig } from "@spacex/auth";
 import { eraseConversation } from "./erasure.js";
 import { ChatMessageInput, ChatSources, ConversationModeInput, ConversationProof, ConversationDraft, CommandBinding, DelegationInput, MachineClaims } from "@spacex/contracts";
-import { createApp, HttpError } from "@spacex/http";
+import { createApp, HttpError, requireServiceSecret } from "@spacex/http";
+import type { ModelLiveStatusSnapshot } from "@spacex/ml-runtime";
 import { enqueueEvent } from "@spacex/messaging";
 import { redact } from "./privacy.js";
 import { messengerChallenge, messengerPath, readMessengerEvents, sendMessengerText, type MessengerConfig } from "./messenger.js";
@@ -24,6 +25,8 @@ export interface ConversationConfig {
   zalo?: ZaloConfig;
   zaloPersonal?: ZaloPersonalClient & { signal: AbortSignal };
   localAI?: { model: string; reply: ReturnType<typeof createLocalAdvisor>; signal: AbortSignal; publicCatalogBeta?: boolean };
+  mlStatusProvider?: () => readonly ModelLiveStatusSnapshot[];
+  mlStatusSecret?: string;
 }
 const denied = () => new HttpError(403, "FORBIDDEN", "Conversation access denied");
 const stale = () => new HttpError(409, "STALE_CONVERSATION", "Conversation owner, mode or message changed");
@@ -257,6 +260,13 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
   }
   return createApp("conversation", app => {
     registerErasureTarget(app, auth, pool, eraseConversation);
+    app.get("/internal/ml/status", (req, res) => {
+      if (config.mlStatusSecret) {
+        requireServiceSecret(config.mlStatusSecret, req.get("x-ml-consent-secret"));
+      }
+      const models = config.mlStatusProvider ? config.mlStatusProvider() : [];
+      res.set("cache-control", "no-store").json({ data: { service: "conversation", models } });
+    });
     if (messenger) {
       app.get(messengerPath, (req, res) => res.type("text/plain").send(messengerChallenge(messenger, req.query)));
       app.post(messengerPath, async (req, res) => {

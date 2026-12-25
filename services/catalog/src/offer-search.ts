@@ -18,8 +18,8 @@ let warming: Promise<void> | undefined;
 
 export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string) {
     const { query, branchId, budget, candidates = 3, codes, mode } = input;
-    const scoring = process.env.NODE_ENV === "test" && ranker?.dataset === "synthetic" &&
-        (ranker.mode === "on" || ranker.mode === "shadow") && !codes && candidates > 3;
+    const scoring = Boolean(ranker && (ranker.allowProduction === true || (process.env.NODE_ENV === "test" && ranker.dataset === "synthetic")) &&
+        (ranker.mode === "on" || ranker.mode === "shadow") && !codes && candidates > 3);
     const normalized = fold(query);
     const topic = normalized.replace(/\b(lop dang mo|con (?:cho|may cho)|thanh toan|hoc phi|dang ky|noi dung|ky nang|kien thuc)\b/g, " ")
         .replace(/\bdata\b/g, "du lieu").replace(/\bdatabase\b/g, "co so du lieu")
@@ -111,18 +111,27 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
     async function finish(selected: Awaited<ReturnType<typeof ranked>>) {
         if (!scoring || !selected.privateFields || !ranker) return selected.offers;
         try {
-            if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) return selected.offers;
+            if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) {
+                ranker.tracker?.recordIneligible("SLATE_INVALID");
+                return selected.offers;
+            }
             const lookup = ranker.verifyClassEligibility ?? (classUrl ? createClassEligibilityLookup(classUrl, {secret:classEligibilitySecret}) : undefined);
             if (lookup) {
                 const facts = await lookup(input, selected.offers, selected.privateFields);
-                if (!facts || facts.size !== selected.offers.length) return selected.offers;
+                if (!facts || facts.size !== selected.offers.length) {
+                    ranker.tracker?.recordFallback("ELIGIBILITY_WITNESS_UNAVAILABLE_OR_STALE");
+                    return selected.offers;
+                }
                 const isFresh = (fact: ReturnType<typeof facts.get>) => {
                     const now = Date.now();
                     return !!fact && typeof fact.verifiedAtMs === "number" && typeof fact.validUntilMs === "number" &&
                         Number.isFinite(fact.verifiedAtMs) && Number.isFinite(fact.validUntilMs) &&
                         now >= fact.verifiedAtMs && now < fact.validUntilMs;
                 };
-                if (!selected.offers.every(o => isFresh(facts.get(o.packageId)))) return selected.offers;
+                if (!selected.offers.every(o => isFresh(facts.get(o.packageId)))) {
+                    ranker.tracker?.recordFallback("ELIGIBILITY_WITNESS_UNAVAILABLE_OR_STALE");
+                    return selected.offers;
+                }
                 const extraCheck = ranker.eligibility;
                 const effectiveRanker: OfferRanker = {
                     ...ranker,
@@ -141,10 +150,17 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
                     },
                 };
                 const ranked = rerank(selected.offers, selected.privateFields, input, effectiveRanker);
-                return selected.offers.every(o => isFresh(facts.get(o.packageId))) ? ranked : selected.offers;
+                if (!selected.offers.every(o => isFresh(facts.get(o.packageId)))) {
+                    ranker.tracker?.recordFallback("ELIGIBILITY_WITNESS_UNAVAILABLE_OR_STALE");
+                    return selected.offers;
+                }
+                return ranked;
             }
             return rerank(selected.offers, selected.privateFields, input, ranker);
-        } catch { return selected.offers; }
+        } catch {
+            ranker.tracker?.recordError("RANKER_LOOKUP_EXCEPTION");
+            return selected.offers;
+        }
     }
 
     if (embeddingOrigin && !codes && terms.length) {

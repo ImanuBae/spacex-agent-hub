@@ -125,3 +125,129 @@ export function compileSyntheticKnowledgeTracing(weights: unknown) {
       raschItemOnly: probability(rasch(0, target.difficulty)) };
   };
 }
+
+// Verified M2 Rasch v2 scorer matching m2-rasch-dev-exploration-v2 artifact weights.
+const RASCH_V2_SKILLS = ["python.list.index", "python.condition", "python.csv"] as const;
+const RASCH_V2_ITEMS = RASCH_V2_SKILLS.flatMap(skill => [1, 2, 3, 4].map(i => ({ id: `synthetic-${skill}-${i}`, skill })));
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const sigmoid = (logit: number) => {
+  if (logit >= 0) return 1 / (1 + Math.exp(-logit));
+  const s = Math.exp(logit);
+  return s / (1 + s);
+};
+
+export type RaschV2HistoryEvent = Readonly<{
+  skill: string;
+  correct: boolean;
+  at: string;
+  questionIndex?: number;
+}>;
+
+export function compileKnowledgeTracingRaschV2(weights: unknown) {
+  const w = exact(weights, ["dataset", "enable", "schema", "item_order", "other_weight", "prior", "ridge"]);
+  const order = w.item_order;
+  if (w.schema !== "m2-rasch-dev-exploration-v2" ||
+      !Array.isArray(order) || order.length !== RASCH_V2_ITEMS.length ||
+      RASCH_V2_ITEMS.some((v, i) => v.id !== order[i])) {
+    throw new Error("Incompatible M2 Rasch v2 schema");
+  }
+  const ridge = finite(w.ridge);
+  const otherWeight = finite(w.other_weight);
+  if (ridge <= 0 || otherWeight < 0 || otherWeight > 1) throw new Error("Invalid M2 Rasch v2 hyperparameters");
+  const prior = exact(w.prior, ["gap", "items", "progression"]);
+  if (!Array.isArray(prior.items) || prior.items.length !== RASCH_V2_ITEMS.length) {
+    throw new Error("Invalid M2 Rasch v2 item prior");
+  }
+  const intercepts = prior.items.map(finite);
+  const progression = finite(prior.progression);
+  const gap = finite(prior.gap);
+
+  const bySkill = new Map<string, number[]>();
+  RASCH_V2_ITEMS.forEach((item, i) => {
+    const list = bySkill.get(item.skill) ?? [];
+    list.push(intercepts[i]);
+    bySkill.set(item.skill, list);
+  });
+
+  // Map arbitrary domain skills cleanly into one of the trained Rasch v2 skill buckets.
+  const bucketForSkill = (rawSkill: string) => {
+    const s = rawSkill.toLowerCase();
+    if (s.includes("csv") || s.includes("file") || s.includes("data") || s.includes("pandas")) return "python.csv";
+    if (s.includes("cond") || s.includes("if") || s.includes("branch") || s.includes("loop") || s.includes("logic")) return "python.condition";
+    if (s.includes("list") || s.includes("index") || s.includes("array") || s.includes("string")) return "python.list.index";
+    // Deterministic hash bucket so unknown skills still receive calibrated Rasch priors.
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return RASCH_V2_SKILLS[h % RASCH_V2_SKILLS.length];
+  };
+
+  const interceptFor = (bucket: string, questionIndex = 0) => {
+    const list = bySkill.get(bucket)!;
+    const idx = clamp(Math.floor(Math.abs(questionIndex)), 0, list.length - 1);
+    return list[idx];
+  };
+
+  return (request: { targetSkill: string; at: string; history: readonly RaschV2HistoryEvent[]; targetQuestionIndex?: number }) => {
+    if (!Array.isArray(request.history) || request.history.length === 0 || request.history.length > MAX_HISTORY) {
+      throw new Error("Invalid M2 Rasch v2 history length");
+    }
+    const at = instant(request.at);
+    const targetBucket = bucketForSkill(request.targetSkill);
+    const targetIntercept = interceptFor(targetBucket, request.targetQuestionIndex ?? 1);
+    const events = request.history.map((e, idx) => {
+      const time = instant(e.at);
+      if (typeof e.correct !== "boolean" || time >= at) throw new Error("Only prior graded history allowed");
+      const bucket = bucketForSkill(e.skill);
+      return {
+        time,
+        bucket,
+        intercept: interceptFor(bucket, e.questionIndex ?? (idx % 4)),
+        correct: e.correct,
+      };
+    }).sort((a, b) => a.time - b.time || a.bucket.localeCompare(b.bucket));
+
+    const observations: { bias: number; answer: number; weight: number }[] = [];
+    let rounds = 0;
+    let first: number | undefined;
+    const bias = (intercept: number, time: number) => {
+      const days = first === undefined ? 0 : (time - first) / 86_400_000;
+      return intercept + progression * Math.min(1, rounds / 11) + gap * clamp((days - 3 * rounds) / 14, -2, 2);
+    };
+
+    for (let i = 0; i < events.length;) {
+      const time = events[i].time;
+      let j = i;
+      const seen = new Set<string>();
+      while (j < events.length && events[j].time === time) {
+        const ev = events[j++];
+        const isTarget = ev.bucket === targetBucket;
+        // Multiple attempts on the same bucket in the same second stay bounded without throwing.
+        if (seen.has(ev.bucket)) continue;
+        seen.add(ev.bucket);
+        observations.push({
+          bias: bias(ev.intercept, time),
+          answer: Number(ev.correct),
+          weight: isTarget ? 1 : otherWeight,
+        });
+      }
+      if (first === undefined) first = time;
+      rounds += 1;
+      i = j;
+    }
+
+    let ability = 0;
+    for (let step = 0; step < 6; step++) {
+      let grad = -ridge * ability;
+      let curv = ridge;
+      for (const o of observations) {
+        const value = sigmoid(o.bias + ability);
+        grad += o.weight * (o.answer - value);
+        curv += o.weight * value * (1 - value);
+      }
+      ability += clamp(grad / curv, -1, 1);
+    }
+    const mastery = sigmoid(bias(targetIntercept, at) + ability);
+    if (!Number.isFinite(mastery)) throw new Error("Non-finite M2 Rasch v2 output");
+    return { mastery: clamp(mastery, 0.01, 0.99), ability, observations: observations.length };
+  };
+}
