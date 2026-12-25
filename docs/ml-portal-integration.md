@@ -59,3 +59,26 @@ Backend authority/DB integration and PostgreSQL suites remain the backend owner'
 The initially completed UI patch had 83/83 unit tests and a browser fixture receipt at three widths per portal. A scoped Antigravity Neon code attempt was blocked by headless command permission (no output or changes; no permission bypass). A separate text-only Orchestrator Neon review completed successfully and identified a fallback mismatch between an optional model-sourced review and an actual pending rule review. The optional response is now validated before rendering; malformed extensions fall back to the existing study view, and pending mapped owner review takes precedence over unrelated/foreign guidance with no foreign mastery displayed. The valid guidance path retains native permissions and action links.
 
 Final unit receipt: .local/ml-portal-receipts/unit-tests-final-v2.json (SHA256 66d1dc740580dc809d150d58d803418cad15cdb21e7c14b366c58539add4459f), 24 suites/86 tests passing; changed-file ESLint and complete portal TypeScript exit 0. The earlier browser fixture receipt was captured before these validation-only guards; it is not a fresh browser claim for the modified code. No model invocation on real learners, no new authority, automatic schedule/reminder mutation or production enablement.
+
+## Frontend V5 parity & M1–M4 audit (2026-12-25)
+
+Branch: `feat/ml-frontend-v5-20261225` (worktree `.worktrees/ml-frontend-v5-20261225`, base `0841d3d9d980a0a9c55dd4a828e03503165962f8`).
+No `/ml-preview` or demo route added; no checkout, payment, auth, RBAC, or live model flag changes.
+
+### UI completions against Stitch V5 (screens 22–25)
+- Student Portal (`/student`, `/student/tien-do` via `LearningInsights.tsx` + `learning-insights.css`):
+  - Semantic icon+text badges (`.is-ok`, `.is-warn`, `.is-info`, `.is-gold`, `.is-neutral`), navy–yellow dark & light theme overrides, `tabular-nums`, and pill-styled disclosure button (`Xem lý do tín hiệu`).
+  - M2 mastery progressbar (`role="progressbar"`) rendered **only** when `source === "model"` and finite `0..1` mastery is returned; practiced skills without signals render in a dashed `Chưa đủ dữ liệu` card with `—` (never `0%`).
+  - M3 wires `guidance.pace.suggestedLimit` as read-only text (`Chưa tự áp dụng vào lịch`), separates applied pace / published video / predicted minutes, and links reminder consent to `/student/cai-dat#student-notice-settings`.
+- Admin Portal (`/dashboard/overview`, `/dashboard/study-progress`):
+  - Added role-scoped, read-only `AdminWorkQueue` on `/dashboard/overview` before KPI reports (visible only to `center_director` and `branch_director`). Sources strictly reuse existing endpoints (`payment-reviews`, `conversations`, `class-changes`, and `automation/incidents` **only** for `center_director`).
+  - Upgraded `LearningModelGovernance` to show period (`ICT`), scope label, missing-evidence (`unscheduled`) count, read-only M1–M4 operational status, and aggregate-only group drilldown (`groups`), with zero checkboxes or model-control toggles.
+
+### M1–M4 live wiring vs fallback audit
+- **M1 (Chatbot NLU)**: `services/conversation/src/index.ts` constructs `createLocalAdvisor(...)` **without** passing `nlu`; `advisor-nlu.ts` also hard-gates `NODE_ENV === "test"` and `dataset === "synthetic"`. Live web chat runs rule-based `local-advisor.ts` / catalog lookup + staff handoff.
+- **M2 (Skill knowledge tracing)**: `services/catalog/src/study-guidance.ts` returns rule-based review guidance when present; ML scoring is gated by `NODE_ENV === "test"`, `dataset === "synthetic"`, and injected `StudyModels`. No live artifact or `ML_TRAINING`/`ML_SHADOW` consent issuer is installed.
+- **M3 (Duration & pace/reminder bandit)**: `study-guidance.ts` computes rule-based remaining lessons, published video minutes, and 7-day pace; M3a duration prediction and M3b reminder bandit are gated behind `NODE_ENV === "test"` + synthetic `StudyModels`.
+- **M4 (Course ranking)**: `services/catalog/src/index.ts` calls `registerCatalogRoutes(...)` **without** passing `ranker`; `offer-ranker.ts` also hard-gates `NODE_ENV === "test"` and `dataset === "synthetic"`. Public catalog (`/khoa-hoc`, `DemoCatalog.tsx`) and `/internal/catalog/offer-search` run SQL/keyword/optional-embedding order only.
+
+### Worktree Next.js build fix
+- In `.worktrees/ml-combined-reviewed-20261225`, `node_modules` only contained `@spacex/*` junctions without `next`/`react`/`@tailwindcss/turbopack`. Installing worktree-local dependencies via `npm ci` and building `@spacex/contracts` and `@spacex/ml-runtime` fixes Turbopack/Next.js resolution without changing `next.config.ts` or `turbo.json`.

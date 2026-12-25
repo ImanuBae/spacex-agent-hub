@@ -8,6 +8,7 @@ import { courseService, type Course } from "../../../lib/services/courses";
 import { useAuth } from "../../../src/context/AuthContext";
 import { ErrorMessage, Field } from "../components/OperationUI";
 import OrbitArt from "../../ui/OrbitArt";
+import AdminWorkQueue from "./AdminWorkQueue";
 
 type Summary = {
   confirmed: string; received: string; refunded: string; unassignedReceived: string;
@@ -57,6 +58,7 @@ export default function OverviewPage() {
     <nav className="ops-filters" aria-label="Phân tích đào tạo"><Link className="ops-link" href="/dashboard/course-analytics">Phân tích khóa học</Link><Link className="ops-link" href="/dashboard/study-progress">Tiến độ học tập</Link></nav>
     <header className="ops-heading orbit-hero hub-overview-intro"><OrbitArt /><div><h1>Tổng quan</h1><p className="muted">Đăng ký và dòng tiền theo chi nhánh.</p></div>
       <Link className="ops-link" href="/dashboard/reconciliation">Đối soát ngoại lệ</Link></header>
+    <AdminWorkQueue />
     <section className="ops-panel" aria-labelledby="report-heading" aria-busy={!current}>
       <div className="ops-heading"><div><h2 id="report-heading">Báo cáo đăng ký và thanh toán</h2><p className="muted">Dữ liệu tổng hợp mô phỏng · Asia/Saigon</p></div>
         <button type="button" onClick={reload} disabled={!current}>Làm mới báo cáo</button></div>
@@ -89,6 +91,16 @@ export default function OverviewPage() {
       </>}
     </section>
     <CurrentActivity />
+    <section className="ops-panel v5-ml-status-strip" aria-label="Trạng thái quản trị mô hình ML">
+      <div className="v5-ml-status-copy">
+        <span className="v5-queue-badge is-neutral">● Cờ mô hình ML: TẮT · Chỉ đọc</span>
+        <p className="muted">Tư vấn hội thoại (M1), kỹ năng (M2), nhịp học (M3) và xếp hạng khóa học (M4) đang ở chế độ quy tắc/fallback cho đến khi đạt cổng kiểm tra.</p>
+      </div>
+      <div className="v5-ml-status-links">
+        <Link className="ops-link" href="/dashboard/study-progress">Tiến độ & quản trị ML</Link>
+        <Link className="ops-link" href="/dashboard/course-analytics">Phân tích khóa học</Link>
+      </div>
+    </section>
   </div>;
 }
 

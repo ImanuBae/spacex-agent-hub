@@ -108,4 +108,68 @@ describe("optional owner guidance response", () => {
     expect(html).toContain("/student#hom-nay");
     expect(html).not.toContain("foreign.skill");
     expect(html).not.toContain("88%");
-  });});
+  });
+
+  it("renders suggestedLimit without auto-applying it to the saved pace", () => {
+    const view: import("./study-insight-view").StudyInsightView = data();
+    view.guidance = {
+      workload: { remainingLessons: 3 },
+      pace: { validDays: 5, planned: 10, done: 6, suggestedLimit: 1, source: "rule" },
+    };
+    const html = render(view);
+    expect(html).toContain("2 bài/ngày");
+    expect(html).toContain("Nhịp học gợi ý: 1 bài/ngày");
+    expect(html).toContain("Chưa tự áp dụng vào lịch");
+  });
+
+  it("renders mastery progressbar only when model mastery is valid and shows practiced skills neutrally", () => {
+    const withMastery: import("./study-insight-view").StudyInsightView = data();
+    withMastery.courses[0].lessons.push({ id: "funcs", title: "Hàm", done: true, skills: ["python.functions"] });
+    withMastery.guidance = {
+      review: { courseId, lessonId: "loops", skill: "python.loops", source: "model", mastery: 0.42 },
+      workload: { remainingLessons: 1 },
+      pace: { validDays: 4, planned: 8, done: 6, source: "model" },
+    };
+    const htmlWith = render(withMastery);
+    expect(htmlWith).toContain('role="progressbar"');
+    expect(htmlWith).toContain('aria-valuenow="42"');
+    expect(htmlWith).toContain("python.functions");
+    expect(htmlWith).toContain("Chưa đủ dữ liệu");
+
+    const withoutMastery = data();
+    withoutMastery.courses[0].lessons.push({ id: "funcs", title: "Hàm", done: true, skills: ["python.functions"] });
+    const htmlWithout = render(withoutMastery);
+    expect(htmlWithout).not.toContain('role="progressbar"');
+    expect(htmlWithout).toContain("Chưa đủ dữ liệu");
+    expect(htmlWithout).toContain("—");
+    expect(htmlWithout).not.toMatch(/\d+%|\d+ phút/);
+  });
+
+  it("shows M1–M4 read-only status, period, missing-evidence denominator and group drilldown in admin governance", () => {
+    const report = {
+      updatedAt: "2026-12-25T08:00:00Z",
+      days: [{ day: "2026-12-24", full: 1, partial: 1, zero: 0, unscheduled: 3, planned: 4, done: 3, rate: 0.75, provisional: false }],
+      totals: { full: 1, learners: 2, planned: 4, done: 3, fullRate: 0.5, completionRate: 0.75 },
+      learners: [{ accountId: "a1", name: "Học viên A", support: true, lastCompleted: null, days: [] }],
+      groups: [{ id: "g1", name: "Lớp Python K12", full: 1, learners: 2, rate: 0.5 }],
+    } satisfies StudyInsights;
+    const html = renderToStaticMarkup(
+      <LearningModelGovernance
+        report={report}
+        dataset="live"
+        filter={{ start: "2026-12-01", end: "2026-12-25" }}
+        scopeLabel="Toàn trung tâm"
+      />,
+    );
+    expect(html).toContain("Toàn trung tâm");
+    expect(html).toContain("01/12/2026 – 25/12/2026");
+    expect(html).toContain("Cờ mô hình ML: TẮT");
+    expect(html).toContain("M1 · NLU tư vấn hội thoại");
+    expect(html).toContain("M2 · Kỹ năng &amp; đánh giá");
+    expect(html).toContain("M3 · Thời lượng &amp; nhịp/nhắc học");
+    expect(html).toContain("M4 · Xếp hạng khóa học");
+    expect(html).toContain("3 · Chưa đủ dữ liệu");
+    expect(html).toContain("Lớp Python K12");
+    expect(html).not.toContain('type="checkbox"');
+  });
+});

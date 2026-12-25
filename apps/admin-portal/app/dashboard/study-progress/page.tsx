@@ -4,9 +4,11 @@ import { useState } from "react";
 import LearningModelGovernance from "./LearningModelGovernance";
 import type { InsightsFilter, StudyDay, StudyInsights } from "@spacex/contracts";
 import { api } from "../../../lib/services/classes";
+import { useAuth } from "../../../src/context/AuthContext";
 import { InsightChart, InsightFilters, InsightPanel, InsightState, number, percent, useInsightFilter, useInsights } from "../components/InsightUI";
 
 export default function StudyProgress() {
+  const { user } = useAuth();
   const [filter, setFilter] = useInsightFilter(), [selected, setSelected] = useState(""), [group, setGroup] = useState("all"), [account, setAccount] = useState("");
   const { data, loading, error, refresh } = useInsights<StudyInsights>("reports/study", filter);
   const day = data?.days.find(d => d.day === selected) ?? data?.days.filter(d => d.planned).at(-1);
@@ -47,7 +49,12 @@ export default function StudyProgress() {
           })}</tbody></table></div>{!learners.length && <p>Không có học viên trong nhóm này.</p>}
         </InsightPanel>
       </div>
-      <LearningModelGovernance report={data} dataset={filter.dataset} />
+      <LearningModelGovernance
+        report={data}
+        dataset={filter.dataset}
+        filter={filter}
+        scopeLabel={user?.role === "center_director" ? "Toàn trung tâm" : "Chi nhánh được cấp"}
+      />
       {account && <LearnerDetail key={account} account={account} filter={filter} close={() => setAccount("")} />}
       <p className="insight-note">Cập nhật {new Date(data.updatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} · Tiến độ do học viên xác nhận trên máy chủ.</p>
     </>}
