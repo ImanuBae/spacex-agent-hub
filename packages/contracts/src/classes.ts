@@ -129,3 +129,93 @@ export type TeacherTimeView = z.infer<typeof TeacherTimeInput> & {
   status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
   version: number; decisionReason: string;
 };
+
+export const ClassEligibilityScope = z.object({
+  courseId: z.uuid(),
+  packageId: z.uuid(),
+}).strict();
+export type ClassEligibilityScope = z.infer<typeof ClassEligibilityScope>;
+
+export const ClassRegistrationEligibilityQuery = z.object({
+  branchId: z.uuid(),
+  mode: z.enum(["online", "onsite"]).optional(),
+  offers: z.array(ClassEligibilityScope).min(1).max(60),
+}).strict().refine(
+  v => new Set(v.offers.map(o => o.packageId)).size === v.offers.length,
+  { path: ["offers"], message: "Duplicate packageId in eligibility query" },
+);
+export type ClassRegistrationEligibilityQuery = z.infer<typeof ClassRegistrationEligibilityQuery>;
+
+export const ClassEligibilitySession = z.object({
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+}).strict();
+
+export const ClassRegistrationCandidate = z.object({
+  classId: z.uuid(),
+  courseId: z.uuid(),
+  packageId: z.uuid(),
+  branchId: z.uuid(),
+  mode: z.enum(["online", "onsite"]),
+  status: z.enum(["DRAFT", "PLANNED", "OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"]),
+  version: z.number().int().positive(),
+  selfPaced: z.boolean(),
+  sessionCount: z.number().int().positive(),
+  sessions: z.array(ClassEligibilitySession).max(100),
+  capacity: z.number().int().min(1).max(500),
+  availableSeats: z.number().int().min(0).max(500),
+  registrationClosesAt: z.iso.datetime(),
+  ready: z.boolean(),
+  registerable: z.boolean(),
+}).strict();
+export type ClassRegistrationCandidate = z.infer<typeof ClassRegistrationCandidate>;
+
+export const OfferRegistrationEligibility = z.object({
+  courseId: z.uuid(),
+  packageId: z.uuid(),
+  branchId: z.uuid(),
+  registerable: z.boolean(),
+  classes: z.array(ClassRegistrationCandidate).max(20),
+}).strict();
+export type OfferRegistrationEligibility = z.infer<typeof OfferRegistrationEligibility>;
+
+export const ClassRegistrationEligibilityResponse = z.object({
+  branchId: z.uuid(),
+  mode: z.enum(["online", "onsite"]).optional(),
+  serverTime: z.iso.datetime(),
+  offers: z.array(OfferRegistrationEligibility).min(1).max(60),
+}).strict();
+export type ClassRegistrationEligibilityResponse = z.infer<typeof ClassRegistrationEligibilityResponse>;
+
+export function isClassEligibilityScheduleValid(
+  cls: Pick<ClassRegistrationCandidate, "mode" | "selfPaced" | "sessionCount" | "sessions" | "registrationClosesAt">,
+  referenceMs: number,
+): boolean {
+  const closesMs = Date.parse(cls.registrationClosesAt);
+  if (!Number.isFinite(closesMs) || !Number.isFinite(referenceMs)) return false;
+  if (cls.selfPaced) return cls.mode === "online" && cls.sessions.length === 0;
+  if (cls.sessions.length !== cls.sessionCount || cls.sessions.length === 0) return false;
+  let prevEnd = -Infinity;
+  for (const s of cls.sessions) {
+    const start = Date.parse(s.startsAt);
+    const end = Date.parse(s.endsAt);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return false;
+    if (start < prevEnd || start <= closesMs || start <= referenceMs) return false;
+    prevEnd = end;
+  }
+  return true;
+}
+
+export function isClassCandidateRegisterable(
+  cls: Omit<ClassRegistrationCandidate, "registerable">,
+  referenceMs: number,
+): boolean {
+  const closesMs = Date.parse(cls.registrationClosesAt);
+  return cls.status === "OPEN" &&
+    cls.ready === true &&
+    cls.availableSeats > 0 &&
+    cls.availableSeats <= cls.capacity &&
+    Number.isFinite(closesMs) &&
+    closesMs > referenceMs &&
+    isClassEligibilityScheduleValid(cls, referenceMs);
+}

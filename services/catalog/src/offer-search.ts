@@ -1,4 +1,5 @@
-import { rerank, type OfferRanker } from "./offer-ranker.js";
+import { createClassEligibilityLookup } from "./class-eligibility.js";
+import { rerank, validateSlateForRanking, type OfferRanker } from "./offer-ranker.js";
 import type { Pool } from "pg";
 import type { PublicOfferSearch } from "@spacex/contracts";
 import { embedOffers, embeddingModel, offerDocumentHash } from "./offer-embeddings.js";
@@ -15,7 +16,7 @@ const foldSql = (column: string) => String.raw`btrim(regexp_replace(regexp_repla
 
 let warming: Promise<void> | undefined;
 
-export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, embeddingOrigin?: string, ranker?: OfferRanker) {
+export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string) {
     const { query, branchId, budget, candidates = 3, codes, mode } = input;
     const scoring = process.env.NODE_ENV === "test" && ranker?.dataset === "synthetic" &&
         (ranker.mode === "on" || ranker.mode === "shadow") && !codes && candidates > 3;
@@ -32,7 +33,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
         const { rows } = await pool.query(`WITH visible AS (
             SELECT p.id AS "packageId", p.name AS "packageName", p.price_vnd AS "priceVnd", p.session_count AS "sessionCount",
                 c.id AS "courseId", c.name AS "courseName", c.code AS "courseCode", c.goal, c.description, c.field, c.learning, c.level, c.delivery_modes AS "deliveryModes",
-                ${scoring ? "c.branch_ids, " : ""}${foldSql("concat_ws(' ',c.learning->'aliases',c.learning->'skills',c.learning->'tracks',c.learning->'audience',c.level)")} AS meta_key, ${sellableOffer} AS sellable,
+                ${scoring ? "c.branch_ids, p.self_study, " : ""}${foldSql("concat_ws(' ',c.learning->'aliases',c.learning->'skills',c.learning->'tracks',c.learning->'audience',c.level)")} AS meta_key, ${sellableOffer} AS sellable,
                 ${foldSql("c.field")} AS field_key, ${vector ? `${offerDocumentHash}` : "NULL"} AS content_hash
             FROM course_packages p JOIN courses c ON c.id=p.course_id
             WHERE ($7::text[] IS NULL OR c.code=ANY($7)) AND ($8::text IS NULL OR $8=ANY(c.delivery_modes)) AND ${listedOffer} AND (cardinality(c.branch_ids)=0 OR $1::uuid=ANY(c.branch_ids))
@@ -84,7 +85,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
             FROM matches
         )
         SELECT learning,level,"deliveryModes","courseId","courseName","courseCode","packageId","packageName","priceVnd","sessionCount",sellable,
-            ${scoring ? "exact_title,exact_label,exact_meta,CASE WHEN exact_title THEN length(title_key) ELSE 0 END AS exact_title_length,exact_field,keyword_score,title_hits,branch_ids, " : ""}left(CASE WHEN description_hits>0 AND goal_hits=0 AND title_hits=0 AND NOT exact_meta AND NOT exact_field
+            ${scoring ? "exact_title,exact_label,exact_meta,CASE WHEN exact_title THEN length(title_key) ELSE 0 END AS exact_title_length,exact_field,keyword_score,title_hits,branch_ids,self_study, " : ""}left(CASE WHEN description_hits>0 AND goal_hits=0 AND title_hits=0 AND NOT exact_meta AND NOT exact_field
                 THEN description ELSE goal END,180) AS reason
         FROM scored
         WHERE $7 IS NOT NULL OR exact_meta OR exact_title OR exact_field OR (
@@ -99,7 +100,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
         if (scoring) {
             const offers = rows.map(({ exact_title: _title, exact_label: _label, exact_meta: _meta,
                 exact_title_length: _length, exact_field: _field, keyword_score: _score, title_hits: _hits,
-                branch_ids: _branches, ...offer }) => ({ ...offer, priceVnd: Number(offer.priceVnd) }));
+                branch_ids: _branches, self_study: _selfStudy, ...offer }) => ({ ...offer, priceVnd: Number(offer.priceVnd) }));
             return { offers, privateFields: rows };
         }
         return { offers: rows.map(row => ({ ...row, priceVnd: Number(row.priceVnd) })), privateFields: undefined };
@@ -107,8 +108,33 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
 
     // Only rank the final SQL branch. Lexical lookahead and vector selection use
     // the same unmodified public SQL rows as OFF mode.
-    function finish(selected: Awaited<ReturnType<typeof ranked>>) {
-        return scoring && selected.privateFields ? rerank(selected.offers, selected.privateFields, input, ranker) : selected.offers;
+    async function finish(selected: Awaited<ReturnType<typeof ranked>>) {
+        if (!scoring || !selected.privateFields || !ranker) return selected.offers;
+        if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) return selected.offers;
+        const lookup = ranker.verifyClassEligibility ?? (classUrl ? createClassEligibilityLookup(classUrl) : undefined);
+        if (lookup) {
+            const facts = await lookup(input, selected.offers, selected.privateFields);
+            if (!facts) return selected.offers;
+            const extraCheck = ranker.eligibility;
+            const effectiveRanker: OfferRanker = {
+                ...ranker,
+                eligibility(scope) {
+                    const fact = facts.get(scope.packageId);
+                    if (!fact || fact.courseId !== scope.courseId || fact.packageId !== scope.packageId ||
+                        fact.branchId !== scope.branchId || fact.available !== true ||
+                        fact.scheduleFits !== true || fact.funnelReady !== true) return undefined;
+                    if (extraCheck) {
+                        const extra = extraCheck(scope);
+                        if (!extra || extra.courseId !== scope.courseId || extra.packageId !== scope.packageId ||
+                            extra.branchId !== scope.branchId || extra.available !== true ||
+                            extra.scheduleFits !== true || extra.funnelReady !== true) return undefined;
+                    }
+                    return fact;
+                },
+            };
+            return rerank(selected.offers, selected.privateFields, input, effectiveRanker);
+        }
+        return rerank(selected.offers, selected.privateFields, input, ranker);
     }
 
     if (embeddingOrigin && !codes && terms.length) {

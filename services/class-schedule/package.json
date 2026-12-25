@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "test": "vitest run src/contracts.test.ts",
+    "test": "vitest run src/contracts.test.ts src/eligibility.test.ts",
     "test:db": "node scripts/test-db.mjs",
     "dev": "node --env-file-if-exists=.env --watch dist/index.js",
     "start": "node --env-file-if-exists=.env dist/index.js",

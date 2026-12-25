@@ -11,6 +11,10 @@ import {
   RoomInput,
   DelegatedPrincipal,
   MachineClaims,
+  ClassRegistrationEligibilityQuery,
+  ClassRegistrationEligibilityResponse,
+  isClassCandidateRegisterable,
+  type ClassRegistrationCandidate,
 } from "@spacex/contracts";
 import {
   authenticateDomain,
@@ -442,6 +446,80 @@ export function createClassApp(
       const {enrollmentIds}=z.object({enrollmentIds:z.array(Id).min(1).max(50)}).strict().parse(req.body);
       const holds=(await pool.query("SELECT h.*,clock_timestamp() AS now FROM holds h WHERE enrollment_id=ANY($1::uuid[]) ORDER BY created_at DESC",[enrollmentIds])).rows;
       res.json({data:enrollmentIds.map(id=>{const h=holds.find(r=>r.enrollment_id===id);return {enrollmentId:id,hold:h?holdView(h,h.now):null};})});
+    });
+    app.post("/internal/classes/registration-eligibility", async (req, res) => {
+      const query = ClassRegistrationEligibilityQuery.parse(req.body);
+      const toIso = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString();
+      const data = await transaction(pool, async (c) => {
+        await c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const now = (await c.query("SELECT transaction_timestamp() AS now")).rows[0].now as Date | string;
+        const serverTime = toIso(now);
+        const serverTimeMs = Date.parse(serverTime);
+        const { rows } = await c.query(
+          `WITH scoped AS (
+            SELECT c.*,
+              ROW_NUMBER() OVER (
+                PARTITION BY c.package_id
+                ORDER BY (c.status = 'OPEN') DESC,
+                  (c.registration_closes_at > transaction_timestamp()) DESC,
+                  c.registration_closes_at DESC,
+                  c.code, c.id
+              ) AS rn
+            FROM classes c
+            JOIN jsonb_to_recordset($1::jsonb) AS req("courseId" uuid, "packageId" uuid)
+              ON c.package_id = req."packageId" AND c.course_id = req."courseId"
+            WHERE c.branch_id = $2::uuid AND ($3::text IS NULL OR c.mode = $3)
+          )
+          SELECT * FROM scoped WHERE rn <= 20 ORDER BY package_id, rn`,
+          [JSON.stringify(query.offers), query.branchId, query.mode ?? null],
+        );
+        const byPackage = new Map<string, ClassRegistrationCandidate[]>();
+        for (const row of rows) {
+          const cls = await view(c, row);
+          const base = {
+            classId: cls.id,
+            courseId: cls.courseId,
+            packageId: cls.packageId,
+            branchId: cls.branchId,
+            mode: cls.mode as "online" | "onsite",
+            status: cls.status as ClassRegistrationCandidate["status"],
+            version: Number(cls.version),
+            selfPaced: cls.selfPaced === true,
+            sessionCount: Number(cls.sessionCount),
+            sessions: cls.sessions.map((s: { startsAt: Date | string; endsAt: Date | string }) => ({
+              startsAt: toIso(s.startsAt),
+              endsAt: toIso(s.endsAt),
+            })),
+            capacity: Number(cls.capacity),
+            availableSeats: Math.max(0, Math.min(Number(cls.capacity), Number(cls.available))),
+            registrationClosesAt: toIso(cls.registrationClosesAt),
+            ready: cls.missingConditions.length === 0,
+          };
+          const candidate: ClassRegistrationCandidate = {
+            ...base,
+            registerable: isClassCandidateRegisterable(base, serverTimeMs),
+          };
+          const list = byPackage.get(cls.packageId) ?? [];
+          list.push(candidate);
+          byPackage.set(cls.packageId, list);
+        }
+        return ClassRegistrationEligibilityResponse.parse({
+          branchId: query.branchId,
+          ...(query.mode ? { mode: query.mode } : {}),
+          serverTime,
+          offers: query.offers.map(({ courseId, packageId }) => {
+            const list = byPackage.get(packageId) ?? [];
+            return {
+              courseId,
+              packageId,
+              branchId: query.branchId,
+              registerable: list.some((item) => item.registerable),
+              classes: list,
+            };
+          }),
+        });
+      });
+      res.json({ data });
     });
     app.get("/ready", async (_req, res) => {
       await pool.query("SELECT 1 FROM holds LIMIT 1");

@@ -87,7 +87,7 @@ it("forwards only reviewed enrollment/payment routes with a live session and kee
   for (const path of ["enrollments", `enrollments/${randomUUID()}`, `enrollment-confirmations/${randomUUID()}`, `payment-requests/${randomUUID()}`, "class-changes", "adjustments", "refunds", "waitlist", "notifications", "student/enrollments", "student/invoices", "learner-identities"]) {
     expect((await fetch(`${base}/api/v1/${path}`, { headers })).status).toBe(200);
   }
-  for (const path of ["/internal/classes/enrollments/commit", "/internal/notification/otp", "/internal/notification/intents/send", "/internal/enrollment/adjustments/execute", "/api/v1/payment-requests/webhook", `/api/v1/enrollments/${randomUUID()}/confirm`, "/api/v1/enrollment-confirmations/execute"]) {
+  for (const path of ["/internal/classes/registration-eligibility", "/internal/classes/enrollments/commit", "/internal/notification/otp", "/internal/notification/intents/send", "/internal/enrollment/adjustments/execute", "/api/v1/payment-requests/webhook", `/api/v1/enrollments/${randomUUID()}/confirm`, "/api/v1/enrollment-confirmations/execute"]) {
     const response = await fetch(`${base}${path}`, { method: "POST", headers, body: "{}" });
     expect(response.status).toBe(404);
   }
