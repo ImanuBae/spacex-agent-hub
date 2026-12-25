@@ -82,6 +82,7 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
     const courseId = id.parse(req.params.courseId), accountId = id.parse(req.params.accountId);
     const input = z.strictObject({
       attempt: id, quizId: z.literal("python-practice"), version: z.int().positive(),
+      renderRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       questions: z.array(z.strictObject({ id: z.string().max(60), skill: z.string().max(80).optional(), correct: z.boolean() })).min(1).max(100),
     }).parse(req.body);
     if (await course(pool, courseId) !== pythonCourseCode) throw notFound();
@@ -89,12 +90,15 @@ export function registerLearningRoutes(app: Express, pool: Pool, secret = proces
     const row = await transaction(pool, async client => {
       await lock(client, accountId);
       await advance(client, accountId);
-      const { rows: [row] } = await client.query(`INSERT INTO study_events(account_id,course_id,id,kind,payload)
-      VALUES($1,$2,$3,'quiz',$4) ON CONFLICT(account_id,id) DO UPDATE SET id=excluded.id
-      WHERE study_events.kind='quiz' AND study_events.course_id=$2 RETURNING payload`, [accountId, courseId, input.attempt, payload]);
-      return row;
+      const args = [accountId, courseId, input.attempt, payload];
+      const { rows: [inserted] } = await client.query(`INSERT INTO study_events(account_id,course_id,id,kind,payload)
+      VALUES($1,$2,$3,'quiz',$4) ON CONFLICT(account_id,id) DO NOTHING RETURNING payload`, args);
+      if (inserted) return inserted;
+      const { rows: [replay] } = await client.query(`SELECT payload FROM study_events
+      WHERE account_id=$1 AND course_id=$2 AND id=$3 AND kind='quiz' AND payload=$4::jsonb`, args);
+      if (!replay) throw stale();
+      return replay;
     });
-    if (!row) throw stale();
     res.json({ data: row.payload });
   });
 

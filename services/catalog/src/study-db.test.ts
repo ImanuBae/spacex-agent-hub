@@ -175,11 +175,21 @@ describe.skipIf(!database)("study on migrated PostgreSQL", () => {
       const input = { attempt: randomUUID(), quizId: "python-practice", version: 1, questions: [{ id: "first-index", skill: "python.list.index", correct: true }] };
       const send = () => read(request(path + "/quiz", input));
       expect((await send()).score).toBe(1);
-      input.questions[0].correct = false;
       expect((await send()).score).toBe(1);
+      input.questions[0].correct = false;
+      expect((await request(path + "/quiz", input)).status).toBe(409);
+      expect((await request(path + "/quiz", { ...input, questions: [{ ...input.questions[0], correct: true }],
+        renderRevision: "a".repeat(64) })).status).toBe(409);
+      expect((await pool.query("SELECT payload FROM study_events WHERE account_id=$1 AND id=$2", [account, input.attempt])).rows[0].payload.score).toBe(1);
       input.attempt = randomUUID();
       expect((await send()).score).toBe(0);
-      expect((await pool.query("SELECT count(*)::int AS n FROM study_events WHERE account_id=$1 AND kind='quiz'", [account])).rows[0].n).toBe(2);
+      const versioned = { ...input, attempt: randomUUID(), renderRevision: "a".repeat(64) };
+      const sendVersioned = () => request(path + "/quiz", versioned);
+      const first = await read(sendVersioned());
+      expect(first.renderRevision).toBe(versioned.renderRevision);
+      expect(await read(sendVersioned())).toEqual(first);
+      expect((await request(path + "/quiz", { ...versioned, renderRevision:"b".repeat(64) })).status).toBe(409);
+      expect((await pool.query("SELECT count(*)::int AS n FROM study_events WHERE account_id=$1 AND kind='quiz'", [account])).rows[0].n).toBe(3);
       await read(request(path, { version: 0, change: { kind: "import", last: "loops", completed: [{id:"lists",at:10}] } }, "PUT"));
       const v = await view(account, {kind:"view"}, [{courseId:python}]);
       expect(v.courses[0].lessons[0].done).toBe(true);

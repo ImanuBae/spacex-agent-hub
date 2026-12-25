@@ -5,7 +5,7 @@ import { useRef, useState, type FormEvent } from "react";
 export type QuizQuestion = { prompt: string; choices: string[] };
 type Result = { score: number; feedback: { correct: boolean; explanation: string }[] };
 
-export default function StudentQuiz({ course, questions }: { course: string; questions: QuizQuestion[] }) {
+export default function StudentQuiz({ course, questions, revision }: { course: string; questions: QuizQuestion[]; revision?: string }) {
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map(() => null));
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState("");
@@ -20,7 +20,8 @@ export default function StudentQuiz({ course, questions }: { course: string; que
       attempt.current ??= crypto.randomUUID();
       const response = await fetch("/api/student-library?course=" + encodeURIComponent(course), {
         method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": attempt.current },
+        headers: { "content-type": "application/json", "idempotency-key": attempt.current,
+            ...(revision !== undefined ? { "x-quiz-revision": revision } : {}) },
         body: JSON.stringify(answers),
       });
       if (response.status === 401) window.dispatchEvent(new Event("hub:unauthorized"));

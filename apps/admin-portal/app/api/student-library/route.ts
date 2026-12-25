@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { LearningUpdate, StudyActivity, StudyCommand, type StudyGrant, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
 import { apiError, authenticatedFetch, checkOrigin, gatewayFetch } from "../../../lib/server-session";
@@ -6,6 +7,15 @@ import { quizVersion, studentLessons, studentQuiz, type Lesson } from "../../../
 import type { Enrollment, LibraryCourse, StudentAccount } from "../../../lib/student-portal";
 
 type AccessCourse = LibraryCourse & { courseId: string };
+
+// The persisted practice path uses a keyed digest: hashing a tiny answer key publicly
+// would allow guessing it. The local feedback-only path hashes only renderable content.
+function quizRenderRevision(code: string, bank: ReturnType<typeof studentQuiz>) {
+  const secret = process.env.CATALOG_LEARNING_SECRET;
+  const content = JSON.stringify(["practice-quiz-render-v1", code, quizVersion,
+    secret ? bank : bank.map(({ id, skill, prompt, choices }) => ({ id, skill, prompt, choices }))]);
+  return (secret ? createHmac("sha256", secret) : createHash("sha256")).update(content).digest("hex");
+}
 
 function result(data: unknown) {
   return NextResponse.json({ data }, { headers: { "cache-control": "no-store" } });
@@ -138,8 +148,10 @@ export async function GET(request: Request) {
       const content = await reading(course, account.id);
       const lesson = new URL(request.url).searchParams.get("lesson");
       if (lesson !== null && !content.lessons.some(item => item.id === lesson)) return lessonNotFound();
-      const quiz = studentQuiz(requested).map(({ prompt, choices }) => ({ prompt, choices }));
-      return result({ ...course, ...content, lessonIds: content.lessons.map(lesson => lesson.id), ...(quiz.length ? { quiz } : {}) });
+      const bank = studentQuiz(requested);
+      const quiz = bank.map(({ prompt, choices }) => ({ prompt, choices }));
+      return result({ ...course, ...content, lessonIds: content.lessons.map(lesson => lesson.id),
+        ...(quiz.length ? { quiz, quizRevision: quizRenderRevision(requested, bank) } : {}) });
     }
     return result(await Promise.all([...courses.values()].map(async course => {
       const { lessons, progress } = await reading(course, account.id);
@@ -204,6 +216,9 @@ export async function POST(request: Request) {
     }
     const quiz = studentQuiz(requested);
     if (!quiz.length) return apiError(404, "QUIZ_NOT_FOUND", "Khóa học chưa có quiz tự luyện.");
+    const renderRevision = request.headers.get("x-quiz-revision");
+    if (renderRevision !== null && renderRevision !== quizRenderRevision(requested, quiz))
+      return apiError(409, "QUIZ_CHANGED", "Vui lòng tải lại đề.");
     const input: unknown = await request.json().catch(() => null);
     if (!Array.isArray(input) || input.length !== quiz.length ||
       !input.every((answer, index) => Number.isInteger(answer) && answer >= 0 && answer < quiz[index].choices.length)) {
@@ -214,11 +229,14 @@ export async function POST(request: Request) {
       const attempt = request.headers.get("idempotency-key") ?? crypto.randomUUID();
       const response = await catalog(path + "/quiz", "POST", JSON.stringify({
         attempt, quizId: "python-practice", version: quizVersion,
+        ...(renderRevision !== null ? { renderRevision } : {}),
         questions: quiz.map(({ id, skill }, index) => ({ id, skill, correct: feedback[index].correct })),
       }));
+      if (response.status === 409) return apiError(409, "QUIZ_ATTEMPT_CONFLICT", "Vui lòng tải lại đề.");
       if (!response.ok) return unavailable();
       const { data } = await response.json();
-      if (data.version !== quizVersion) return apiError(409, "QUIZ_CHANGED", "Vui lòng tải lại đề.");
+      if (data.version !== quizVersion || (renderRevision !== null && data.renderRevision !== renderRevision))
+        return apiError(409, "QUIZ_CHANGED", "Vui lòng tải lại đề.");
       return result({ score: data.score, feedback: quiz.map(({ explanation }, i) => ({ explanation, correct: data.questions[i].correct })) });
     }
     return result({ score: feedback.filter(item => item.correct).length, feedback });

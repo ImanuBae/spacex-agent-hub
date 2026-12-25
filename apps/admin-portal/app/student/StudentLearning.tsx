@@ -18,7 +18,7 @@ import StudentQuiz, { type QuizQuestion } from "./StudentQuiz";
 import "../khoa-hoc/courses.css";
 
 export type StudyCourse = LibraryCourse & { lessonIds: string[]; progress?: LearningProgress };
-type DetailedCourse = StudyCourse & { lessons: Lesson[]; quiz?: QuizQuestion[] };
+type DetailedCourse = StudyCourse & { lessons: Lesson[]; quiz?: QuizQuestion[]; quizRevision?: string };
 
 export default function StudentLearning({ code, lessonId }: { code?: string; lessonId?: string }) {
   const { account } = useStudent();
@@ -208,7 +208,7 @@ function LessonReader({ course, lessonId, device }: { course: DetailedCourse; le
         </div> : <LessonVideo key={lesson.video.mediaId} media={lesson.video}
           seconds={playback?.mediaId === lesson.video.mediaId ? playback.seconds : undefined}
           onSave={(mediaId, seconds) => saveProgress({ kind: "video", lessonId: lesson.id, mediaId, seconds })} />)}
-        {selectedTab === "quiz" && course.quiz && <StudentQuiz course={course.courseCode} questions={course.quiz} />}
+        {selectedTab === "quiz" && course.quiz && <StudentQuiz key={course.quizRevision ?? "legacy"} course={course.courseCode} questions={course.quiz} revision={course.quizRevision} />}
         {selectedTab === "resources" && <>
           {lesson.resources?.map(item => <a className="sp-text-link sp-block-link" key={item.id ?? item.href} href={item.href} target="_blank" rel="noreferrer">{item.title} ↗</a>)}
           {lesson.download && <button className="sp-button" type="button" onClick={download}>Tải {lesson.download.name}</button>}
