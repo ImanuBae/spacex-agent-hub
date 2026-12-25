@@ -18,6 +18,11 @@ export type AdvisorNlu = {
 export function missingGoal(stage: AdvisorNlu | undefined, input: string, intent: string) {
   if (process.env.NODE_ENV !== "test" || stage?.dataset !== "synthetic" ||
       (stage.mode !== "shadow" && stage.mode !== "on") || !["search", "roadmap"].includes(intent)) return;
+  return scoreGoal(stage, input, intent);
+}
+
+// Shared exact checks; callers must establish their own scope before invoking this.
+function scoreGoal(stage: Pick<AdvisorNlu, "mode" | "predict">, input: string, intent: string) {
   if (!input.trim() || input.length > 400) return;
   const text = redact(input).normalize("NFC");
   // Protect the accented noun before folding would collapse both dung and đừng.
@@ -40,4 +45,23 @@ export function missingGoal(stage: AdvisorNlu | undefined, input: string, intent
   } catch {
     // Unavailable or malformed predictors leave the rule profile intact.
   }
+}
+
+// Ordinary public WEB_CHAT beta. The entire input must be one known public
+// curriculum question. Reconstruct the model input from constants; never feed
+// raw text/turns, user IDs, negations, mixed queries, or arbitrary token tails.
+const publicTopics = ["Python", "Excel", "SQL", "Power BI"] as const;
+export type PublicCatalogNluBeta = Readonly<{ suggest: (text: string) => string | undefined }>;
+export function createPublicCatalogNluBeta(predict: AdvisorNlu["predict"]): PublicCatalogNluBeta {
+  const questions = publicTopics.map(topic => ({
+    topic,
+    question: `Bắt đầu từ số không thì nên học ${topic} theo lộ trình nào?`,
+  }));
+  return Object.freeze({ suggest(input: string) {
+    if (typeof input !== "string" || input.length > 100) return;
+    const match = questions.find(x => input.normalize("NFC").trim().toLowerCase() === x.question.toLowerCase());
+    if (!match) return;
+    const goal = scoreGoal({ mode: "on", predict }, match.question, "roadmap");
+    return goal === fold(match.topic) ? match.topic : undefined;
+  } });
 }

@@ -1,4 +1,4 @@
-import { missingGoal, type AdvisorNlu } from "./advisor-nlu.js";
+import { missingGoal, type AdvisorNlu, type PublicCatalogNluBeta } from "./advisor-nlu.js";
 import { careerAnswer, compareDirections, resolveTrack, webSpecialty } from "./career-advice.js";
 import { fold, interpret, practice, profile, social, type Turn } from "./learner.js";
 import { z } from "zod";
@@ -95,6 +95,7 @@ export async function advise(
   paymentHandoff = false,
   model = "",
   nlu?: AdvisorNlu,
+  publicBeta?: PublicCatalogNluBeta,
 ): Promise<Reply | undefined> {
   const latest = turns.at(-1)?.text ?? "";
   const q = fold(latest);
@@ -181,6 +182,21 @@ export async function advise(
       ? { ceiling: cap + 1, exclusive: true }
       : { ceiling: cap, exclusive: false }
     : undefined;
+  // The server supplies this only for ordinary public WEB_CHAT. A suggestion
+  // is never a profile mutation or a course/availability claim: confirmation
+  // must be a new explicit topic request through the existing rule path.
+  if (publicBeta && !signal.aborted && turns.length === 1 && p.intent === "roadmap" && !p.goal &&
+      !budget && !ref && !p.previous.length && !p.refused.size && !p.interest && (!p.action || p.action === "fit")) {
+    try {
+      const hint = publicBeta.suggest(latest);
+      if (hint) {
+        const key = fold(hint);
+        const verified = (await search(key)).some(o => o.sellable === true &&
+          [o.courseName, ...(o.learning?.skills ?? []), ...(o.learning?.aliases ?? [])].some(label => fold(label) === key));
+        if (!signal.aborted && verified) return say(`Bạn muốn học ${hint}? Hãy nhắn “Mình muốn học ${hint}” để xác nhận.`);
+      }
+    } catch { /* Rule clarification is the fallback, without extra model data. */ }
+  }
   let recovered: Offer[] | undefined;
   if (nlu && !signal.aborted && turns.length === 1 && !p.goal && !budget && !ref &&
       !p.previous.length && !p.refused.size && !p.interest && (!p.action || p.action === "fit")) {
@@ -644,8 +660,8 @@ export async function advise(
   return { text: lines.join("\n\n"), sources };
 }
 
-export function createLocalAdvisor(model: string, catalogUrl: string, classUrl: string, origin = "", nlu?: AdvisorNlu) {
+export function createLocalAdvisor(model: string, catalogUrl: string, classUrl: string, origin = "", nlu?: AdvisorNlu, publicBeta?: PublicCatalogNluBeta) {
   return async (turns: Turn[], branchId: string, signal: AbortSignal): Promise<Reply> =>
-    (await advise(turns, branchId, catalogUrl, origin, signal, classUrl, false, model, nlu)) ??
+    (await advise(turns, branchId, catalogUrl, origin, signal, classUrl, false, model, nlu, publicBeta)) ??
     say(unrecognizedCourseQuestion);
 }

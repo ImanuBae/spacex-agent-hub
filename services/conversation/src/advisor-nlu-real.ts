@@ -4,7 +4,7 @@ import {join} from "node:path";
 import {
   compileNluV03Scorer,loadJsonArtifact,NLU_V03_MAX_BYTES,NLU_V03_SCHEMA,
 } from "@spacex/ml-runtime";
-import type {AdvisorNlu} from "./advisor-nlu.js";
+import {createPublicCatalogNluBeta, type AdvisorNlu, type PublicCatalogNluBeta} from "./advisor-nlu.js";
 
 const WEIGHTS_SHA = "a92f2ae5cfa12dc0278313465bc433e8ad718673852f39931a424281c9930c51";
 const MANIFEST_SHA = "de55c7bb6965fcc3e547ae727d6a33f4a2b20eac2221857556ecd241c8bb186b";
@@ -17,8 +17,25 @@ export async function createSyntheticAdvisorNlu(options?: Opt): Promise<AdvisorN
   if (process.env.NODE_ENV !== "test" || options?.enabled !== true ||
       options.dataset !== "synthetic" || !["shadow","on"].includes(options.mode) ||
       typeof options.artifactDir !== "string" || !options.artifactDir) return;
+  const score = await loadPinned(options.artifactDir);
+  if (!score) return;
+  return Object.freeze({dataset:"synthetic" as const,mode:options.mode,
+    predict:(text:string)=>process.env.NODE_ENV==="test"?score(text):null,
+  });
+}
+
+// Separate explicit server construction path. Historical synthetic quality is
+// not a release-gate pass; this can only emit a confirmation of a fixed public
+// curriculum question, never a raw classifier access path.
+export async function createPinnedPublicCatalogNluBeta(enabled: boolean, artifactDir?: string): Promise<PublicCatalogNluBeta | undefined> {
+  if (enabled !== true || typeof artifactDir !== "string" || !artifactDir) return;
+  const score = await loadPinned(artifactDir);
+  return score ? createPublicCatalogNluBeta(score) : undefined;
+}
+
+async function loadPinned(artifactDir: string) {
   try {
-    const path=join(options.artifactDir,"manifest.json");
+    const path=join(artifactDir,"manifest.json");
     const named=await lstat(path);
     if (!named.isFile() || named.size!==MANIFEST_SIZE) return;
     const handle=await open(path,"r");
@@ -30,7 +47,7 @@ export async function createSyntheticAdvisorNlu(options?: Opt): Promise<AdvisorN
       while(n<bytes.length){const part=await handle.read(bytes,n,bytes.length-n,n);if(!part.bytesRead)break;n+=part.bytesRead}
       if(n!==MANIFEST_SIZE || createHash("sha256").update(bytes.subarray(0,n)).digest("hex")!==MANIFEST_SHA)return;
     } finally {await handle.close()}
-    const artifact=await loadJsonArtifact(options.artifactDir,{
+    const artifact=await loadJsonArtifact(artifactDir,{
       modelName:"nlu",dataset:"synthetic",featureSchemaVersion:NLU_V03_SCHEMA,maxBytes:NLU_V03_MAX_BYTES,
     },x=>x);
     const m=artifact.manifest;
@@ -39,12 +56,7 @@ export async function createSyntheticAdvisorNlu(options?: Opt): Promise<AdvisorN
        m.metrics.p95CpuMs!==22.155 || Object.keys(m.metrics).length!==3 ||
        m.trainedAt!=="2026-12-23T11:02:53.129Z" ||
        m.thresholds.minIntentConfidence!==0.95 || Object.keys(m.thresholds).length!==1) return;
-    const score=compileNluV03Scorer(m,artifact.weights);
-    return Object.freeze({dataset:"synthetic" as const,mode:options.mode,
-      // Keep the established business missingGoal/owner verifier authoritative.
-      // No logging, network, persistence, handoff decision or checkout fields.
-      predict:(text:string)=>process.env.NODE_ENV==="test"?score(text):null,
-    });
+    return compileNluV03Scorer(m,artifact.weights);
   } catch {
     return undefined;
   }

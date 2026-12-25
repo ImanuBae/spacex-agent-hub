@@ -5,6 +5,7 @@ import { connectBroker, dispatchOutbox } from "@spacex/messaging";
 import { createConversationApp } from "./app.js";
 import { restoreConversationExclusions } from "./erasure.js";
 import { createLocalAdvisor } from "./local-advisor.js";
+import { createPinnedPublicCatalogNluBeta } from "./advisor-nlu-real.js";
 import { messengerConfig } from "./messenger.js";
 import { zaloConfig } from "./zalo.js";
 import { connectZaloPersonal, zaloPersonalConfig } from "./zalo-personal.js";
@@ -29,6 +30,9 @@ const zalo = zaloConfig(process.env);
 const zaloPersonalPath = zaloPersonalConfig(process.env);
 if (zalo && zaloPersonalPath) throw new Error("Configure either Zalo OA (ZALO_OA_*) or Zalo Personal (ZALO_PERSONAL_CREDENTIALS_PATH), not both.");
 const zaloPersonal = zaloPersonalPath ? await connectZaloPersonal(zaloPersonalPath) : undefined;
+const publicNluBeta = webCatalogReplies
+  ? await createPinnedPublicCatalogNluBeta(process.env.WEB_CHAT_PUBLIC_NLU_BETA === "true", process.env.WEB_CHAT_PUBLIC_NLU_ARTIFACT_DIR)
+  : undefined;
 const server = createConversationApp(pool, authConfig(), {
   branchId: required("CHAT_BRANCH_ID"), bridgeUrl: required("AUTOMATION_BRIDGE_URL"),
   sourceClientId: required("CHANNEL_CLIENT_ID"), sourceClientSecret: required("CHANNEL_CLIENT_SECRET"),
@@ -45,7 +49,7 @@ const server = createConversationApp(pool, authConfig(), {
   zaloPersonal: zaloPersonal ? { ...zaloPersonal, signal: shutdown.signal } : undefined,
   localAI: webCatalogReplies && catalogUrl && portalOrigin ? {
     model: "catalog", signal: shutdown.signal,
-    reply: createLocalAdvisor("", catalogUrl, classUrl, portalOrigin.origin),
+    reply: createLocalAdvisor("", catalogUrl, classUrl, portalOrigin.origin, undefined, publicNluBeta),
   } : model ? {
     model, signal: shutdown.signal,
     reply: createLocalAdvisor(model, process.env.CATALOG_URL ?? "http://127.0.0.1:4001", classUrl),
