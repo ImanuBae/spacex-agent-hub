@@ -27,12 +27,24 @@ const Material = z.strictObject({
   url: httpsUrl,
   durationSeconds: z.number().int().positive().max(86400).optional(),
 });
+// Versioned, explicitly authored publication metadata. Legacy lessons intentionally omit it.
+// Count NFC letter/number tokens over stored body (not rendered prose; markdown syntax is not a token).
+export function durationFeatureWordCount(body: string): number {
+  return (body.normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? []).length;
+}
+export const DurationFeatureMetadata = z.strictObject({
+  version: z.literal("m3a-publication-v1"),
+  textWords: z.number().int().min(1).max(8000),
+  difficulty: z.number().int().min(1).max(5),
+});
 const Lesson = z.strictObject({
   ...item,
   skills: z.array(z.string().trim().min(1).max(80)).max(24).optional(),
   body: z.string().trim().min(1).max(8000),
+  durationFeatureMetadata: DurationFeatureMetadata.optional(),
   materials: z.array(Material).max(20).refine(items => items.filter(item => item.kind === "video").length <= 1, "Use one video per lesson"),
-});
+}).refine(lesson => !lesson.durationFeatureMetadata ||
+  lesson.durationFeatureMetadata.textWords === durationFeatureWordCount(lesson.body), "Duration feature word count must match stored body");
 const Module = z.strictObject({ ...item, lessons: z.array(Lesson).max(30) });
 export const CurriculumInput = z.strictObject({
   version,
