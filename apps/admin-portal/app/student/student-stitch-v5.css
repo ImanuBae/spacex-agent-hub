@@ -137,3 +137,45 @@
 @media(max-width:340px) {
   .student-portal[data-stitch-v5="true"] .sp-screen05-stats { grid-template-columns:1fr; }
 }
+
+/* Exact Stitch22 desktop cosmic rings, shimmer and subtleFade. Screen23 uses the
+   existing gradient without the desktop rings. Effects never create data/state. */
+.student-portal[data-stitch-v5="true"] .sp-v5-cosmic-backdrop {
+  position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden;
+}
+.student-portal[data-stitch-v5="true"] .sp-v5-cosmic-backdrop svg { width:100%; height:100%; opacity:.55; }
+.student-portal[data-stitch-v5="true"] .sp-main { position:relative; z-index:1; }
+.student-portal[data-stitch-v5="true"] .sp-v5-topnav a:hover {
+  background:rgba(59,130,246,.16); color:var(--hub-ink);
+}
+.student-portal[data-stitch-v5="true"] .sp-v5-topnav a[aria-current="page"] { color:var(--hub-accent); }
+.student-portal[data-stitch-v5="true"] :is(.sp-button,.sp-v5-topnav a,.sp-v5-profile,.sp-menu-button,.sp-text-link):focus-visible {
+  outline:2px solid var(--hub-accent); outline-offset:2px;
+}
+@keyframes student-v5-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+@keyframes student-v5-subtle-fade { from { opacity:.72; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+/* ResourceState role=status is emitted only during an actual loading request. */
+.student-portal[data-stitch-v5="true"] .sp-main :is(.sp-stitch-dashboard,.sp-stitch-progress) p.sp-muted[role="status"]::after {
+  content:""; display:block; margin-top:8px; width:min(100%,220px); height:16px; border-radius:8px;
+  background:linear-gradient(90deg,rgba(37,99,235,.14) 25%,rgba(96,165,250,.24) 50%,rgba(37,99,235,.14) 75%);
+  background-size:200% 100%;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .student-portal[data-stitch-v5="true"] :is(.sp-stitch-dashboard,.sp-stitch-progress) {
+    animation:student-v5-subtle-fade .28s ease-out both;
+  }
+  .student-portal[data-stitch-v5="true"] .sp-main :is(.sp-stitch-dashboard,.sp-stitch-progress) p.sp-muted[role="status"]::after {
+    animation:student-v5-shimmer 1.4s infinite linear;
+  }
+  .student-portal[data-stitch-v5="true"] .sp-v5-topnav a { transition:background-color .14s ease,color .14s ease; }
+  .student-portal[data-stitch-v5="true"] .sp-button { transition:transform .14s ease,filter .14s ease,background-color .14s ease,border-color .14s ease; }
+  .student-portal[data-stitch-v5="true"] .sp-primary:hover:not(:disabled) { filter:brightness(1.06); transform:translateY(-1px); }
+  .student-portal[data-stitch-v5="true"] .sp-sidebar[data-open="true"] #student-navigation,
+  .student-portal[data-stitch-v5="true"] .sp-main details[open] > :not(summary) { animation:student-v5-subtle-fade .28s ease-out both; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .student-portal[data-stitch-v5="true"] :is(.sp-stitch-dashboard,.sp-stitch-progress,.sp-button,.sp-v5-topnav a,#student-navigation),
+  .student-portal[data-stitch-v5="true"] .sp-main details[open] > :not(summary),
+  .student-portal[data-stitch-v5="true"] p.sp-muted[role="status"]::after { animation:none!important; transition:none!important; transform:none!important; }
+}
+@media (max-width:760px) { .student-portal[data-stitch-v5="true"] .sp-v5-cosmic-backdrop { display:none; } }
