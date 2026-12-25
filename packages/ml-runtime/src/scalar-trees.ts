@@ -86,3 +86,16 @@ export function compileSyntheticScalarTreeArtifact(input:unknown, objective:"hub
     return score(rounded);
   };
 }
+
+// M3A labels are normalized in 600-second units; raw tree scores are not seconds.
+// Keep this distinct from the raw scorer used by existing parity callers and LambdaRank.
+export function compileSyntheticDurationSecondsArtifact(input:unknown) {
+  const artifact=object(input);
+  if(artifact.label_unit_seconds!==600) throw new Error("Unexpected duration label unit");
+  const raw=compileSyntheticScalarTreeArtifact(artifact,"huber");
+  return (features:readonly number[])=>{
+    const seconds=finite(raw(features)*600);
+    if(seconds<1 || seconds>86400) throw new Error("Invalid estimated duration");
+    return seconds;
+  };
+}

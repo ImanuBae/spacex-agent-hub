@@ -1,6 +1,6 @@
 import type { StudyGuidance, StudyItem, StudySuggestion, StudyView } from "@spacex/contracts";
 import { isVerifiedArtifact, parseModelMode, runModel, type JsonArtifact, type ModelMode, type ModelName,
-  type compileSyntheticKnowledgeTracing, type compileSyntheticPaceScorer, type compileSyntheticScalarTreeArtifact } from "@spacex/ml-runtime";
+  type compileSyntheticKnowledgeTracing, type compileSyntheticPaceScorer, type compileSyntheticDurationSecondsArtifact } from "@spacex/ml-runtime";
 import type { State } from "./study-days.js";
 import { currentStudyReview } from "./study-rules.js";
 import { valid } from "./study-schedule.js";
@@ -16,7 +16,7 @@ export type StudyModels = {
     lessonId: string; skill: string; questionId: string;
     history: { questionId: string; at: string; correct: boolean }[];
   };
-  m3a?: Candidate<ReturnType<typeof compileSyntheticScalarTreeArtifact>> & {
+  m3a?: Candidate<ReturnType<typeof compileSyntheticDurationSecondsArtifact>> & {
     lessons: Map<string, { words: number; attachments: number; difficulty: number }>;
   };
   m3b?: Candidate<ReturnType<typeof compileSyntheticPaceScorer>>;
@@ -28,7 +28,11 @@ function eligible<T>(candidate: Candidate<T>, name: ModelName, schema: string) {
   const { modelName, dataset, featureSchemaVersion, metrics: m } = artifact.manifest;
   if (modelName !== name || dataset !== "synthetic" || featureSchemaVersion !== schema) return false;
   if (name === "knowledge-tracing") return m.auc >= .72 && m.auc <= 1 && m.brier >= 0 && m.brier < m.baselineBrier;
-  if (name === "duration-estimator") return m.mae >= 0 && m.mae < m.baselineMae && m.mae <= .8 * m.baselineMae;
+  if (name === "duration-estimator") {
+    const mae=m.auditPairedMaeMinutes, baseline=m.auditPairedMeanMaeMinutes, gain=m.auditPairedRelativeGain;
+    return artifact.manifest.thresholds.minRelativeMaeGain === .2 && mae >= 0 && baseline > 0 && mae <= .8 * baseline &&
+      Number.isFinite(gain) && Math.abs(gain - (1 - mae / baseline)) <= 1e-9;
+  }
   return m.ipsGain > 0 && m.drGain > 0 && m.hideDelta <= 0 && m.uniqueDelta >= 0;
 }
 

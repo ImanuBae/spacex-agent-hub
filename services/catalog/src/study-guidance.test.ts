@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pool } from "pg";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { compileSyntheticKnowledgeTracing, compileSyntheticPaceScorer, compileSyntheticScalarTreeArtifact,
+import { compileSyntheticKnowledgeTracing, compileSyntheticPaceScorer, compileSyntheticDurationSecondsArtifact,
   loadJsonArtifact, type ModelName } from "@spacex/ml-runtime";
 import type { StudyDay, StudyView } from "@spacex/contracts";
 import { POST } from "../../../apps/admin-portal/app/api/student-library/route";
@@ -43,7 +43,7 @@ async function artifact<T>(modelName: ModelName, schema: string, weights: object
     await writeFile(join(dir, "weights.json"), bytes);
     await writeFile(join(dir, "manifest.json"), JSON.stringify({
       ...expected, version: "synthetic-1", trainedAt: "2026-01-01T00:00:00Z", runtime: "json-weights",
-      sha256: createHash("sha256").update(bytes).digest("hex"), metrics, thresholds: { review: .55 },
+      sha256: createHash("sha256").update(bytes).digest("hex"), metrics, thresholds: modelName === "duration-estimator" ? { minRelativeMaeGain: .2 } : { review: .55 },
     }));
     return await loadJsonArtifact(dir, expected, compile);
   } finally { await rm(dir, { recursive: true }); }
@@ -61,11 +61,11 @@ async function models(good = true): Promise<StudyModels> {
       }, { auc: good ? .8 : .5, brier: .15, baselineBrier: .2 }, compileSyntheticKnowledgeTracing) },
     m3a: { mode: "on", lessons: new Map([[lessonId, { words: 100, attachments: 1, difficulty: 1 }]]),
       artifact: await artifact("duration-estimator", "m3a-offline-duration-v1", {
-        feature_order: ["video_seconds","video_available","text_words","attachments","difficulty","skill_count","past_active_seconds","past_available"],
+        label_unit_seconds: 600, feature_order: ["video_seconds","video_available","text_words","attachments","difficulty","skill_count","past_active_seconds","past_available"],
         model: { objective: "huber", num_class: 1, num_tree_per_iteration: 1, average_output: false, max_feature_idx: 7,
           feature_names: Array.from({length:8},(_,i)=>"Column_"+i),
-          tree_info: [{tree_index:0,num_cat:0,tree_structure:{leaf_value:420}}] },
-      }, { mae: good ? 70 : 90, baselineMae: 100 }, v => compileSyntheticScalarTreeArtifact(v,"huber")) },
+          tree_info: [{tree_index:0,num_cat:0,tree_structure:{leaf_value:.7}}] },
+      }, { auditPairedMaeMinutes: good ? 70 : 90, auditPairedMeanMaeMinutes: 100, auditPairedRelativeGain: good ? .3 : .1 }, compileSyntheticDurationSecondsArtifact) },
     m3b: { mode: "on", artifact: await artifact("pace-reminder-bandit", "m3b-offline-logistic-v1",
       { weights: [row,row,Array(15).fill(0),Array(15).fill(0)] },
       { ipsGain: .1, drGain: .1, hideDelta: good ? 0 : .1, uniqueDelta: 0 }, compileSyntheticPaceScorer) },
