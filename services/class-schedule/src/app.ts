@@ -32,6 +32,7 @@ import { createApp, HttpError, requireServiceSecret } from "@spacex/http";
 import { enqueueEvent, replayDeadEvent } from "@spacex/messaging";
 import { checkTeacherSessions, registerTeacherTime } from "./teacher-time.js";
 import { registerChanges } from "./changes.js";
+import { registerLessonClassRunAuthorityRoutes } from "./lesson-class-run-authority.js";
 
 export interface ClassConfig {
   orgUrl: string;
@@ -40,6 +41,7 @@ export interface ClassConfig {
   ttlSeconds: number;
   enrollmentSecret?: string;
   classEligibilitySecret?: string;
+  classRunAuthoritySecret?: string;
   messagingEnabled?: boolean;
   enrollmentUrl?: string;
   paymentUrl?: string;
@@ -440,6 +442,9 @@ export function createClassApp(
     await c.query("UPDATE sessions SET active=false,retired_revision=$2 WHERE class_id=$1 AND active", [row.id,row.version+1]);
   }
   return createApp("class-schedule", (app) => {
+    const runSecret = config.classRunAuthoritySecret;
+    const shared = [config.classEligibilitySecret, config.enrollmentSecret, auth.secret].includes(runSecret);
+    registerLessonClassRunAuthorityRoutes(app, pool, shared ? undefined : runSecret);
     registerChanges(app,pool,auth,config,{transaction,audit,expireClass,classRow,view,validate});
     app.post("/internal/classes/deadlines",async(req,res)=>{
       const claims=MachineClaims.parse(await iamRequest(auth.identityUrl,"/internal/iam/machine/introspect",bearer(req.get("authorization")),{audience:"enrollment",scope:"automation:source"}));
