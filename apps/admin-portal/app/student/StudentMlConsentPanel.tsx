@@ -72,9 +72,13 @@ export default function StudentMlConsentPanel() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    // Initial client fetch owns the loading state, as on the other portal screens.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
 
-  async function toggleConsent(policy: ConsentPolicy, current?: ConsentState) {
+  const toggleConsent = useCallback(async (policy: ConsentPolicy, current?: ConsentState) => {
     if (!enrollment || !enrollment.currentEntitlement.classId) return;
     setBusyKey(policy.modelKey);
     setError("");
@@ -121,7 +125,7 @@ export default function StudentMlConsentPanel() {
     } finally {
       setBusyKey(null);
     }
-  }
+  }, [enrollment, load]);
 
   return (
     <div id="student-ml-consent">
