@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, dateTime } from "../../../lib/services/classes";
 import { conversations, type Conversation } from "../../../lib/services/conversations";
 import { kinds, states, type ClassChange } from "../../../lib/services/adjustments";
-import { useAuth } from "../../../src/context/AuthContext";
+import { useAuth, type SessionUser } from "../../../src/context/AuthContext";
 import "./admin-work-queue.css";
 
 type PaymentReview = {
@@ -66,10 +66,10 @@ function safeTime(value?: string) {
 
 export function mapPaymentReviewItems(rows: PaymentReview[]): WorkQueueItem[] {
   return rows
-    .filter(r => r.decision !== null || ["OPEN", "ESCALATED"].includes(r.status))
+    .filter(r => !!r.decision || ["OPEN", "ESCALATED"].includes(r.status))
     .slice(0, 5)
     .map(r => {
-      const pendingApprove = r.decision !== null;
+      const pendingApprove = !!r.decision;
       return {
         id: `review:${r.id}`,
         priorityLabel: r.status === "ESCALATED" || r.branchId === null ? "▲ Khẩn" : pendingApprove ? "◆ Cao" : "● Cần xử lý",
@@ -80,8 +80,8 @@ export function mapPaymentReviewItems(rows: PaymentReview[]): WorkQueueItem[] {
         reason: r.branchId === null
           ? "Chưa gán chi nhánh; thuộc phạm vi Giám đốc trung tâm kiểm tra tại đối soát."
           : pendingApprove
-            ? "Đã có đề xuất bước 1; mở chi tiết để phê duyệt hoặc từ chối kèm lý do."
-            : "Cần rà soát chứng từ giao dịch tại hàng đợi đối soát.",
+            ? "Đã có đề xuất của kế toán; mở chi tiết để kiểm tra quyền và điều kiện phê duyệt."
+            : "Cần kế toán rà soát chứng từ; giám đốc có thể xem trong mục đối soát.",
         updatedLabel: safeTime(r.deadlineAt) ? `Hạn: ${safeTime(r.deadlineAt)}` : undefined,
         href: `/dashboard/reconciliation?review=${encodeURIComponent(r.id)}`,
         ctaLabel: "Mở đối soát →",
@@ -175,9 +175,9 @@ export function AdminWorkQueueView({
       <div className="v5-queue-head">
         <div>
           <h2 id="v5-queue-heading">
-            Hàng chờ việc cần xử lý (<span className="v5-tabular">{countLabel}</span>)
+            Hàng chờ việc cần xử lý · Xem trước (<span className="v5-tabular">{countLabel}</span>)
           </h2>
-          <p className="muted">Ưu tiên việc cần xử lý theo đúng vai trò và phạm vi trước khi xem báo cáo tổng hợp.</p>
+          <p className="muted">Ưu tiên công việc theo đúng vai trò và phạm vi. Xem trước tối đa 5 mục mỗi nguồn; mở phân hệ để xem toàn bộ.</p>
         </div>
         <div className="v5-queue-head-actions">
           <span className="v5-queue-badge is-info">{scopeLabel}</span>
@@ -199,8 +199,8 @@ export function AdminWorkQueueView({
       ) : !items.length ? (
         <p role="status" className="v5-queue-state">
           {failedSources.length > 0
-            ? "Chưa có dữ liệu công việc khả dụng do lỗi kết nối một số phân hệ."
-            : "Không có việc tồn đọng trong phạm vi hiện tại."}
+            ? "Chưa có dữ liệu xem trước khả dụng do lỗi kết nối một số phân hệ."
+            : "Chưa thấy công việc cần xử lý trong phần xem trước."}
         </p>
       ) : (
         <div className="v5-queue-list">
@@ -252,17 +252,22 @@ export function AdminWorkQueueView({
   );
 }
 
+export function workQueueScopeKey(user: SessionUser | null) {
+  if (!user?.active || (user.role !== "center_director" && user.role !== "branch_director")) return null;
+  return JSON.stringify([user.id, user.role, [...user.branchIds].sort()]);
+}
 export default function AdminWorkQueue() {
   const { user } = useAuth();
   const role = user?.role;
-  const eligible = role === "center_director" || role === "branch_director";
+  const scopeKey = workQueueScopeKey(user);
+  const eligible = scopeKey !== null;
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState<{
     key: string;
     items: WorkQueueItem[];
     failedSources: string[];
   }>();
-  const requestKey = `${role ?? "none"}/${revision}`;
+  const requestKey = `${scopeKey ?? "none"}/${revision}`;
 
   useEffect(() => {
     if (!eligible || !role) return;
@@ -305,10 +310,11 @@ export default function AdminWorkQueue() {
     return () => { active = false; };
   }, [eligible, role, requestKey]);
 
-  if (!eligible || !role) return null;
+  if (!eligible || (role !== "center_director" && role !== "branch_director")) return null;
   const current = loaded?.key === requestKey ? loaded : undefined;
   return (
     <AdminWorkQueueView
+      key={requestKey}
       role={role}
       items={current?.items ?? []}
       loading={!current}

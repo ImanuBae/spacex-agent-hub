@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const authState = { role: "center_director" as string | undefined };
 vi.mock("../src/context/AuthContext", () => ({
-  useAuth: () => ({ user: authState.role ? { id: "u1", name: "Test", role: authState.role } : null }),
+  useAuth: () => ({ user: authState.role ? { id: "u1", name: "Test", role: authState.role, active: true, branchIds: [] } : null }),
 }));
 
 import AdminWorkQueue, {
@@ -12,6 +12,7 @@ import AdminWorkQueue, {
   mapConversationItems,
   mapIncidentItems,
   mapPaymentReviewItems,
+  workQueueScopeKey,
 } from "../app/dashboard/overview/AdminWorkQueue";
 
 afterEach(() => {
@@ -81,7 +82,7 @@ describe("AdminWorkQueue (Stitch V5 action queue)", () => {
       <AdminWorkQueueView role="branch_director" items={[]} loading={false} failedSources={[]} onRetry={() => undefined} />,
     );
     expect(emptyHtml).toContain("Chi nhánh được cấp");
-    expect(emptyHtml).toContain("Không có việc tồn đọng trong phạm vi hiện tại.");
+    expect(emptyHtml).toContain("Chưa thấy công việc cần xử lý trong phần xem trước.");
 
     const partialHtml = renderToStaticMarkup(
       <AdminWorkQueueView
@@ -107,4 +108,22 @@ describe("AdminWorkQueue (Stitch V5 action queue)", () => {
       expect(renderToStaticMarkup(<AdminWorkQueue />)).toBe("");
     }
   });
-});
+  it("separates cached queue scopes by verified account, role and current branches", () => {
+    const user = { id: "u1", name: "test", email: "test@example.invalid", active: true, role: "branch_director" as const, branchIds: ["a", "b"] };
+    const key = workQueueScopeKey(user);
+    expect(workQueueScopeKey({ ...user, branchIds: ["b", "a"] })).toBe(key);
+    expect(workQueueScopeKey({ ...user, branchIds: ["b"] })).not.toBe(key);
+    expect(workQueueScopeKey({ ...user, id: "u2" })).not.toBe(key);
+    expect(workQueueScopeKey({ ...user, role: "center_director" })).not.toBe(key);
+    expect(workQueueScopeKey({ ...user, active: false })).toBeNull();
+    expect(workQueueScopeKey(null)).toBeNull();
+  });
+
+  it("does not present a partial queue as a complete count or assert a director reject action", () => {
+    const rows = mapPaymentReviewItems([{ id: "r", branchId: "b", status: "OPEN", reason: "OVERPAID",
+      deadlineAt: "2026-12-26T10:00:00Z", decision: { decision: "EXTEND", reason: "test" } }]);
+    const html = renderToStaticMarkup(<AdminWorkQueueView role="branch_director" items={rows} loading={false} failedSources={[]} onRetry={() => undefined} />);
+    expect(html).toContain("Xem trước");
+    expect(html).toContain("tối đa 5 mục mỗi nguồn");
+    expect(html).not.toContain("phê duyệt hoặc từ chối");
+  });});
