@@ -11,6 +11,7 @@ import { studentLoginPath } from "../../lib/student-destination";
 import { useStudentResource } from "./portal-data";
 import { StudyProvider } from "./StudyToday";
 import "../ui/orbit.css";
+import "./student-stitch-v5.css";
 
 const nav = [
   { title: "Học tập", links: [
@@ -77,6 +78,7 @@ function Workspace({ children }: { children: ReactNode }) {
   const notices = useStudentResource<StudentNotice[]>(account ? "notifications" : undefined, 30000);
   const unread = notices.data?.filter(notice => !notice.readAt).length ?? 0;
   const loginPath = studentLoginPath(pathname);
+  const v5 = pathname === "/student" || pathname === "/student/tien-do";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,7 +124,7 @@ function Workspace({ children }: { children: ReactNode }) {
     try { localStorage.setItem("spacex-student-theme", next ? "dark" : "light"); } catch { /* Keep the current tab usable. */ }
   }
 
-  return <div className="hub-theme student-portal" data-theme={dark ? "dark" : "light"}>
+  return <div className="hub-theme student-portal" data-stitch-v5={v5 ? "true" : undefined} data-theme={dark ? "dark" : "light"}>
     <a className="sp-skip" href="#student-main">Đến nội dung chính</a>
     <aside className="sp-sidebar" data-open={menu} onKeyDown={event => {
       if (menu && event.key === "Escape") {
@@ -131,7 +133,14 @@ function Workspace({ children }: { children: ReactNode }) {
       }
     }}>
       <div className="sp-brand"><Brand onClick={() => setMenu(false)} /><span>Cổng học viên</span></div>
+      {v5 && <nav className="sp-v5-topnav" aria-label="Điều hướng nhanh">
+        {["/student", "/student/hoc-lieu", "/student/lich-hoc", "/student/bai-tap", "/student/tien-do", "/student/thong-bao"].map(href => {
+          const item = nav.flatMap(group => group.links).find(link => link[0] === href)!;
+          return <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setMenu(false)}>{item[1]}</Link>;
+        })}
+      </nav>}
       <div className="sp-header-actions">
+        {v5 && account && <Link className="sp-v5-profile" href="/student/ho-so" aria-label="Hồ sơ học viên"><span className="sp-avatar">{account.name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase()}</span></Link>}
         <Link className="sp-home-link portal-home-link" href="/" aria-label="Trang chủ" title="Trang chủ">
           <HubIcon name="home" size={17} /><span>Trang chủ</span>
         </Link>

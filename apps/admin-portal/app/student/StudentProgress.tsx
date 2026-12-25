@@ -62,7 +62,8 @@ export default function StudentProgress() {
   const [days, setDays] = useState(7);
   const total = rows.reduce((count, row) => count + row.course.lessonIds.length, 0);
   const done = rows.reduce((count, row) => count + row.completed.length, 0);
-  return <>
+  return <div className="sp-stitch-progress">
+    <span className="sp-v5-eyebrow">CỔNG HỌC VIÊN V5 · TIẾN ĐỘ &amp; KỸ NĂNG</span>
     <StudentHeading title="Tiến độ học tập" subtitle="Theo dõi các bài tự học đã đánh dấu học xong." />
     <ResourceState error={library.error} retry={library.reload} loading={!library.data} />
     {all.length > 0 && <div className="sp-filters">
@@ -105,5 +106,5 @@ export default function StudentProgress() {
       <p className="sp-muted">Tiến độ do bạn đánh dấu. Kết quả quiz tự luyện hiển thị sau khi nộp và không thay đổi tiến độ.</p>
       <div className="sp-actions"><Link className="sp-text-link" href="/student/bai-tap">Bài tập →</Link><Link className="sp-text-link" href="/student/bai-thi">Kiểm tra & bài thi →</Link></div>
     </StudentPanel>
-  </>;
+  </div>;
 }
