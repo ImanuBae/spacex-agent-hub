@@ -15,7 +15,22 @@ import {
   normalizeLegacyLessonForStudent,
   toStudentLessonView,
 } from "./lesson-view";
-import { studentLessons, type Lesson } from "./student-lessons";
+import { createLessonBase, studentLessons, type Lesson } from "./student-lessons";
+
+it("uses the server manifest digest and the P1 adapter for all six legacy lessons", () => {
+  for (const code of ["DEMO-PYTHON", "DEMO-SQL"]) {
+    const lessons = studentLessons(code)!.lessons;
+    expect(lessons).toHaveLength(3);
+    for (const lesson of lessons) {
+      const { baseSnapshot, baseRef } = createLessonBase(code, lesson, { source: "legacy" });
+      if (baseRef.source !== "legacy") throw new Error("Expected legacy source");
+      expect(normalizeLegacyLesson(code, lesson, baseRef)).toEqual(baseSnapshot);
+      if (lesson.id === "csv") {
+        expect(baseRef.contentFingerprint).toBe("84ebc2e91a35293314f8251b6399916dd7e386c88e799abc9510eadec3fa1368");
+      }
+    }
+  }
+});
 
 const LEGACY_FINGERPRINT = "1".repeat(64);
 const CATALOG_FINGERPRINT = "2".repeat(64);

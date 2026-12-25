@@ -4,7 +4,7 @@ import { z } from "zod";
 import { LearningUpdate, StudyActivity, StudyCommand, type StudyGrant, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
 import { apiError, authenticatedFetch, checkOrigin, gatewayFetch } from "../../../lib/server-session";
 import { grantedCourseCodes, practiceSessions } from "../../../lib/student-course-grants";
-import { quizVersion, studentLessons, studentQuiz, type Lesson } from "../../../lib/student-lessons";
+import { quizVersion, studentLessons, studentQuiz, publishedLessons } from "../../../lib/student-lessons";
 import type { Enrollment, LibraryCourse, StudentAccount } from "../../../lib/student-portal";
 
 type AccessCourse = LibraryCourse & { courseId: string };
@@ -127,14 +127,7 @@ async function reading(course: AccessCourse, accountId: string) {
   if (!response) return { lessons: legacy };
   if (!response.ok) throw new Error("Catalog learning unavailable");
   const { data } = await response.json() as { data: PublishedLearning };
-  const managed: Lesson[] = data.modules.flatMap(module => module.lessons.map(lesson => {
-    const media = lesson.materials.find(material => material.kind === "video");
-    return {
-      id: lesson.id, title: lesson.title, body: lesson.body, practice: "", module: module.title,
-      resources: lesson.materials.filter(material => material.kind === "link").map(({ id, title, url }) => ({ id, title, href: url })),
-      ...(media && { video: { title: media.title, source: media.url, mediaId: media.id } }),
-    };
-  }));
+  const managed = publishedLessons(data.modules);
   const lessons = [...legacy, ...managed];
   const visible = new Set(lessons.map(lesson => lesson.id));
   const progress = {

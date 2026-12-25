@@ -194,6 +194,15 @@ export interface LessonEditionsServiceDeps {
   readonly now?: () => Date;
 }
 
+const readAdminEditionSchema = z.strictObject({
+  courseId: uuidSchema,
+  lessonKey: lessonKeySchema,
+  limit: z.number().int().min(1).max(20),
+  includeWithdrawn: z.boolean(),
+  includeRevoked: z.boolean(),
+  revision: revisionSchema.optional(),
+});
+
 const saveDraftInputSchema = z
   .object({
     courseId: uuidSchema,
@@ -475,7 +484,7 @@ export function createLessonEditionsService(deps: LessonEditionsServiceDeps) {
     client: PoolClient,
     course: CourseRow,
     lessonKey: string,
-    expectedBaseRef: LessonBaseRef,
+    expectedBaseRef?: LessonBaseRef,
     expectedSnapshot?: AuthorLessonViewV1,
   ): Promise<AuthoritativeBaseResolution> {
     let resolved: AuthoritativeBaseResolution | null;
@@ -518,7 +527,7 @@ export function createLessonEditionsService(deps: LessonEditionsServiceDeps) {
       );
     }
     // JSONB omits optional undefined properties. Compare the same persisted representation.
-    if (!baseRefsEqual(expectedBaseRef, parsedRef.data) ||
+    if ((expectedBaseRef && !baseRefsEqual(expectedBaseRef, parsedRef.data)) ||
         (expectedSnapshot && !isDeepStrictEqual(expectedSnapshot, JSON.parse(JSON.stringify(parsedSnap.data))))) {
       throw new LessonEditionError(
         'STALE_BASE',
@@ -564,6 +573,50 @@ export function createLessonEditionsService(deps: LessonEditionsServiceDeps) {
   }
 
   return {
+    /** Admin only. Filtering history must never change the revision used for the next write. */
+    async readAdminEdition(rawInput: z.infer<typeof readAdminEditionSchema>) {
+      const input = parseStrict(readAdminEditionSchema, rawInput);
+      return withTransaction(async client => {
+        const course = await lockCourse(client, input.courseId);
+        assertLessonScopeValid(course.code, input.lessonKey);
+        const key = [course.id, input.lessonKey];
+        const head = await client.query<LessonEditionRow>(
+          `SELECT course_id, lesson_key, revision, state, schema_version, base_ref, base_snapshot,
+                  blocks, author_id, created_at, published_at
+           FROM lesson_editions WHERE course_id = $1 AND lesson_key = $2
+           ORDER BY revision DESC LIMIT 1`, key);
+        const latest = head.rows[0] ? mapEditionRow(head.rows[0]) : null;
+        let base: AuthoritativeBaseResolution | null;
+        try {
+          base = await resolveAndVerifyBase(client, course, input.lessonKey);
+        } catch (error) {
+          // Keep history and revoke controls available after the base was unpublished.
+          if (!latest || !(error instanceof LessonEditionError) || error.kind !== 'NOT_FOUND') throw error;
+          base = null;
+        }
+        const history = await client.query<LessonEditionRow>(
+          `SELECT course_id, lesson_key, revision, state, schema_version, base_ref, base_snapshot,
+                  blocks, author_id, created_at, published_at
+           FROM lesson_editions WHERE course_id = $1 AND lesson_key = $2
+             AND ($3::integer IS NULL OR revision = $3) AND ($4::boolean OR state <> 'withdrawn')
+           ORDER BY revision DESC LIMIT $5`,
+          [...key, input.revision ?? null, input.includeWithdrawn, input.limit]);
+        const releases = await client.query<LessonReleaseRow>(
+          `SELECT id, course_id, lesson_key, revision, scope, branch_id, package_id, class_id,
+                  run_key, starts_at, ends_at, revoked_at, revoked_by, revoke_reason, actor_id, reason, created_at
+           FROM lesson_releases WHERE course_id = $1 AND lesson_key = $2
+             AND ($3::integer IS NULL OR revision = $3) AND ($4::boolean OR revoked_at IS NULL)
+           ORDER BY (revoked_at IS NULL) DESC, created_at DESC, id DESC LIMIT $5`,
+          [...key, input.revision ?? null, input.includeRevoked, input.limit]);
+        return {
+          courseId: course.id, lessonKey: input.lessonKey, base,
+          latestRevision: latest?.revision ?? 0, latestState: latest?.state ?? null,
+          activeDraft: latest?.state === 'draft' ? latest : null,
+          editions: history.rows.map(mapEditionRow), releases: releases.rows.map(mapReleaseRow),
+        };
+      });
+    },
+
     /**
      * Saves a new immutable draft revision. Never auto-publishes or assigns a release.
      */

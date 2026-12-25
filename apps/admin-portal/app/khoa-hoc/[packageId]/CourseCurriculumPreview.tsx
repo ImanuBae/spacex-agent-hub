@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import type { CourseOutlineLesson, CourseOutlineModule } from "@spacex/contracts";
-import { studentLessons } from "../../../lib/student-lessons";
+import { studentLessons } from "@spacex/contracts/dist/lesson-source.js";
 import { studentCoursePath } from "../../../lib/student-destination";
 
 const FALLBACK_COURSE_VIDEOS: Record<string, { url: string; duration: number }[]> = {
