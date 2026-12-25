@@ -96,6 +96,7 @@ export async function advise(
   model = "",
   nlu?: AdvisorNlu,
   publicBeta?: PublicCatalogNluBeta,
+  firstPublicInbound = false,
 ): Promise<Reply | undefined> {
   const latest = turns.at(-1)?.text ?? "";
   const q = fold(latest);
@@ -185,7 +186,7 @@ export async function advise(
   // The server supplies this only for ordinary public WEB_CHAT. A suggestion
   // is never a profile mutation or a course/availability claim: confirmation
   // must be a new explicit topic request through the existing rule path.
-  if (publicBeta && !signal.aborted && turns.length === 1 && p.intent === "roadmap" && !p.goal &&
+  if (publicBeta && firstPublicInbound === true && !signal.aborted && turns.length === 1 && p.intent === "roadmap" && !p.goal &&
       !budget && !ref && !p.previous.length && !p.refused.size && !p.interest && (!p.action || p.action === "fit")) {
     try {
       const hint = publicBeta.suggest(latest);
@@ -661,7 +662,7 @@ export async function advise(
 }
 
 export function createLocalAdvisor(model: string, catalogUrl: string, classUrl: string, origin = "", nlu?: AdvisorNlu, publicBeta?: PublicCatalogNluBeta) {
-  return async (turns: Turn[], branchId: string, signal: AbortSignal): Promise<Reply> =>
-    (await advise(turns, branchId, catalogUrl, origin, signal, classUrl, false, model, nlu, publicBeta)) ??
+  return async (turns: Turn[], branchId: string, signal: AbortSignal, firstPublicInbound = false): Promise<Reply> =>
+    (await advise(turns, branchId, catalogUrl, origin, signal, classUrl, false, model, nlu, publicBeta, firstPublicInbound)) ??
     say(unrecognizedCourseQuestion);
 }

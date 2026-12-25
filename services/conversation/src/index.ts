@@ -48,7 +48,7 @@ const server = createConversationApp(pool, authConfig(), {
   zalo,
   zaloPersonal: zaloPersonal ? { ...zaloPersonal, signal: shutdown.signal } : undefined,
   localAI: webCatalogReplies && catalogUrl && portalOrigin ? {
-    model: "catalog", signal: shutdown.signal,
+    model: "catalog", signal: shutdown.signal, publicCatalogBeta: Boolean(publicNluBeta),
     reply: createLocalAdvisor("", catalogUrl, classUrl, portalOrigin.origin, undefined, publicNluBeta),
   } : model ? {
     model, signal: shutdown.signal,

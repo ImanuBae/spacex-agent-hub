@@ -23,7 +23,7 @@ export interface ConversationConfig {
     & { catalogUrl: string; portalOrigin: string; classUrl?: string; signal: AbortSignal };
   zalo?: ZaloConfig;
   zaloPersonal?: ZaloPersonalClient & { signal: AbortSignal };
-  localAI?: { model: string; reply: ReturnType<typeof createLocalAdvisor>; signal: AbortSignal };
+  localAI?: { model: string; reply: ReturnType<typeof createLocalAdvisor>; signal: AbortSignal; publicCatalogBeta?: boolean };
 }
 const denied = () => new HttpError(403, "FORBIDDEN", "Conversation access denied");
 const stale = () => new HttpError(409, "STALE_CONVERSATION", "Conversation owner, mode or message changed");
@@ -106,15 +106,23 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
       if (active.size >= 3 || signal.aborted) return;
       let id: string | undefined;
       try {
-        const { rows: [turn] } = await pool.query(`SELECT v.id,v.version,v.branch_id,s.id AS session_id
+        const { rows: [turn] } = await pool.query(`SELECT v.id,v.version,v.branch_id,s.id AS session_id,
+          CASE WHEN $2::boolean AND v.watermark=1 THEN (
+            SELECT count(*)=1 AND bool_and(m.sender='GUEST' AND m.conversation_version=v.version)
+            FROM chat_messages m WHERE m.conversation_id=v.id AND m.direction='IN'
+          ) ELSE false END AS first_public_inbound
           FROM conversations v JOIN chat_sessions s ON s.id=v.session_id
           WHERE v.channel='WEB_CHAT' AND v.local_reply_pending AND v.mode='AI' AND v.owner_id IS NULL AND v.erased_at IS NULL
           AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND v.id <> ALL($1::uuid[])
-          ORDER BY v.updated_at LIMIT 1`, [[...active]]);
+          ORDER BY v.updated_at LIMIT 1`, [[...active], localAI.publicCatalogBeta === true]);
         if (!turn || signal.aborted || active.has(turn.id) || active.size >= 3) return;
         id = turn.id;
         active.add(turn.id);
-        const result = await reply(await recent(turn.id, turn.version), turn.branch_id, signal);
+        // Count all persisted inbound rows, not the recent 8h/48-row projection.
+        // The version checked under both owner locks below fences any newer or
+        // concurrently revoked session before an answer can be committed.
+        const result = await reply(await recent(turn.id, turn.version), turn.branch_id, signal,
+          localAI.publicCatalogBeta === true && turn.first_public_inbound === true);
         if (signal.aborted) return;
         await tx(async c => {
           const live = await c.query("SELECT id FROM chat_sessions WHERE id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE", [turn.session_id]);
