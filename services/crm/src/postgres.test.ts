@@ -92,7 +92,7 @@ describe("CRM integrated with real IAM/Org/Catalog/Gateway/PostgreSQL", () => {
     await pools[1].query("INSERT INTO branches(id,code,name,kind) VALUES($1,'CRM-A','DEMO Branch A','branch'),($2,'CRM-B','DEMO Branch B','branch')", [a, b]);
     const crmUrl = new URL(databaseUrl!); crmUrl.pathname = `/${names[3]}`;
     for (let i = 0; i < 2; i++) execFileSync(process.execPath, [`${root}/node_modules/tsx/dist/cli.mjs`, "src/migrate.ts"], { cwd: `${root}/services/crm`, env: { ...process.env, DATABASE_URL: crmUrl.toString() }, stdio: "pipe" });
-    expect((await crm.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0].n).toBe(4);
+    expect((await crm.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0].n).toBe(5);
     const catalogUrl = new URL(databaseUrl!); catalogUrl.pathname = `/${names[2]}`; process.env.DATABASE_URL = catalogUrl.toString();
     execFileSync(process.execPath, [`${root}/node_modules/tsx/dist/cli.mjs`, "src/db/migrate.ts"], { cwd: `${root}/services/catalog`, env: process.env, stdio: "pipe" });
     const { createApp } = await import("../../catalog/src/app.js"), { registerCatalogRoutes } = await import("../../catalog/src/routes.js");
@@ -160,7 +160,7 @@ describe("CRM integrated with real IAM/Org/Catalog/Gateway/PostgreSQL", () => {
       expect((await legacy.query("SELECT report,report_hash,status,result,erasure_request_id FROM crm_merge_plans WHERE id=$1", [planId])).rows[0]).toEqual({ report: { erased: true }, report_hash: reportHash, status: "EXECUTED", result: { sourceId, targetId }, erasure_request_id: requestId });
       expect((await legacy.query("SELECT payload->'lead'->>'notes' AS notes,erasure_request_id FROM crm_automation_requests WHERE id=$1", [automationId])).rows[0]).toEqual({ notes: "", erasure_request_id: requestId });
       await expect(legacy.query("UPDATE crm_automation_requests SET payload='{}' WHERE id=$1", [automationId])).rejects.toThrow("append only");
-      expect((await legacy.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0].n).toBe(4);
+      expect((await legacy.query("SELECT count(*)::int AS n FROM schema_migrations")).rows[0].n).toBe(5);
     } finally { await legacy.end(); await admin.query(`DROP DATABASE ${name}`); }
   }, 30_000);
   it("protects direct and Gateway calls; enforces role/branch on reads and writes", async () => {

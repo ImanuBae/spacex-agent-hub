@@ -12,7 +12,7 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, connectio
 const logger = createLogger("crm");
 pool.on("error", error => logger.error("database.idle_error", { errorName: error.name }));
 if (process.env.WF12_RESTORE_EXCLUSIONS) await applyRestoreExclusions(pool,process.env.WF12_RESTORE_EXCLUSIONS,process.env.WF12_RESTORE_EXCLUSIONS_SHA256);
-const server = createCrmApp(pool, authConfig(), { orgUrl: process.env.ORG_URL ?? "http://127.0.0.1:4003", catalogUrl: process.env.CATALOG_URL ?? "http://127.0.0.1:4001", conversationUrl: process.env.CONVERSATION_URL, enrollmentUrl: process.env.ENROLLMENT_URL, notificationUrl: process.env.NOTIFICATION_URL, selfRegistrationSecret: process.env.ENROLLMENT_CRM_SECRET }).listen(config.PORT, config.HOST);
+const server = createCrmApp(pool, authConfig(), { orgUrl: process.env.ORG_URL ?? "http://127.0.0.1:4003", catalogUrl: process.env.CATALOG_URL ?? "http://127.0.0.1:4001", conversationUrl: process.env.CONVERSATION_URL, enrollmentUrl: process.env.ENROLLMENT_URL, notificationUrl: process.env.NOTIFICATION_URL, selfRegistrationSecret: process.env.ENROLLMENT_CRM_SECRET, mlConsentSecret: process.env.ML_CONSENT_SECRET }).listen(config.PORT, config.HOST);
 let broker: Awaited<ReturnType<typeof connectBroker>> | undefined;
 let working = false, stopping = false;
 async function dispatch() {

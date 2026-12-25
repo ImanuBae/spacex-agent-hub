@@ -11,6 +11,7 @@ import { authenticate, authenticateCommand, verifyCommand, bearer, iamRequest, a
 import { createApp, HttpError, requireServiceSecret } from "@spacex/http";
 import { enqueueEvent } from "@spacex/messaging";
 import { anonymizeCrmSubject, registerCrmErasure } from "./erasure.js";
+import { registerMlConsentPublicAndInternalRoutes, registerMlConsentStaffRoutes } from "./ml-consents.js";
 
 // Explicit conversion of the PostgreSQL row boundary, matching the other services.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,7 +25,7 @@ const personView = (r: Row, full = false) => ({ id: r.id, branchId: r.branch_id,
 const leadView = (r: Row, full = true) => ({ id: r.id, branchId: r.branch_id, contactId: r.contact_id, learnerId: r.learner_id, payerId: r.payer_id, courseId: r.course_id, source: r.source, ownerId: r.owner_id, stage: r.stage, notes: full ? r.notes : "", version: r.version, createdAt: r.created_at, contactName: r.contact_name, contactPhone: maskedPhone(r.contact_phone) });
 const consentView = (r: Row) => ({ id: r.id, personId: r.person_id, purpose: r.purpose, status: r.status, statementVersion: r.statement_version, statementText: r.statement_text, method: r.method, actorId: r.actor_id, recordedAt: r.recorded_at });
 
-export function createCrmApp(pool: Pool, auth: AuthConfig, config: { orgUrl: string; catalogUrl: string; conversationUrl?: string; enrollmentUrl?: string; notificationUrl?: string; selfRegistrationSecret?: string }) {
+export function createCrmApp(pool: Pool, auth: AuthConfig, config: { orgUrl: string; catalogUrl: string; conversationUrl?: string; enrollmentUrl?: string; notificationUrl?: string; selfRegistrationSecret?: string; mlConsentSecret?: string }) {
   async function transaction<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
     const c = await pool.connect();
     try { await c.query("BEGIN"); await c.query("SET LOCAL lock_timeout='5s'"); const result = await work(c); await c.query("COMMIT"); return result; }
@@ -195,6 +196,7 @@ export function createCrmApp(pool: Pool, auth: AuthConfig, config: { orgUrl: str
       res.set("cache-control", "no-store").json({ data: row });
     });
     registerCrmErasure(app,pool,auth);
+    registerMlConsentPublicAndInternalRoutes(app, pool, auth, config, { transaction, audit, people });
     app.get("/ready", async (_req, res) => { await pool.query("SELECT 1 FROM crm_people LIMIT 1"); res.json({ status: "ok" }); });
     async function currentCourseConsent(c: PoolClient, learnerId: string, branchId: string) {
       const person = (await c.query("SELECT * FROM crm_people WHERE id=$1 FOR SHARE", [learnerId])).rows[0];
@@ -350,6 +352,7 @@ export function createCrmApp(pool: Pool, auth: AuthConfig, config: { orgUrl: str
       }); res.json({ data });
     });
     app.use("/api/v1/crm", authenticate(auth), allowRoles("center_director", "branch_director", "admissions"));
+    registerMlConsentStaffRoutes(app, config, { transaction, audit, people });
     app.get("/api/v1/crm/enrollment-authority", async (req, res) => {
       const input = z.object({ contactId: Id, learnerId: Id, payerId: Id }).strict().parse(req.query);
       res.json({ data: await transaction(c => enrollmentAuthority(c, input, principal(res))) });

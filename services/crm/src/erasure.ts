@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ErasureProof, ErasureScope, ErasureService } from "@spacex/contracts";
 import { erasureTestEnabled, erasureWorker, readRestoreExclusions, type AuthConfig } from "@spacex/auth";
 import { HttpError } from "@spacex/http";
+import { revokeAllMlConsentsForErasure } from "./ml-consents.js";
 
 type Subject = { id: string; person_id: string; branch_id: string; verified_by: string; version: number; status: string };
 const ScopeRef = ErasureScope.pick({ requestId:true,personId:true,branchId:true });
@@ -17,6 +18,7 @@ export async function anonymizeCrmSubject(c: PoolClient, row: Pick<Subject,"id"|
   await c.query("UPDATE crm_leads SET stage='LOST',notes='',version=version+1 WHERE branch_id=$2 AND (contact_id=$1 OR learner_id=$1 OR payer_id=$1)", [person,branch]);
   await c.query("UPDATE crm_relationships SET status='REJECTED',evidence_ref='',version=version+1 WHERE from_person_id=$1 OR learner_id=$1", [person]);
   await c.query("UPDATE crm_consents SET status='REVOKED',statement_text='Nội dung đã được loại bỏ theo yêu cầu xóa' WHERE person_id=$1", [person]);
+  await revokeAllMlConsentsForErasure(c, person, branch, actor, id);
   await c.query("INSERT INTO crm_erasure_tombstones(person_id,branch_id,request_id) VALUES($1,$2,$3)", [person,branch,id]);
   await c.query("UPDATE crm_operations SET request_hash='ERASED' WHERE resource_id=$1 OR resource_id IN (SELECT id FROM crm_leads WHERE contact_id=$1 OR learner_id=$1 OR payer_id=$1) OR resource_id IN (SELECT id FROM crm_consents WHERE person_id=$1) OR resource_id IN (SELECT id FROM crm_relationships WHERE from_person_id=$1 OR learner_id=$1)", [person]);
   await c.query("UPDATE crm_erasure_tasks SET status='DONE',outcome_code='ANONYMIZED',evidence_ref='CRM_TRANSACTION',actor_id=$2,version=version+1 WHERE request_id=$1 AND service='CRM'", [id,actor]);

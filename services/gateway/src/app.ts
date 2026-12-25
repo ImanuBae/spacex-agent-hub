@@ -56,6 +56,7 @@ export function createGatewayApp(config: AuthConfig, targets: { catalog: string;
         : /^\/api\/v1\/(branches|departments|employees|teachers|access-sync)(\/|$)/.test(path) ? targets.org
         : /^\/api\/v1\/(classes|rooms|holds|hold-fixtures|teacher-time|operations|class-changes)(\/|$)/.test(path) ? targets.classes
         : /^\/api\/v1\/crm(\/|$)/.test(path) ? targets.crm
+        : /^\/api\/v1\/student\/ml-consents$/.test(path) && (req.method === "GET" || req.method === "POST") ? targets.crm
         : enrollmentRoute ? targets.enrollment
         : (req.method === "GET" && /^\/api\/v1\/student\/(class-schedule|class-changes)(\/|$)/.test(path)) ? targets.classes
         : (req.method === "POST" && /^\/api\/v1\/student\/class-changes\/[a-f0-9-]+\/choice$/.test(path)) ? targets.enrollment

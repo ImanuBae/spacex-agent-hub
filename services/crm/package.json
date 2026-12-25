@@ -2,7 +2,7 @@
   "name": "@spacex/crm", "version": "0.0.0", "private": true, "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json", "typecheck": "tsc -p tsconfig.json --noEmit", "lint": "eslint src",
-    "test": "vitest run src/contracts.test.ts", "test:db": "node scripts/test-db.mjs",
+    "test": "vitest run src/contracts.test.ts src/ml-consents.test.ts", "test:db": "node scripts/test-db.mjs",
     "dev": "node --env-file-if-exists=.env --watch dist/index.js", "start": "node --env-file-if-exists=.env dist/index.js",
     "db:migrate": "tsx --env-file-if-exists=.env src/migrate.ts"
   },
