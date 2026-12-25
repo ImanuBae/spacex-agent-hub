@@ -20,11 +20,13 @@ const attempt = "138b5055-126b-4474-a824-ba7bfc96e714";
 const origin = "https://portal.test", url = origin + "/api/student-library?course=DEMO-PYTHON";
 const initial = [{ id: "fiction-item", skill: "fiction.skill", prompt: "Fiction question?",
   choices: ["A", "B"], answer: 1, explanation: "Fiction explanation." }];
-type Grade = { attempt: string; version: number; renderRevision?: string; questions: { correct: boolean }[] };
+type Grade = { attempt: string; quizId: string; version: number; renderRevision?: string; questions: { id: string; skill: string; correct: boolean }[] };
+type CommittedGrade = Grade & { score: number; total: number };
+let mutateReceipt: (grade: CommittedGrade) => unknown;
 let bank: typeof initial, writes: Grade[], responseMode: "ok" | "conflict" | "wrongRevision";
 
 beforeEach(() => {
-  bank = structuredClone(initial); writes = []; responseMode = "ok";
+  bank = structuredClone(initial); writes = []; responseMode = "ok"; mutateReceipt = grade => grade;
   vi.stubEnv("CATALOG_LEARNING_SECRET", "synthetic-test-only-secret");
   vi.stubEnv("CATALOG_URL", "http://catalog.test");
   vi.stubEnv("STUDENT_COURSE_GRANTS", "{}");
@@ -46,8 +48,8 @@ beforeEach(() => {
       const grade: Grade = JSON.parse(String(init.body));
       writes.push(grade);
       if (responseMode === "conflict") return new Response(null,{status:409});
-      return Response.json({data:{...grade,score:grade.questions.filter(q=>q.correct).length,
-        ...(responseMode === "wrongRevision" ? {renderRevision:"0".repeat(64)} : {})}});
+      return Response.json({data:mutateReceipt({...grade,score:grade.questions.filter(q=>q.correct).length,total:grade.questions.length,
+        ...(responseMode === "wrongRevision" ? {renderRevision:"0".repeat(64)} : {})})});
     }
     throw Error("unexpected catalog call");
   }));
@@ -122,4 +124,43 @@ it("still provides local practice feedback without a persistence service", async
   expect(writes).toHaveLength(0);
   bank[0] = {...bank[0],choices:["B","A"],answer:0};
   expect((await submit(revision)).status).toBe(409);
+});
+
+it("returns feedback only for the exact committed server grade and rejects altered owner echoes", async () => {
+  bank.push({ ...bank[0], id: "fiction-item-two", skill: "fiction.other", prompt: "Other fictional question?", answer: 0 });
+  const revision = await render();
+  const valid = await submit(revision, [1, 1]);
+  expect(valid.status).toBe(200);
+  expect((await valid.json()).data).toEqual({score:1,feedback:[
+    {correct:true,explanation:"Fiction explanation."},{correct:false,explanation:"Fiction explanation."},
+  ]});
+  const changes: Array<[string,(grade:CommittedGrade)=>unknown]> = [
+    ["foreign attempt",g=>({...g,attempt:"238b5055-126b-4474-a824-ba7bfc96e714"})],
+    ["foreign quiz",g=>({...g,quizId:"other-quiz"})],
+    ["reordered items",g=>({...g,questions:[...g.questions].reverse()})],
+    ["duplicate item",g=>({...g,questions:[g.questions[0],g.questions[0]]})],
+    ["foreign skill",g=>({...g,questions:[{...g.questions[0],skill:"fiction.wrong"},g.questions[1]]})],
+    ["incorrectly recoded grade",g=>({...g,questions:[{...g.questions[0],correct:false},{...g.questions[1],correct:true}]})],
+    ["missing item",g=>({...g,questions:g.questions.slice(0,1)})],
+    ["wrong score",g=>({...g,score:2})],
+    ["wrong total",g=>({...g,total:3})],
+    ["nonboolean correctness",g=>({...g,questions:[{...g.questions[0],correct:1},g.questions[1]]})],
+    ["extra item data",g=>({...g,questions:[{...g.questions[0],rawAnswer:"forbidden fixture"},g.questions[1]]})],
+    ["missing receipt",()=>null],
+  ];
+  for (const [name,change] of changes) {
+    mutateReceipt = change;
+    const denied = await submit(revision,[1,1]);
+    expect(denied.status,name).toBe(409);
+    expect((await denied.json()).error.code,name).toBe("QUIZ_COMMIT_MISMATCH");
+  }
+  expect(writes.every(g=>g.renderRevision===revision && g.questions.length===2)).toBe(true);
+});
+
+it("does not accept a fabricated revision echo for an otherwise valid legacy submission", async () => {
+  mutateReceipt = g => ({...g,renderRevision:"a".repeat(64)});
+  const denied = await submit();
+  expect(denied.status).toBe(409);
+  expect((await denied.json()).error.code).toBe("QUIZ_CHANGED");
+  expect(writes[0]).not.toHaveProperty("renderRevision");
 });

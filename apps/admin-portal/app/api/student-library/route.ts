@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { LearningUpdate, StudyActivity, StudyCommand, type StudyGrant, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
 import { apiError, authenticatedFetch, checkOrigin, gatewayFetch } from "../../../lib/server-session";
 import { grantedCourseCodes, practiceSessions } from "../../../lib/student-course-grants";
@@ -17,6 +18,14 @@ function quizRenderRevision(code: string, bank: ReturnType<typeof studentQuiz>) 
   return (secret ? createHmac("sha256", secret) : createHash("sha256")).update(content).digest("hex");
 }
 
+// A committed grade must echo the exact server-graded input, not merely the
+// display revision. This is feedback integrity, not consent or ML evidence.
+const committedQuizGrade = z.strictObject({
+  attempt: z.uuid(), quizId: z.literal("python-practice"), version: z.int().positive(),
+  renderRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  questions: z.array(z.strictObject({ id: z.string().max(60), skill: z.string().max(80).optional(), correct: z.boolean() })).min(1).max(100),
+  score: z.int().nonnegative(), total: z.int().positive(),
+});
 function result(data: unknown) {
   return NextResponse.json({ data }, { headers: { "cache-control": "no-store" } });
 }
@@ -227,17 +236,28 @@ export async function POST(request: Request) {
     const feedback = quiz.map(({ answer, explanation }, index) => ({ correct: input[index] === answer, explanation }));
     if (process.env.CATALOG_LEARNING_SECRET) {
       const attempt = request.headers.get("idempotency-key") ?? crypto.randomUUID();
-      const response = await catalog(path + "/quiz", "POST", JSON.stringify({
+      const expectedGrade = {
         attempt, quizId: "python-practice", version: quizVersion,
         ...(renderRevision !== null ? { renderRevision } : {}),
         questions: quiz.map(({ id, skill }, index) => ({ id, skill, correct: feedback[index].correct })),
-      }));
+      };
+      const response = await catalog(path + "/quiz", "POST", JSON.stringify(expectedGrade));
       if (response.status === 409) return apiError(409, "QUIZ_ATTEMPT_CONFLICT", "Vui lòng tải lại đề.");
       if (!response.ok) return unavailable();
-      const { data } = await response.json();
-      if (data.version !== quizVersion || (renderRevision !== null && data.renderRevision !== renderRevision))
+      const envelope: unknown = await response.json();
+      const parsed = z.strictObject({ data: committedQuizGrade }).safeParse(envelope);
+      if (!parsed.success) return apiError(409, "QUIZ_COMMIT_MISMATCH", "Kết quả đã lưu không khớp bài tự luyện. Vui lòng tải lại đề.");
+      const { data } = parsed.data;
+      if (data.version !== quizVersion || data.renderRevision !== expectedGrade.renderRevision)
         return apiError(409, "QUIZ_CHANGED", "Vui lòng tải lại đề.");
-      return result({ score: data.score, feedback: quiz.map(({ explanation }, i) => ({ explanation, correct: data.questions[i].correct })) });
+      if (data.attempt !== attempt || data.quizId !== expectedGrade.quizId ||
+          data.total !== expectedGrade.questions.length || data.questions.length !== expectedGrade.questions.length ||
+          data.score !== feedback.filter(item => item.correct).length ||
+          data.questions.some((q, i) => q.id !== expectedGrade.questions[i].id ||
+            q.skill !== expectedGrade.questions[i].skill || q.correct !== expectedGrade.questions[i].correct)) {
+        return apiError(409, "QUIZ_COMMIT_MISMATCH", "Kết quả đã lưu không khớp bài tự luyện. Vui lòng tải lại đề.");
+      }
+      return result({ score: data.score, feedback });
     }
     return result({ score: feedback.filter(item => item.correct).length, feedback });
   } catch { return unavailable(); }
