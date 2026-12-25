@@ -1,3 +1,4 @@
+import { missingGoal, type AdvisorNlu } from "./advisor-nlu.js";
 import { careerAnswer, compareDirections, resolveTrack, webSpecialty } from "./career-advice.js";
 import { fold, interpret, practice, profile, social, type Turn } from "./learner.js";
 import { z } from "zod";
@@ -93,6 +94,7 @@ export async function advise(
   classUrl?: string,
   paymentHandoff = false,
   model = "",
+  nlu?: AdvisorNlu,
 ): Promise<Reply | undefined> {
   const latest = turns.at(-1)?.text ?? "";
   const q = fold(latest);
@@ -179,6 +181,24 @@ export async function advise(
       ? { ceiling: cap + 1, exclusive: true }
       : { ceiling: cap, exclusive: false }
     : undefined;
+  let recovered: Offer[] | undefined;
+  if (nlu && !signal.aborted && turns.length === 1 && !p.goal && !budget && !ref &&
+      !p.previous.length && !p.refused.size && !p.interest && (!p.action || p.action === "fit")) {
+    const hint = missingGoal(nlu, latest, p.intent);
+    if (hint) {
+      try {
+        const verified = (await search(hint)).filter(o =>
+          [o.courseName, ...(o.learning?.skills ?? []), ...(o.learning?.aliases ?? [])]
+            .some(label => fold(label) === hint));
+        if (!signal.aborted && verified.length) {
+          p.goal = hint;
+          recovered = verified;
+        }
+      } catch {
+        // Keep the existing clarification if Catalog cannot verify this span.
+      }
+    }
+  }
   let topics = p.compoundChoice?.topics ?? p.goal.split(",").filter(Boolean).slice(0, 4);
   // Avoid applying an old price-only match to unrelated one-word messages.
   const bareTopic = turns.length > 1 && p.goal === q && /^[a-z]+$/.test(q);
@@ -241,7 +261,7 @@ export async function advise(
   const byCode = new Map<string, Offer>();
   const notes = new Set<string>();
   try {
-    let groups = ref?.code
+    let groups = recovered ? [recovered] : ref?.code
       ? [await search("", [ref.code])]
       : await Promise.all((topics.length ? topics : [""]).map((t) => search(t)));
     const teaches = (o: Offer, term: string) =>
@@ -624,8 +644,8 @@ export async function advise(
   return { text: lines.join("\n\n"), sources };
 }
 
-export function createLocalAdvisor(model: string, catalogUrl: string, classUrl: string, origin = "") {
+export function createLocalAdvisor(model: string, catalogUrl: string, classUrl: string, origin = "", nlu?: AdvisorNlu) {
   return async (turns: Turn[], branchId: string, signal: AbortSignal): Promise<Reply> =>
-    (await advise(turns, branchId, catalogUrl, origin, signal, classUrl, false, model)) ??
+    (await advise(turns, branchId, catalogUrl, origin, signal, classUrl, false, model, nlu)) ??
     say(unrecognizedCourseQuestion);
 }

@@ -1,0 +1,97 @@
+import type { PublicOfferSearch } from "@spacex/contracts";
+
+// Both functions are server dependencies, never request parameters. Until the live
+// consent and quality gates are met, only isolated synthetic tests may inject them.
+export type OfferRanker = {
+    dataset: "synthetic";
+    mode: "off" | "shadow" | "on";
+    eligibility: (packageId: string, branchId: string) => {
+        available: boolean;
+        scheduleFits: boolean;
+        funnelReady: boolean;
+    } | undefined;
+    score: (features: readonly number[]) => number;
+};
+
+type Candidate = {
+    packageId: string;
+    priceVnd: number;
+    sellable: boolean;
+    deliveryModes: string[];
+    learning?: { prerequisites?: string[]; requires?: string[] } | null;
+};
+
+type RankingFields = {
+    exact_title: boolean;
+    exact_label: boolean;
+    exact_meta: boolean;
+    exact_title_length: number;
+    exact_field: boolean;
+    keyword_score: string | number;
+    title_hits: string | number;
+    branch_ids: string[];
+};
+
+export function rerank<T extends Candidate>(
+    offers: T[], fields: RankingFields[], input: PublicOfferSearch, ranker: OfferRanker,
+): T[] {
+    if (process.env.NODE_ENV !== "test" || ranker.dataset !== "synthetic" ||
+        (ranker.mode !== "on" && ranker.mode !== "shadow") || input.codes || !input.query.trim() ||
+        !offers.length || offers.length > 60 || offers.length !== fields.length) return offers;
+    try {
+        const start = performance.now();
+        const { budget, branchId, mode } = input;
+        // A complete, contiguous prefix of SQL priority evidence is immutable.
+        const protectedRow = (f: RankingFields) => f.exact_title || f.exact_label || f.exact_meta || f.exact_field;
+        let tailSeen = false;
+        for (const f of fields) {
+            if ([f.exact_title, f.exact_label, f.exact_meta, f.exact_field].some(v => typeof v !== "boolean") ||
+                !Number.isSafeInteger(f.exact_title_length) ||
+                (f.exact_title ? f.exact_title_length <= 0 : f.exact_title_length !== 0)) return offers;
+            if (protectedRow(f)) { if (tailSeen) return offers; }
+            else tailSeen = true;
+        }
+        // Prerequisite resolution and learning path order belong to the advisor.
+        for (const [i, offer] of offers.entries()) {
+            const { branch_ids, exact_title } = fields[i];
+            if (typeof exact_title !== "boolean" || !Array.isArray(branch_ids) ||
+                (branch_ids.length && !branch_ids.includes(branchId)) || offer.sellable !== true ||
+                !Number.isSafeInteger(offer.priceVnd) || offer.priceVnd <= 0 ||
+                (budget && (budget.exclusive ? offer.priceVnd >= budget.ceiling : offer.priceVnd > budget.ceiling)) ||
+                !offer.deliveryModes?.length || (mode && !offer.deliveryModes.includes(mode)) ||
+                offer.learning?.prerequisites?.length || offer.learning?.requires?.length) return offers;
+        }
+        // Owner-injected facts are admissible only after the entire definitive slate
+        // passes the SQL and scope checks. Missing/malformed facts mean abstain.
+        const facts = offers.map(o => ranker.eligibility(o.packageId, branchId));
+        if (facts.some(f => !f || typeof f.available !== "boolean" ||
+            typeof f.scheduleFits !== "boolean" || typeof f.funnelReady !== "boolean")) return offers;
+        const blocked = facts.map(f => f?.available === false || f?.scheduleFits === false);
+        if (blocked.some(Boolean))
+            return ranker.mode === "on" ? offers.filter((_, i) => !blocked[i]) : offers;
+        if (offers.length < 2 || facts.some(f => f?.funnelReady !== true)) return offers;
+        // SQL priority rows have already been validated. Leave that prefix untouched.
+        const tail: { offer: T; score: number }[] = [];
+        for (const [i, offer] of offers.entries()) {
+            const { keyword_score, title_hits, branch_ids } = fields[i];
+            if (protectedRow(fields[i])) {
+                if (tail.length) return offers;
+                continue;
+            }
+            if (!/^\d+$/.test(String(keyword_score)) || !/^\d+$/.test(String(title_hits))) return offers;
+            const lexical = Number(keyword_score), hits = Number(title_hits);
+            if (!Number.isSafeInteger(lexical) || lexical < 0 || !Number.isSafeInteger(hits) || hits < 0 ||
+                performance.now() - start >= 5) return offers;
+            // Synthetic LambdaRank feature order. All scored rows are available, non-exact.
+            const score = ranker.score([0, lexical, hits, offer.priceVnd, Number(!!budget),
+                budget ? offer.priceVnd / budget.ceiling : 0, 1, 0, Number(branch_ids.length > 0),
+                Number(offer.deliveryModes.length === 1)]);
+            if (!Number.isFinite(score)) return offers;
+            tail.push({ offer, score });
+        }
+        if (ranker.mode !== "on" || performance.now() - start >= 5) return offers;
+        return [...offers.slice(0, offers.length - tail.length), ...tail.sort((a, b) => b.score - a.score).map(x => x.offer)];
+    } catch {
+        return offers;
+    }
+}

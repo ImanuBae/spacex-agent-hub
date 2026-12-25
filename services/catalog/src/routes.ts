@@ -8,6 +8,7 @@ import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
 import { effectiveOffer, publicOfferColumns } from "./public-offers.js";
+import type { OfferRanker } from "./offer-ranker.js";
 import { searchPublicOffers } from "./offer-search.js";
 import { guidanceFor, interestTrack } from "./career-guides.js";
 import { registerInterest } from "./interest.js";
@@ -45,7 +46,7 @@ function throwPackageError(error: unknown): never {
 }
 
 
-export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string) {
+export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker) {
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);
@@ -102,7 +103,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
     app.post("/internal/catalog/offer-search", async (req, res) => {
         const input = PublicOfferSearch.parse(req.body);
         const suggested = input.interest && !input.codes ? interestTrack(input.query) : undefined;
-        const data = await searchPublicOffers(pool, suggested ? { ...input, query: suggested } : input, embeddingOrigin);
+        const data = await searchPublicOffers(pool, suggested ? { ...input, query: suggested } : input, embeddingOrigin, ranker);
         if ((input.candidates ?? 3) > 3 && !input.codes) {
             const seen = new Set<string>();
             for (const offer of data) {
