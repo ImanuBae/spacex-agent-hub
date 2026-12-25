@@ -75,6 +75,7 @@ it.skipIf(!path)("unknown owner evidence, outage, further turns, refusals and ha
 it.each([
   { name:"first", enabled:true, first:true, fenced:"none", allow:true, write:true },
   { name:"historical", enabled:true, first:false, fenced:"none", allow:false, write:true },
+  { name:"session and conversation branch mismatch", enabled:true, first:false, fenced:"none", allow:false, write:true },
   { name:"flag off", enabled:false, first:true, fenced:"none", allow:false, write:true },
   { name:"new inbound before commit", enabled:true, first:true, fenced:"version", allow:true, write:false },
   { name:"session revoked before commit", enabled:true, first:true, fenced:"session", allow:true, write:false },
@@ -99,7 +100,7 @@ it.each([
     });
     await vi.advanceTimersByTimeAsync(500);
     const ownerSql=select.mock.calls[0][0] as string;
-    expect(ownerSql).toContain("$2::boolean AND v.watermark=1");
+    expect(ownerSql).toContain("$2::boolean AND v.watermark=1 AND s.branch_id=v.branch_id");
     expect(ownerSql).toContain("count(*)=1 AND bool_and(m.sender='GUEST' AND m.conversation_version=v.version)");
     expect(ownerSql).toContain("FROM chat_messages m WHERE m.conversation_id=v.id AND m.direction='IN'");
     expect(ownerSql).not.toContain("created_at");

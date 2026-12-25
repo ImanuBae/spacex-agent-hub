@@ -107,7 +107,7 @@ export function createConversationApp(pool: Pool, auth: AuthConfig, config: Conv
       let id: string | undefined;
       try {
         const { rows: [turn] } = await pool.query(`SELECT v.id,v.version,v.branch_id,s.id AS session_id,
-          CASE WHEN $2::boolean AND v.watermark=1 THEN (
+          CASE WHEN $2::boolean AND v.watermark=1 AND s.branch_id=v.branch_id THEN (
             SELECT count(*)=1 AND bool_and(m.sender='GUEST' AND m.conversation_version=v.version)
             FROM chat_messages m WHERE m.conversation_id=v.id AND m.direction='IN'
           ) ELSE false END AS first_public_inbound
