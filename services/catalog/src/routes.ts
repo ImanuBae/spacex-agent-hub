@@ -7,6 +7,7 @@ import { HttpError } from "./app.js";
 import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
+import { registerLessonStudentRead } from "./lesson-student-read.js";
 import { effectiveOffer, publicOfferColumns } from "./public-offers.js";
 import type { OfferRanker } from "./offer-ranker.js";
 import { searchPublicOffers } from "./offer-search.js";
@@ -49,6 +50,14 @@ function throwPackageError(error: unknown): never {
 
 
 export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string, liveModels?: LiveCatalogModels) {
+    const lessonSecret = process.env.LESSON_READ_SECRET;
+    registerLessonStudentRead(app, pool, {
+        enabled: process.env.LESSON_READ_ENABLED === "true",
+        secret: [config.secret, classEligibilitySecret, process.env.CATALOG_LEARNING_SECRET].includes(lessonSecret)
+            ? undefined : lessonSecret,
+        identityUrl: config.identityUrl, enrollmentUrl, classUrl,
+        seatSecret: process.env.LESSON_SEAT_SECRET, manualGrants: process.env.STUDENT_COURSE_GRANTS,
+    });
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);
