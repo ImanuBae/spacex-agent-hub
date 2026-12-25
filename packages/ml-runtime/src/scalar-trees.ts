@@ -71,5 +71,18 @@ export function compileSyntheticScalarTreeArtifact(input:unknown, objective:"hub
   const names=objective==="huber"?artifact.feature_order:artifact.feature_schema;
   if(!Array.isArray(names) || names.length!==expected.length || expected.some((name,i)=>name!==names[i]))
     throw new Error("Unexpected model feature order");
-  return compileScalarTreeEnsemble(artifact.model,objective,expected.length);
+  const score=compileScalarTreeEnsemble(artifact.model,objective,expected.length);
+  if(objective!=="lambdarank") return score;
+  // The frozen M4 synthetic feature producer uses float32 before LightGBM.
+  // Match its split comparisons without changing Huber or generic tree callers.
+  return (features:readonly number[])=>{
+    if(!Array.isArray(features) || features.length!==expected.length)
+      throw new Error("Missing or invalid model feature");
+    const rounded:number[]=[];
+    for(let index=0;index<expected.length;index++) {
+      if(!Object.hasOwn(features,index)) throw new Error("Missing or invalid model feature");
+      rounded.push(finite(Math.fround(finite(features[index]))));
+    }
+    return score(rounded);
+  };
 }
