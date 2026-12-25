@@ -34,12 +34,13 @@ async function request(ranker?:OfferRanker){
 it("uses synthetic server injection in existing real HTTP route; hides private scores and retains baseline across modes",async()=>{
   const ready={available:true,scheduleFits:true,funnelReady:true};
   const score=vi.fn((f:readonly number[])=>f[3]);
-  const stage:OfferRanker={dataset:"synthetic",mode:"on",eligibility:()=>ready,score};
+  const stage:OfferRanker={dataset:"synthetic",mode:"on",eligibility:scope=>({...scope,...ready}),score};
   query.mockResolvedValue({rows:rankedFields});
   expect(await request(stage)).toEqual([offers[0],offers[2],offers[1]]);
   expect(await request({...stage,mode:"shadow"})).toEqual(offers);
   expect(await request({...stage,eligibility:()=>undefined})).toEqual(offers);
-  expect(await request({...stage,eligibility:id=>id===offers[2].packageId?{...ready,available:false}:ready})).toEqual(offers.slice(0,2));
+  expect(await request({...stage,eligibility:scope=>({...scope,...ready,available:scope.packageId!==offers[0].packageId})})).toEqual(offers);
+  expect(await request({...stage,eligibility:scope=>({...scope,...ready,branchId:randomUUID()})})).toEqual(offers);
   expect(score).toHaveBeenCalledTimes(4);
   query.mockResolvedValue({rows:fallbackFields});
   expect(await request()).toEqual(offers);

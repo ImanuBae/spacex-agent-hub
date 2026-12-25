@@ -2,18 +2,23 @@ import type { PublicOfferSearch } from "@spacex/contracts";
 
 // Both functions are server dependencies, never request parameters. Until the live
 // consent and quality gates are met, only isolated synthetic tests may inject them.
+type OfferScope = Readonly<{ courseId: string; packageId: string; branchId: string }>;
+const canonicalId = (value: unknown): value is string =>
+    typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
 export type OfferRanker = {
     dataset: "synthetic";
     mode: "off" | "shadow" | "on";
-    eligibility: (packageId: string, branchId: string) => {
+    eligibility: (scope: OfferScope) => (OfferScope & {
         available: boolean;
         scheduleFits: boolean;
         funnelReady: boolean;
-    } | undefined;
+    }) | undefined;
     score: (features: readonly number[]) => number;
 };
 
 type Candidate = {
+    courseId: string;
     packageId: string;
     priceVnd: number;
     sellable: boolean;
@@ -22,6 +27,8 @@ type Candidate = {
 };
 
 type RankingFields = {
+    courseId: string;
+    packageId: string;
     exact_title: boolean;
     exact_label: boolean;
     exact_meta: boolean;
@@ -52,24 +59,31 @@ export function rerank<T extends Candidate>(
             else tailSeen = true;
         }
         // Prerequisite resolution and learning path order belong to the advisor.
+        if (!canonicalId(branchId)) return offers;
+        const seen = new Set<string>();
         for (const [i, offer] of offers.entries()) {
-            const { branch_ids, exact_title } = fields[i];
-            if (typeof exact_title !== "boolean" || !Array.isArray(branch_ids) ||
+            const { branch_ids, exact_title, courseId, packageId } = fields[i];
+            if (!canonicalId(offer.courseId) || !canonicalId(offer.packageId) ||
+                courseId !== offer.courseId || packageId !== offer.packageId || seen.has(packageId)) return offers;
+            seen.add(packageId);
+            if (typeof exact_title !== "boolean" || !Array.isArray(branch_ids) || branch_ids.some(id => !canonicalId(id)) ||
                 (branch_ids.length && !branch_ids.includes(branchId)) || offer.sellable !== true ||
                 !Number.isSafeInteger(offer.priceVnd) || offer.priceVnd <= 0 ||
                 (budget && (budget.exclusive ? offer.priceVnd >= budget.ceiling : offer.priceVnd > budget.ceiling)) ||
                 !offer.deliveryModes?.length || (mode && !offer.deliveryModes.includes(mode)) ||
                 offer.learning?.prerequisites?.length || offer.learning?.requires?.length) return offers;
         }
-        // Owner-injected facts are admissible only after the entire definitive slate
-        // passes the SQL and scope checks. Missing/malformed facts mean abstain.
-        const facts = offers.map(o => ranker.eligibility(o.packageId, branchId));
-        if (facts.some(f => !f || typeof f.available !== "boolean" ||
-            typeof f.scheduleFits !== "boolean" || typeof f.funnelReady !== "boolean")) return offers;
-        const blocked = facts.map(f => f?.available === false || f?.scheduleFits === false);
-        if (blocked.some(Boolean))
-            return ranker.mode === "on" ? offers.filter((_, i) => !blocked[i]) : offers;
-        if (offers.length < 2 || facts.some(f => f?.funnelReady !== true)) return offers;
+        // Owner facts may permit scoring, never mutate the SQL slate. A blocked,
+        // foreign, mismatched or unknown fact causes whole-slate fallback; only the
+        // authoritative owner may remove rows before they reach this scorer.
+        for (const offer of offers) {
+            const scope = Object.freeze({ courseId: offer.courseId, packageId: offer.packageId, branchId });
+            const fact = ranker.eligibility(scope);
+            if (!fact || fact.courseId !== scope.courseId || fact.packageId !== scope.packageId ||
+                fact.branchId !== scope.branchId || fact.available !== true ||
+                fact.scheduleFits !== true || fact.funnelReady !== true) return offers;
+        }
+        if (offers.length < 2) return offers;
         // SQL priority rows have already been validated. Leave that prefix untouched.
         const tail: { offer: T; score: number }[] = [];
         for (const [i, offer] of offers.entries()) {

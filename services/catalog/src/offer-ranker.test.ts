@@ -7,13 +7,14 @@ import { searchPublicOffers } from "./offer-search.js";
 const branchId = randomUUID();
 const input = { branchId, query: "python", candidates: 48, mode: "online" as const };
 const offers = [350000, 650000, 900000].map(priceVnd => ({
-    packageId: randomUUID(), priceVnd, sellable: true, deliveryModes: ["online"],
+    courseId: randomUUID(), packageId: randomUUID(), priceVnd, sellable: true, deliveryModes: ["online"],
 }));
-const fields = offers.map((_, i) => ({
+const fields = offers.map((o, i) => ({
+    courseId:o.courseId, packageId:o.packageId,
     branch_ids: [branchId], keyword_score: "18", title_hits: "1", exact_title: i === 0, exact_label: false, exact_meta: false, exact_field: false, exact_title_length: i === 0 ? 7 : 0,
 }));
 const facts = { available: true, scheduleFits: true, funnelReady: true };
-const stage: OfferRanker = { dataset: "synthetic", mode: "on", eligibility: () => facts, score: f => f[3] };
+const stage: OfferRanker = { dataset: "synthetic", mode: "on", eligibility: scope => ({...scope,...facts}), score: f => f[3] };
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 it("ranks the eligible SQL tail only, preserving exact titles and hiding private fields", async () => {
@@ -36,10 +37,10 @@ it("does not score when the slate fails hard constraints or lacks server evidenc
         expect(rerank(slate, fields, input, ranker)).toBe(slate);
     }
     for (const eligibility of [undefined, { ...facts, funnelReady: false }])
-        expect(rerank(offers, fields, input, { ...ranker, eligibility: () => eligibility })).toBe(offers);
+        expect(rerank(offers, fields, input, { ...ranker, eligibility: scope => eligibility && ({...scope,...eligibility}) })).toBe(offers);
     for (const conflict of [{ ...facts, scheduleFits: false }, { ...facts, available: false }]) {
-        const eligibility = (id: string) => id === offers[2].packageId ? conflict : facts;
-        expect(rerank(offers, fields, input, { ...ranker, eligibility })).toEqual(offers.slice(0, 2));
+        const eligibility: OfferRanker["eligibility"] = scope => ({...scope,...(scope.packageId === offers[2].packageId ? conflict : facts)});
+        expect(rerank(offers, fields, input, { ...ranker, eligibility })).toBe(offers);
         expect(rerank(offers, fields, input, { ...ranker, eligibility, mode: "shadow" })).toBe(offers);
     }
     expect(rerank(offers, fields, { ...input, branchId: randomUUID() }, ranker)).toBe(offers);
@@ -66,8 +67,8 @@ it("does not surface shadow scores or run synthetic models in production", () =>
 
 it("preserves every protected SQL priority prefix and rejects incomplete or noncontiguous evidence", () => {
     const slate = Array.from({length:6},(_,i)=>({...offers[0],packageId:randomUUID(),priceVnd:100000+i*10000}));
-    const evidence = slate.map((_,i)=>({
-        ...fields[1],exact_title:i===0,exact_title_length:i===0?5:0,
+    const evidence = slate.map((o,i)=>({
+        ...fields[1],courseId:o.courseId,packageId:o.packageId,exact_title:i===0,exact_title_length:i===0?5:0,
         exact_label:i===1,exact_meta:i===2,exact_field:i===3,
     }));
     const score=vi.fn(stage.score);
@@ -89,4 +90,16 @@ it("chooses the vector branch before invoking model scoring exactly once for its
     expect(result.map(o=>o.courseName)).toEqual(["Selected 0","Selected 2","Selected 1"]);
     expect(query).toHaveBeenCalledTimes(3);
     expect(score).toHaveBeenCalledTimes(2);
+});
+
+it("never removes any protected or tail row and rejects foreign or position-mismatched owner evidence atomically", () => {
+    const score=vi.fn(stage.score);
+    for(const offer of offers) for(const patch of [{available:false},{scheduleFits:false},{funnelReady:false},
+        {courseId:randomUUID()},{packageId:randomUUID()},{branchId:randomUUID()}]){
+        const eligibility: OfferRanker["eligibility"] = scope => ({...scope,...facts,...(scope.packageId===offer.packageId?patch:{})});
+        expect(rerank(offers,fields,input,{...stage,score,eligibility})).toBe(offers);
+    }
+    expect(rerank(offers,[fields[1],fields[0],fields[2]],input,{...stage,score})).toBe(offers);
+    expect(rerank(offers,[fields[0],fields[2],fields[1]],input,{...stage,score})).toBe(offers);
+    expect(score).not.toHaveBeenCalled();
 });
