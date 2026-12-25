@@ -5,9 +5,17 @@ import LearningModelGovernance from "./LearningModelGovernance";
 import type { InsightsFilter, StudyDay, StudyInsights } from "@spacex/contracts";
 import { api } from "../../../lib/services/classes";
 import { useAuth } from "../../../src/context/AuthContext";
+import { directorReportScopeKey } from "../../../lib/director-report-scope";
 import { InsightChart, InsightFilters, InsightPanel, InsightState, number, percent, useInsightFilter, useInsights } from "../components/InsightUI";
 
 export default function StudyProgress() {
+  const { user, loading } = useAuth();
+  const scope = directorReportScopeKey(user);
+  if (!scope) return loading ? <p role="status">Đang xác minh phạm vi báo cáo…</p> : <p role="alert">Không có phạm vi báo cáo được xác minh.</p>;
+  return <StudyProgressContent key={scope} />;
+}
+
+function StudyProgressContent() {
   const { user } = useAuth();
   const [filter, setFilter] = useInsightFilter(), [selected, setSelected] = useState(""), [group, setGroup] = useState("all"), [account, setAccount] = useState("");
   const { data, loading, error, refresh } = useInsights<StudyInsights>("reports/study", filter);

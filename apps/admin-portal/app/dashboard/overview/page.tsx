@@ -6,6 +6,7 @@ import { api, dateTime, type Branch } from "../../../lib/services/classes";
 import { allPages, stages, type LeadView } from "../../../lib/services/crm";
 import { courseService, type Course } from "../../../lib/services/courses";
 import { useAuth } from "../../../src/context/AuthContext";
+import { directorReportScopeKey } from "../../../lib/director-report-scope";
 import { ErrorMessage, Field } from "../components/OperationUI";
 import OrbitArt from "../../ui/OrbitArt";
 import AdminWorkQueue from "./AdminWorkQueue";
@@ -25,6 +26,13 @@ function period(month: string, today: string) {
 }
 
 export default function OverviewPage() {
+  const { user, loading } = useAuth();
+  const scope = directorReportScopeKey(user);
+  if (!scope) return loading ? <p role="status">Đang xác minh phạm vi báo cáo…</p> : <p role="alert">Không có phạm vi báo cáo được xác minh.</p>;
+  return <OverviewContent key={scope} />;
+}
+
+function OverviewContent() {
   const { user } = useAuth();
   const today = calendarDay.format(new Date()), currentMonth = today.slice(0, 7);
   const [month, setMonth] = useState(currentMonth), [branch, setBranch] = useState("");
