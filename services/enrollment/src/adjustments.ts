@@ -7,6 +7,7 @@ import { LearnerMemberships, MachineClaims } from "@spacex/contracts";
 import { HttpError } from "@spacex/http";
 import { enqueueEvent } from "@spacex/messaging";
 import type { EnrollmentConfig } from "./app.js";
+import { registerEnrollmentMlOwnerWitness } from "./ml-owner-witness.js";
 
 // PostgreSQL JSON projections are validated at their source boundary.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -234,6 +235,7 @@ export function registerAdjustments(app: Express, pool: Pool, auth: AuthConfig, 
     const courseId = e.snapshot.quote.courseId;
     return { id: e.id, status: e.status, version: e.version, branchId: e.branch_id, learnerId: e.learner_id, paymentRequestId: e.payment_id, createdAt: e.created_at, holdExpiresAt: e.expires_at, snapshot: { courseId, classId, packageId, amountDue, currency, termsVersion, terms, packageName: e.snapshot.packageName, className: e.snapshot.className }, currentEntitlement: { classId: t.class_id, seatId: t.seat_id, holdId: t.hold_id, packageId: t.package_id, state: t.state === "SUSPENDED" && t.expires_at <= e.now ? "EXPIRED" : t.state, amount: Number(t.amount), remainingSessions: t.remaining_sessions, version: t.version, expiresAt: t.expires_at } };
   }
+  registerEnrollmentMlOwnerWitness(app, pool, auth, config.catalogUrl, learner);
   app.get("/api/v1/student/enrollments", ...student, async (req, res) => { const token = bearer(req.get("authorization")), p = await learner(token), rows = (await pool.query(`SELECT r.id FROM enrollments r ${memberRows} ORDER BY r.created_at DESC LIMIT 100`, [JSON.stringify(p.memberships)])).rows; res.set("cache-control", "no-store").json({ data: await Promise.all(rows.map(r => studentEnrollment(r.id, token, p))) }); });
   app.get("/api/v1/student/enrollments/:id", ...student, async (req, res) => { res.json({ data: await studentEnrollment(uuid.parse(req.params.id), bearer(req.get("authorization"))) }); });
   app.get("/api/v1/enrollments/:id/entitlement", ...staff, async (req, res) => {

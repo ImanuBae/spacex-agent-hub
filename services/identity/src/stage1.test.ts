@@ -78,6 +78,30 @@ describe.skipIf(!databaseUrl)("stage 1 integration (PostgreSQL)", () => {
       await admin.end();
     }
   });
+  it("advances ML owner epochs only on scoped changes, never caller epoch writes, and rejects membership resurrection with the old epoch", async () => {
+    const id=randomUUID(), learner=randomUUID();
+    const {rows:[created]}=await iam.query(`INSERT INTO accounts(id,email,name,password_hash,role,branch_ids)
+      VALUES($1,$2,'Synthetic owner','unusable','student',$3) RETURNING ml_scope_epoch::text AS epoch`,
+      [id,id+"@fixture.test",[branchA]]);
+    const {rows:[membership]}=await iam.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by)
+      VALUES($1,$2,$3,$4) RETURNING ml_scope_epoch::text AS epoch`,[id,learner,branchA,director.user.id]);
+    expect(BigInt(membership.epoch)>BigInt(created.epoch)).toBe(true);
+    const {rows:[spoof]}=await iam.query("UPDATE accounts SET name='Changed name only',ml_scope_epoch=999999 WHERE id=$1 RETURNING ml_scope_epoch::text AS epoch",[id]);
+    expect(spoof.epoch).toBe(created.epoch);
+    const {rows:[memberSpoof]}=await iam.query("UPDATE learner_identities SET ml_scope_epoch=999999 WHERE account_id=$1 AND learner_id=$2 RETURNING ml_scope_epoch::text AS epoch",[id,learner]);
+    expect(memberSpoof.epoch).toBe(membership.epoch);
+    const {rows:[disabled]}=await iam.query("UPDATE accounts SET active=false WHERE id=$1 RETURNING ml_scope_epoch::text AS epoch",[id]);
+    const {rows:[enabled]}=await iam.query("UPDATE accounts SET active=true WHERE id=$1 RETURNING ml_scope_epoch::text AS epoch",[id]);
+    expect(BigInt(disabled.epoch)>BigInt(created.epoch)).toBe(true);
+    expect(BigInt(enabled.epoch)>BigInt(disabled.epoch)).toBe(true);
+    await iam.query("DELETE FROM learner_identities WHERE account_id=$1 AND learner_id=$2",[id,learner]);
+    const {rows:[restored]}=await iam.query(`INSERT INTO learner_identities(account_id,learner_id,branch_id,verified_by)
+      VALUES($1,$2,$3,$4) RETURNING ml_scope_epoch::text AS epoch`,[id,learner,branchA,director.user.id]);
+    expect(BigInt(restored.epoch)>BigInt(membership.epoch)).toBe(true);
+    // Isolated stage1 database; never affects a real learner.
+    await iam.query("DELETE FROM learner_identities WHERE account_id=$1 AND learner_id=$2",[id,learner]);
+    await iam.query("DELETE FROM accounts WHERE id=$1",[id]);
+  });
   it("signs role/branch claims and never exposes password hashes", async () => {
     const result = await login("staff@spacex.test"); expect(result.status).toBe(200);
     expect(await verifyAccessToken(result.body.data.accessToken, config)).toMatchObject({ sub: staff.id, role: "admissions", branchIds: [branchA] });

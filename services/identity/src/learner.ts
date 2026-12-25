@@ -6,6 +6,7 @@ import { bearer, checkBranch, verifyCommand, type AuthConfig, type Principal } f
 import { SelfRegistrationBrowserProof } from "@spacex/contracts";
 import { HttpError, requireServiceSecret } from "@spacex/http";
 import { hashPassword } from "./password.js";
+import { registerIdentityMlOwnerWitness } from "./ml-owner-witness.js";
 import type { Account } from "./app.js";
 
 export interface LearnerConfig { crmUrl: string; notificationUrl: string; notificationSecret: string; enrollmentUrl?: string; enrollmentSecret?: string; }
@@ -124,6 +125,7 @@ export function registerLearnerRoutes(app: Express, pool: Pool, auth: AuthConfig
     checkBranch(user, row.branch_id);
     res.json({ data: { accountId: row.account_id, learnerId: row.learner_id, branchId: row.branch_id, email: row.email, name: row.name } });
   });
+  registerIdentityMlOwnerWitness(app, pool, live);
   app.get("/api/v1/auth/learner", async (req, res) => {
     const user = await live(bearer(req.get("authorization")));
     if (user.role !== "student") throw denied();
