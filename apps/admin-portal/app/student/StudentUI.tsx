@@ -7,10 +7,11 @@ export function StudentHeading({ title, subtitle, children }: { title: string; s
   return <header className="sp-heading"><div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>{children && <div className="sp-actions">{children}</div>}</header>;
 }
 
-export function StudentPanel({ title, href, label = "Xem tất cả", children, className = "" }: {
-  title: string; href?: string; label?: string; children: ReactNode; className?: string;
+export function StudentPanel({ title, href, label = "Xem tất cả", children, className = "", backdrop }: {
+  title: string; href?: string; label?: string; children: ReactNode; className?: string; backdrop?: ReactNode;
 }) {
   return <section className={`sp-panel ${className}`}>
+    {backdrop}
     <header className="sp-panel-head"><h2>{title}</h2>
       {href && <Link className="sp-text-link" href={href}>{label} <HubIcon name="arrow" size={15} /></Link>}
     </header>

@@ -12,9 +12,7 @@
 }
 .admin-v5-shell * { box-sizing:border-box; }
 .admin-v5-shell {position:relative;isolation:isolate;}
-.admin-v5-cosmic-backdrop {position:fixed;inset:0;pointer-events:none;z-index:-1;}
-.admin-v5-cosmic-backdrop svg {width:100%;height:100%;opacity:.45;}
-@media(max-width:900px){.admin-v5-cosmic-backdrop{display:none;}}
+.admin-v5-workspace {position:relative;z-index:1;}
 .admin-v5-topbar { position:sticky;top:0;z-index:40;background:rgba(6,13,30,.92);border-bottom:1px solid var(--av5-line);backdrop-filter:blur(12px); }
 .admin-v5-topbar-inner { max-width:1380px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0; }
 .admin-v5-topbar-left,.admin-v5-topbar-actions { display:flex;align-items:center;gap:12px;min-width:0; }

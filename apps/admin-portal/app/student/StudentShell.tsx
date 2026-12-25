@@ -10,6 +10,7 @@ import type { StudentAccount, StudentNotice } from "../../lib/student-portal";
 import { studentLoginPath } from "../../lib/student-destination";
 import { useStudentResource } from "./portal-data";
 import { StudyProvider } from "./StudyToday";
+import PortalCosmicBackdrop from "../ui/PortalCosmicBackdrop";
 import "../ui/orbit.css";
 import "./student-stitch-v5.css";
 
@@ -126,18 +127,7 @@ function Workspace({ children }: { children: ReactNode }) {
 
   return <div className="hub-theme student-portal" data-stitch-v5={v5 ? "true" : undefined} data-theme={dark ? "dark" : "light"}>
     <a className="sp-skip" href="#student-main">Đến nội dung chính</a>
-    {v5 && <div className="sp-v5-cosmic-backdrop" aria-hidden="true">
-      <svg viewBox="0 0 1440 1200" fill="none" preserveAspectRatio="xMidYMin slice">
-        <defs><linearGradient id="student-v5-orbit" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#60A5FA" stopOpacity=".28" />
-          <stop offset="50%" stopColor="#FACC15" stopOpacity=".16" />
-          <stop offset="100%" stopColor="#2563EB" stopOpacity=".04" />
-        </linearGradient></defs>
-        <circle cx="1160" cy="180" r="340" stroke="url(#student-v5-orbit)" strokeWidth="1.1" strokeDasharray="6 9" />
-        <circle cx="1160" cy="180" r="520" stroke="url(#student-v5-orbit)" strokeWidth="1" opacity=".6" />
-        <ellipse cx="760" cy="240" rx="740" ry="220" transform="rotate(-10 760 240)" stroke="url(#student-v5-orbit)" strokeWidth="1" opacity=".45" />
-      </svg>
-    </div>}
+    {v5 && <PortalCosmicBackdrop variant="student" />}
     <aside className="sp-sidebar" data-open={menu} onKeyDown={event => {
       if (menu && event.key === "Escape") {
         setMenu(false);

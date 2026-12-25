@@ -1,0 +1,142 @@
+/* Exact Stitch V5 screens 22–25 cosmic particle layers:
+   1. Animated RelayStream wave ribbon + traveling pulses + flowing stream particles
+   2. 3D perspective starfield + bokeh glow sprites + desktop mouse parallax
+   3. Orbit rings + core aura + 3D-tilted orbiting motes on hero/queue cards
+   All layers stay active on both desktop and mobile and honor prefers-reduced-motion. */
+
+.portal-cosmic-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.portal-relay-stream {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.74;
+}
+
+.student-portal[data-stitch-v5="true"][data-theme="light"] .portal-relay-stream {
+  opacity: 0.2;
+}
+
+.portal-cosmic-backdrop[data-portal-backdrop="admin"] .portal-relay-stream {
+  opacity: 0.62;
+}
+
+.portal-orbit-host {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.portal-orbit-host > :not(.portal-orbit-layer) {
+  position: relative;
+  z-index: 2;
+}
+
+.portal-orbit-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.portal-orbit-layer.is-admin-orbit {
+  inset: 0 0 auto 0;
+  height: 360px;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+}
+
+.portal-orbit-particles {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.portal-orbit-ring {
+  position: absolute;
+  border: 1.5px solid rgba(96, 165, 250, 0.36);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 22px rgba(59, 130, 246, 0.24);
+  z-index: 0;
+  width: 340px;
+  height: 132px;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%) rotateX(68deg);
+}
+
+.portal-orbit-ring.is-inner {
+  border-color: rgba(250, 204, 21, 0.34);
+  border-style: dashed;
+  box-shadow: none;
+  width: 218px;
+  height: 84px;
+  right: calc(3% + 61px);
+  top: 50%;
+  transform: translateY(-50%) rotateX(68deg);
+}
+
+.student-portal[data-stitch-v5="true"][data-theme="light"] .portal-orbit-ring {
+  opacity: 0.4;
+}
+
+@media (max-width: 760px) {
+  .portal-cosmic-backdrop[data-portal-backdrop="student"] .portal-relay-stream {
+    opacity: 0.62;
+  }
+  .student-portal[data-stitch-v5="true"][data-theme="light"] .portal-cosmic-backdrop[data-portal-backdrop="student"] .portal-relay-stream {
+    opacity: 0.18;
+  }
+  .student-portal[data-stitch-v5="true"] .portal-orbit-ring {
+    width: 220px;
+    height: 86px;
+    right: -12%;
+    top: 14%;
+    transform: rotateX(68deg);
+  }
+  .student-portal[data-stitch-v5="true"] .portal-orbit-ring.is-inner {
+    width: 142px;
+    height: 56px;
+    right: calc(-12% + 39px);
+    top: calc(14% + 15px);
+    transform: rotateX(68deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .portal-cosmic-backdrop[data-portal-backdrop="admin"] .portal-relay-stream {
+    opacity: 0.58;
+  }
+  .portal-orbit-layer.is-admin-orbit {
+    height: 260px;
+  }
+  .admin-v5-shell .portal-orbit-ring {
+    width: 220px;
+    height: 86px;
+    right: -12%;
+    top: 14%;
+    transform: rotateX(68deg);
+  }
+  .admin-v5-shell .portal-orbit-ring.is-inner {
+    width: 142px;
+    height: 56px;
+    right: calc(-12% + 39px);
+    top: calc(14% + 15px);
+    transform: rotateX(68deg);
+  }
+}

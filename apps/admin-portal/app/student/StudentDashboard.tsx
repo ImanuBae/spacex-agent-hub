@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import type { Ref } from "react";
+import { useRef, type Ref } from "react";
 import type { ClassEvent, Enrollment } from "../../lib/student-portal";
 import { classEvents, courseStatus, dayKey, offerFor, practiceSchedules, registrationCode } from "../../lib/student-portal";
 import { dateTime } from "../../lib/services/classes";
 import CourseCover from "../khoa-hoc/CourseCover";
 import CourseRatingBadge from "../khoa-hoc/CourseRatingBadge";
 import HubIcon from "../dashboard/components/HubIcon";
+import PortalOrbitLayer from "../ui/PortalOrbitLayer";
+import { usePortalGsapMotion } from "../ui/usePortalGsapMotion";
 import { useStudent } from "./StudentShell";
 import { StudyToday } from "./StudyToday";
 import LearningInsights from "./LearningInsights";
@@ -73,8 +75,10 @@ export default function StudentDashboard() {
   const loading = (!library.data && !library.error) || scheduleLoading;
   const canExplore = Boolean(library.data && enrollments.data && !scheduleLoading && !schedules.failed && !enrollments.error);
   const primaryTitle = first ? "Tiếp tục học" : next ? "Buổi học tiếp theo" : canExplore ? "Bắt đầu học" : "Việc tiếp theo";
+  const dashboardRef = useRef<HTMLDivElement>(null);
+  usePortalGsapMotion(dashboardRef, ".sp-dashboard > .sp-panel, .sp-screen05-stats > .sp-stat");
 
-  return <div className="sp-screen05 sp-stitch-dashboard">
+  return <div ref={dashboardRef} className="sp-screen05 sp-stitch-dashboard">
     <div className="sp-welcome"><span className="sp-v5-eyebrow">CỔNG HỌC VIÊN V5 · TIẾN ĐỘ &amp; KỸ NĂNG</span>
       <StudentHeading title={`Chào ${account.name || "bạn"}!`} subtitle={day + " · Tiến độ theo bài học đã xác nhận"}>
         <Link className="sp-button" href="/student/thong-bao"><HubIcon name="bell" size={17} /> Thông báo</Link>
@@ -83,7 +87,7 @@ export default function StudentDashboard() {
     </div>
 
     <div className="sp-dashboard">
-      <StudentPanel title={primaryTitle} className="sp-span-8 sp-continue" href={first ? "/student/khoa-hoc" : undefined} label="Khóa học của tôi">
+      <StudentPanel title={primaryTitle} className="sp-span-8 sp-continue portal-orbit-host" backdrop={<PortalOrbitLayer variant="student" />} href={first ? "/student/khoa-hoc" : undefined} label="Khóa học của tôi">
         {(!first && !next) && <ResourceState error={library.error} retry={library.reload} loading={loading && !enrollments.error} />}
         {!first && !next && !canExplore && !loading && !library.error &&
           <p>Chưa xác định được buổi tiếp theo. Bạn có thể thử tải lại ở mục Lịch sắp tới.</p>}

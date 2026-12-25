@@ -28,8 +28,11 @@ describe("Admin V5 native layout, authorization and priority", () => {
     const html = renderToStaticMarkup(<DashboardShell><OverviewPage /></DashboardShell>);
     expect(html).toContain('data-testid="admin-v5-shell"');
     expect(html).toContain('class="admin-v5-topbar"');
-    expect(html).toContain('class="admin-v5-cosmic-backdrop" aria-hidden="true"');
-    expect(html.match(/<circle cx="1220" cy="140"/g)).toHaveLength(2);
+    expect(html).toContain('data-portal-backdrop="admin"');
+    expect(html).toContain('data-portal-stream="admin"');
+    expect(html).toContain('data-portal-orbit="admin"');
+    expect(html).toContain('portal-orbit-ring');
+    expect(html).not.toContain('circle cx="1220" cy="140"');
     expect(html).toContain('class="admin-v5-workspace"');
     expect(html).toContain('id="hub-sidebar"');
     expect(html).toContain('/dashboard/reconciliation');
@@ -61,7 +64,7 @@ describe("Admin V5 native layout, authorization and priority", () => {
       const denied = renderToStaticMarkup(<DashboardShell><OverviewPage /></DashboardShell>);
       expect(denied).not.toContain('data-testid="admin-v5-shell"');
       expect(denied).not.toContain('data-testid="admin-work-queue"');
-      expect(denied).not.toContain('admin-v5-cosmic-backdrop');
+      expect(denied).not.toContain('data-portal-backdrop="admin"');
       expect(denied).toContain('role="alert"');
     }
     fixture.role = "admissions"; fixture.pathname = "/dashboard/leads";

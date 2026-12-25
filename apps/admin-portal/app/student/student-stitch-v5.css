@@ -2,6 +2,8 @@
 .student-portal[data-stitch-v5="true"] {
   display: block;
   min-height: 100svh;
+  position: relative;
+  isolation: isolate;
 }
 .student-portal[data-stitch-v5="true"][data-theme="dark"] {
   background: radial-gradient(ellipse 75% 42% at 78% 8%, rgba(37,99,235,.24), transparent 65%),
@@ -138,12 +140,8 @@
   .student-portal[data-stitch-v5="true"] .sp-screen05-stats { grid-template-columns:1fr; }
 }
 
-/* Exact Stitch22 desktop cosmic rings, shimmer and subtleFade. Screen23 uses the
-   existing gradient without the desktop rings. Effects never create data/state. */
-.student-portal[data-stitch-v5="true"] .sp-v5-cosmic-backdrop {
-  position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden;
-}
-.student-portal[data-stitch-v5="true"] .sp-v5-cosmic-backdrop svg { width:100%; height:100%; opacity:.55; }
+/* Stitch screens 22/23 animated cosmic backdrop layers are rendered by
+   PortalCosmicBackdrop + PortalOrbitLayer across desktop and mobile. */
 .student-portal[data-stitch-v5="true"] .sp-main { position:relative; z-index:1; }
 .student-portal[data-stitch-v5="true"] .sp-v5-topnav a:hover {
   background:rgba(59,130,246,.16); color:var(--hub-ink);
@@ -178,4 +176,3 @@
   .student-portal[data-stitch-v5="true"] .sp-main details[open] > :not(summary),
   .student-portal[data-stitch-v5="true"] p.sp-muted[role="status"]::after { animation:none!important; transition:none!important; transform:none!important; }
 }
-@media (max-width:760px) { .student-portal[data-stitch-v5="true"] .sp-v5-cosmic-backdrop { display:none; } }

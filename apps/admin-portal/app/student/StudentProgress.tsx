@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { dayKey } from "../../lib/student-portal";
 import { useStudent } from "./StudentShell";
 import StudyCharts from "./StudyCharts";
 import LearningInsights from "./LearningInsights";
+import PortalOrbitLayer from "../ui/PortalOrbitLayer";
+import { usePortalGsapMotion } from "../ui/usePortalGsapMotion";
 import { ResourceState, StudentEmpty, StudentHeading, StudentPanel } from "./StudentUI";
 import { useLibrary, useStudentClock } from "./portal-data";
 import { useDeviceLearning } from "./learning-device";
@@ -62,7 +64,9 @@ export default function StudentProgress() {
   const [days, setDays] = useState(7);
   const total = rows.reduce((count, row) => count + row.course.lessonIds.length, 0);
   const done = rows.reduce((count, row) => count + row.completed.length, 0);
-  return <div className="sp-stitch-progress">
+  const progressRef = useRef<HTMLDivElement>(null);
+  usePortalGsapMotion(progressRef, ".sp-stats-progress > .sp-stat, .sp-detail-grid > .sp-panel, .sp-stack-panel");
+  return <div ref={progressRef} className="sp-stitch-progress">
     <span className="sp-v5-eyebrow">CỔNG HỌC VIÊN V5 · TIẾN ĐỘ &amp; KỸ NĂNG</span>
     <StudentHeading title="Tiến độ học tập" subtitle="Theo dõi các bài tự học đã đánh dấu học xong." />
     <ResourceState error={library.error} retry={library.reload} loading={!library.data} />
@@ -84,7 +88,7 @@ export default function StudentProgress() {
         <div className="sp-stat"><span>Bài còn lại</span><strong>{total-done}</strong></div>
       </div>
       <div className="sp-detail-grid">
-        <StudentPanel title="Hoạt động tự học">
+        <StudentPanel title="Hoạt động tự học" className="portal-orbit-host" backdrop={<PortalOrbitLayer variant="student" />}>
           <LearningActivity rows={rows} days={days} />
         </StudentPanel>
         <StudentPanel title="Tiến độ theo khóa">

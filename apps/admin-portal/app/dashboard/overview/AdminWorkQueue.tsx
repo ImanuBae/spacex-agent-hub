@@ -9,6 +9,7 @@ import { kinds, states, useOperations, type ClassChange } from "../../../lib/ser
 import { enrollmentStates, type Enrollment } from "../../../lib/services/enrollments";
 import { ErrorMessage } from "../components/OperationUI";
 import { useAuth, type SessionUser } from "../../../src/context/AuthContext";
+import PortalOrbitLayer from "../../ui/PortalOrbitLayer";
 import "./admin-work-queue.css";
 
 type PaymentReview = {
@@ -170,11 +171,12 @@ export function AdminWorkQueueView({
 
   return (
     <section
-      className="ops-panel v5-queue-panel"
+      className="ops-panel v5-queue-panel portal-orbit-host"
       data-testid="admin-work-queue"
       aria-labelledby="v5-queue-heading"
       aria-busy={loading}
     >
+      <PortalOrbitLayer variant="admin" />
       <div className="v5-queue-head">
         <div>
           <h2 id="v5-queue-heading">
