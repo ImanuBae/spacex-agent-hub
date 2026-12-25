@@ -7,6 +7,7 @@ import {
   type Response,
 } from 'express';
 import type { Pool } from 'pg';
+import { canPublishBlocks, manualReleaseAllowed, pilotLessonOptions, type AdminPilot } from './lesson-admin-pilot.js';
 import { z } from 'zod';
 import { allowRoles, authenticate, principal, type AuthConfig } from '@spacex/auth';
 import { authorLessonBlockV1Schema, lessonBaseRefSchema, LEGACY_LESSON_SLUGS } from '@spacex/contracts';
@@ -29,6 +30,7 @@ export interface LessonEditionAdminRoutesDeps {
   pool?: Pool;
   portalOrigin?: string;
   manualPolicy?: ManualReleasePolicy;
+  pilot?: AdminPilot;
 }
 
 const uuidSchema = z.uuid().toLowerCase();
@@ -175,7 +177,7 @@ export function registerLessonEditionAdminRoutes(
     return router;
   }
 
-  const { auth, pool, portalOrigin, manualPolicy } = deps;
+  const { auth, pool, portalOrigin, manualPolicy, pilot } = deps;
   if (!auth || !pool || typeof pool.connect !== 'function') {
     router.use((_req, _res, next) => next(new HttpError(503, 'SERVICE_UNAVAILABLE', 'Admin service unavailable')));
     app.use(LESSON_EDITION_ADMIN_BASE_PATH, router);
@@ -208,9 +210,10 @@ export function registerLessonEditionAdminRoutes(
     next();
   };
   const resolveBase = createAuthoritativeBaseResolver();
-  const authorizeReleaseTarget = createReleaseTargetAuthorizer({ manualPolicy });
+  const authorizeReleaseTarget = createReleaseTargetAuthorizer({ manualPolicy: pilot ? (client, input) => manualReleaseAllowed(client, pilot, input.courseId, input.courseCode) : manualPolicy });
   const serviceFor = (res: Response) => createLessonEditionsService({
     actorId: principal(res).sub, pool, resolveBase, authorizeReleaseTarget,
+    ...(pilot ? { authorizeCourse: (code: string) => pilot.codes.includes(code), canPublishBlocks: (blocks: readonly import("@spacex/contracts").AuthorLessonBlockV1[]) => canPublishBlocks(pilot, blocks) } : {}),
   });
 
   router.get('/', asyncHandler(async (req, res) => {
@@ -343,5 +346,27 @@ export function registerLessonEditionAdminRoutes(
   );
 
   app.use(LESSON_EDITION_ADMIN_BASE_PATH, router);
+  if (pilot) {
+    const options = Router({ mergeParams: true });
+    options.get("/", (_req, res, next) => {
+      res.set("cache-control", "no-store");
+      if (res.locals.principal?.delegation) return next(new HttpError(403, "FORBIDDEN", "Direct session required"));
+      next();
+    }, authenticate(auth), allowRoles("center_director"), asyncHandler(async (req, res) => {
+      const actor=principal(res);
+      if(actor.delegation!==undefined || !actor.sid.trim() || !uuidSchema.safeParse(actor.sub).success) throw new HttpError(403,"FORBIDDEN","Direct session required");
+      assertEmptyQuery(req);
+      const parsed=uuidSchema.safeParse(req.params.courseId);
+      if(!parsed.success)throw badRequest();
+      const id=parsed.data;
+      const client=await pool.connect();
+      try {
+        const data=await pilotLessonOptions(client,pilot,id);
+        if(!data)throw new HttpError(404,"NOT_FOUND","Not found");
+        res.json({data});
+      } finally {client.release();}
+    }));
+    app.use("/api/v1/courses/:courseId/lesson-edition-options", options);
+  }
   return router;
 }

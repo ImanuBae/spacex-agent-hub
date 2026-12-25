@@ -192,6 +192,8 @@ export interface LessonEditionsServiceDeps {
   readonly authorizeReleaseTarget: ReleaseTargetAuthorizer;
   readonly auditLog?: LessonEditionAuditLogger;
   readonly now?: () => Date;
+  readonly authorizeCourse?: (courseCode: string) => boolean;
+  readonly canPublishBlocks?: (blocks: readonly AuthorLessonBlockV1[]) => boolean;
 }
 
 const readAdminEditionSchema = z.strictObject({
@@ -471,6 +473,7 @@ export function createLessonEditionsService(deps: LessonEditionsServiceDeps) {
     if (!course) {
       throw new LessonEditionError('NOT_FOUND', 404, 'Course not found');
     }
+    if (deps.authorizeCourse && !deps.authorizeCourse(course.code)) throw new LessonEditionError('NOT_FOUND', 404, 'Course not found');
     return course;
   }
 
@@ -708,6 +711,7 @@ export function createLessonEditionsService(deps: LessonEditionsServiceDeps) {
 
         const resolved = await resolveAndVerifyBase(client, course, input.lessonKey, draft.baseRef, draft.baseSnapshot);
         const publishedBlocks = draft.blocks.filter((block) => block.published);
+        if (deps.canPublishBlocks && !deps.canPublishBlocks(publishedBlocks)) throw new LessonEditionError("VALIDATION_ERROR", 422, "Renderer unavailable");
         if (publishedBlocks.length === 0) {
           throw new LessonEditionError(
             'VALIDATION_ERROR',
@@ -860,6 +864,7 @@ export function createLessonEditionsService(deps: LessonEditionsServiceDeps) {
           );
         }
 
+        if (deps.canPublishBlocks && !deps.canPublishBlocks(edition.blocks)) throw new LessonEditionError("VALIDATION_ERROR", 422, "Renderer unavailable");
         // Re-verify authoritative base is still current before releasing.
         await resolveAndVerifyBase(client, course, input.lessonKey, edition.baseRef, edition.baseSnapshot);
 

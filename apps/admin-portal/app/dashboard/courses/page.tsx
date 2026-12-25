@@ -10,6 +10,7 @@ import { courseService, type Course, type CourseInput } from "../../../lib/servi
 import { ErrorMessage, Field } from "../components/OperationUI";
 import CourseModal from "./CourseModal";
 import CurriculumEditor from "./CurriculumEditor";
+import LessonEditionEditor, { lessonAdminCapabilities } from "./LessonEditionEditor";
 import PackagesPanel from "./PackagesPanel";
 import CatalogSearch, { OfferHistory, courseLevels, courseModes, offerStatuses } from "./CatalogSearch";
 import "./courses.css";
@@ -28,6 +29,10 @@ export default function CoursesPage() {
   const [search, setSearch] = useState(""), [level, setLevel] = useState(""), [status, setStatus] = useState("");
   const [editing, setEditing] = useState<Course | null>(), [historyId, setHistoryId] = useState<string>();
   const [curriculumId, setCurriculumId] = useState<string>();
+  const [pilotCodes, setPilotCodes] = useState<string[]>([]);
+  const [lessonEditionCourse, setLessonEditionCourse] = useState<Course>();
+  const director = canEdit && user?.active === true;
+  useEffect(() => { let live=true; if (director) void lessonAdminCapabilities().then(codes => { if(live)setPilotCodes(codes); }).catch(() => { if(live)setPilotCodes([]); }); return () => { live=false; }; }, [director, user?.id]);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -116,6 +121,7 @@ export default function CoursesPage() {
                 <button type="button" onClick={() => setHistoryId(row.id)}>Xem lịch sử<span className="sr-only"> của {row.name}</span></button>
                 {canEdit && <button type="button" onClick={() => setEditing(row)}>Sửa<span className="sr-only"> {row.name}</span></button>}
                 {canEdit && hasManagedLearning(row.code) && <button type="button" onClick={() => setCurriculumId(row.id)}>Giáo trình</button>}
+                {director && pilotCodes.includes(row.code) && <button type="button" onClick={()=>setLessonEditionCourse(row)}>Nội dung bổ sung</button>}
               </div>
             </li>;
             })}
@@ -128,5 +134,6 @@ export default function CoursesPage() {
     {editing !== undefined && <CourseModal key={editing?.id ?? "new"} onClose={() => setEditing(undefined)} onSubmit={save} initialData={editing} />}
     {historyId && <OfferHistory resource="courses" id={historyId} onClose={() => setHistoryId(undefined)} />}
     {canEdit && curriculumId && <CurriculumEditor courseId={curriculumId} onClose={() => setCurriculumId(undefined)} />}
+    {director && lessonEditionCourse && pilotCodes.includes(lessonEditionCourse.code) && <LessonEditionEditor key={lessonEditionCourse.id} courseId={lessonEditionCourse.id} courseCode={lessonEditionCourse.code} onClose={()=>setLessonEditionCourse(undefined)}/>}
   </div>;
 }

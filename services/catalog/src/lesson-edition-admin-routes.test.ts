@@ -391,3 +391,31 @@ describe('registerLessonEditionAdminRoutes', () => {
     expect(forbidden.text).not.toContain('registrations');
   });
 });
+
+describe("runtime pilot gate",()=>{
+ const renderers={simulation:false,questions:false,flashcards:false,practice:false};
+ it("denies non-pilot course on locked domain read and write",async()=>{
+  const h=await startHarness({deps:{pilot:{codes:["DEMO-SQL"],manualCodes:[],renderers}}});
+  expect((await h.call("GET")).response.status).toBe(404);
+  expect((await h.call("PUT","/draft",draft)).response.status).toBe(404);
+  expect(h.query.mock.calls.some(([sql])=>sql.includes("INSERT INTO lesson_editions"))).toBe(false);
+ });
+ it("blocks renderer-unavailable publish and release on server even if client calls directly",async()=>{
+  const h=await startHarness({deps:{pilot:{codes:["DEMO-PYTHON"],manualCodes:["DEMO-PYTHON"],renderers}},
+   respond:sql=>sql.includes("MAX(revision)")?[{current_revision:1}]:sql.includes("FROM lesson_editions")?[edition]:[]});
+  expect((await h.call("POST","/publish",publish)).response.status).toBe(422);
+  expect(h.query.mock.calls.some(([sql])=>sql.includes("INSERT INTO lesson_editions"))).toBe(false);
+  const h2=await startHarness({deps:{pilot:{codes:["DEMO-PYTHON"],manualCodes:["DEMO-PYTHON"],renderers}},
+   respond:sql=>sql.includes("FROM lesson_editions")?[published]:[]});
+  expect((await h2.call("POST","/releases",release)).response.status).toBe(422);
+  expect(h2.query.mock.calls.some(([sql])=>sql.includes("INSERT INTO lesson_releases"))).toBe(false);
+ });
+ it("options require real direct director, use actual legacy manifest",async()=>{
+  const h=await startHarness({deps:{pilot:{codes:["DEMO-PYTHON"],manualCodes:[],renderers}}});
+  const path="/api/v1/courses/"+COURSE_ID+"/lesson-edition-options";
+  expect((await sendJson(h.baseUrl,"GET",path,{headers:await h.as("teacher")})).response.status).toBe(403);
+  const ok=await sendJson(h.baseUrl,"GET",path,{headers:h.headers});
+  expect(ok.response.status).toBe(200);
+  expect(ok.json).toMatchObject({data:{courseId:COURSE_ID,lessons:[{id:"lists"},{id:"loops"},{id:"csv"}],renderers,manualReleaseAuthorized:false}});
+ });
+});

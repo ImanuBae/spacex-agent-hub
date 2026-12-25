@@ -8,6 +8,8 @@ import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
 import { registerLessonStudentRead } from "./lesson-student-read.js";
+import { registerLessonEditionAdminRoutes } from "./lesson-edition-admin-routes.js";
+import { parseAdminPilot } from "./lesson-admin-pilot.js";
 import { effectiveOffer, publicOfferColumns } from "./public-offers.js";
 import type { OfferRanker } from "./offer-ranker.js";
 import { searchPublicOffers } from "./offer-search.js";
@@ -58,6 +60,8 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         identityUrl: config.identityUrl, enrollmentUrl, classUrl,
         seatSecret: process.env.LESSON_SEAT_SECRET, manualGrants: process.env.STUDENT_COURSE_GRANTS,
     });
+    const adminPilot = parseAdminPilot(process.env);
+    if (adminPilot) registerLessonEditionAdminRoutes(app, { enabled: true, auth: config, pool, portalOrigin: process.env.PORTAL_ORIGIN, pilot: adminPilot });
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);
