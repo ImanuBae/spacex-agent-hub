@@ -54,7 +54,15 @@ export type StudyPreview = {
   days: {day: string; items: StudyItem[]}[]; finish: string | null; warnings: string[];
   required: number; available: number; total: number; preview?: string;
 };
+// Display-only. Suggestions still require an explicit decision via the existing command.
+export type StudyGuidance = {
+  review?: { courseId: string; lessonId: string; skill: string; source: "rule" | "model"; mastery?: number };
+  workload: { remainingLessons: number; videoMinutes?: number; estimatedMinutes?: number };
+  pace: { validDays: number; planned: number; done: number; suggestedLimit?: number; source: "rule" | "model" };
+  suggestedReminder?: string;
+};
 export type StudyView = {
+  guidance?: StudyGuidance;
   today: string; courses: StudyCourse[]; settings?: StudySettings; version: number; paused: boolean;
   days: StudyDay[]; forecast?: StudyPreview; draft?: StudyPreview; reminder?: "last" | "due" | "later";
   support: boolean;

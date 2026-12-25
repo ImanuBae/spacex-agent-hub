@@ -25,6 +25,7 @@
     "@spacex/contracts": "*",
     "@spacex/logger": "*",
     "@spacex/messaging": "*",
+    "@spacex/ml-runtime": "*",
     "drizzle-orm": "^0.45.4",
     "express": "^5.1.0",
     "pg": "^8.23.1",

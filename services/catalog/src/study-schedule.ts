@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { StudyCourse, StudyDay, StudyGrant, StudyItem, StudyPreview, StudySettings } from "@spacex/contracts";
 
 export type Course = StudyCourse & { version: number; grant: StudyGrant;
+  videoSeconds?: Map<string, number>;
   reviews?: { id: string; lessonId: string; after: string }[] };
 export type Ref = Pick<StudyItem, "courseId" | "lessonId">;
 export const key = (item: Ref) => item.courseId + "/" + item.lessonId;

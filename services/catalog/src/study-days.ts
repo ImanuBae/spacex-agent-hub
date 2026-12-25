@@ -8,6 +8,7 @@ import { key, localTime, schedule, shift, type Course, type Ref } from "./study-
 import { mappedStudyReviewLesson, recordSuggestionOutcomes } from "./study-rules.js";
 
 export type Plan = {
+  dataset?: "live" | "synthetic";
   id: string; version: number; settings: StudySettings; paused: boolean; grants: StudyGrant[];
   targets: Record<string, string[]>; next: string;
 };
@@ -66,7 +67,12 @@ async function loadCourses(client: PoolClient, account: string, grants: StudyGra
     // Historical rollover is not retroactively evaluated against today's skill metadata.
     const reviews = (asOf ? rows : rows.filter(r => r.skill && mappedStudyReviewLesson({ ...c, lessons }, r.skill, r.lessonId)))
       .map(({ id, lessonId, after }) => ({ id, lessonId, after }));
-    courses.push({ ...c, lessons, grant, reviews, expiresAt: grant.expiresAt });
+    const videoSeconds = new Map<string, number>();
+    for (const m of modules ?? []) for (const lesson of m.lessons) {
+      const seconds = lesson.materials?.find(media => media.kind === "video" && media.published)?.durationSeconds;
+      if (m.published && lesson.published && seconds && seconds > 0 && seconds <= 86400) videoSeconds.set(lesson.id, seconds);
+    }
+    courses.push({ ...c, lessons, grant, reviews, videoSeconds, expiresAt: grant.expiresAt });
   }
   return courses;
 }
@@ -108,7 +114,7 @@ export async function advance(client: PoolClient, account: string, fresh?: Study
     throw new HttpError(403, "ACCOUNT_ERASED", "Tài khoản không còn khả dụng.");
   const today = localTime().slice(0, 10);
   const { rows: [plan] } = await client.query<Plan>(
-    "SELECT id,version,settings,paused,grants,targets,next_day::text AS next FROM study_plans WHERE account_id=$1", [account]);
+    "SELECT id,version,settings,paused,grants,targets,dataset,next_day::text AS next FROM study_plans WHERE account_id=$1", [account]);
   const grants = (fresh ?? plan?.grants ?? []).filter(g => !g.expiresAt || Date.parse(g.expiresAt) > Date.now());
   const courses = await loadCourses(client, account, grants);
   const state: State = { account, plan, today, courses, days: [] };
