@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import LearningModelGovernance from "./LearningModelGovernance";
 import type { InsightsFilter, StudyDay, StudyInsights } from "@spacex/contracts";
 import { api } from "../../../lib/services/classes";
 import { InsightChart, InsightFilters, InsightPanel, InsightState, number, percent, useInsightFilter, useInsights } from "../components/InsightUI";
@@ -19,6 +20,7 @@ export default function StudyProgress() {
     <InsightFilters value={filter} change={f => { setFilter(f); setAccount(""); }} study />
     <InsightState loading={loading} error={error} refresh={refresh} />
     {data && <>
+
       <dl className="insight-kpis"><div><dt>Đạt đủ ở ngày đã chốt gần nhất</dt><dd>{percent(data.totals.fullRate)}</dd><small>{number(data.totals.full)}/{number(data.totals.learners)} học viên có lịch</small></div>
         <div><dt>Hoàn thành đúng lịch trong kỳ</dt><dd>{percent(data.totals.completionRate)}</dd><small>{number(data.totals.done)}/{number(data.totals.planned)} lượt bài ở ngày đã chốt</small></div>
         <div><dt>Cần hỗ trợ</dt><dd>{number(data.learners.filter(l => l.support).length)}</dd><small>Hai ngày học liên tiếp chưa đạt và vẫn còn bài thiếu</small></div></dl>
@@ -45,6 +47,7 @@ export default function StudyProgress() {
           })}</tbody></table></div>{!learners.length && <p>Không có học viên trong nhóm này.</p>}
         </InsightPanel>
       </div>
+      <LearningModelGovernance report={data} dataset={filter.dataset} />
       {account && <LearnerDetail key={account} account={account} filter={filter} close={() => setAccount("")} />}
       <p className="insight-note">Cập nhật {new Date(data.updatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} · Tiến độ do học viên xác nhận trên máy chủ.</p>
     </>}
@@ -58,6 +61,7 @@ function LearnerDetail({ account, filter, close }: { account: string; filter: In
   return <section className="insight-panel insight-detail" aria-label="Chi tiết học viên"><header className="insight-heading"><h2>{data?.name ?? "Lịch từng ngày"}</h2><button onClick={close}>Đóng chi tiết</button></header>
     <InsightState loading={loading} error={error} refresh={refresh} />
     {data && <>
+
       {data.days.map(d => <details key={d.day}><summary>{d.day} · {d.closed ? "Đã chốt" : "Tạm tính"} · {d.items.filter(i => i.done && !i.exempt).length}/{d.items.filter(i => !i.exempt).length} bài</summary>
         <ol>{d.items.map(i => <li key={i.id}>Bài {i.lessonId} · {i.exempt ? "Được miễn: " + i.exempt : i.done ? "Đã xong" : "Còn thiếu"} · {i.kind === "review" ? "Ôn tập" : i.kind === "makeup" ? "Học bù" : "Bài mới"}</li>)}</ol>
       </details>)}

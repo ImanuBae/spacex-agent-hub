@@ -11,6 +11,7 @@ import HubIcon from "../dashboard/components/HubIcon";
 import OrbitArt from "../ui/OrbitArt";
 import { useStudent } from "./StudentShell";
 import { StudyToday } from "./StudyToday";
+import LearningInsights from "./LearningInsights";
 import { useDeviceLearning } from "./learning-device";
 import { LearningActivity, learningRows } from "./StudentProgress";
 import type { StudyCourse } from "./StudentLearning";
@@ -161,6 +162,7 @@ export default function StudentDashboard() {
           <HubIcon name="chevron" size={16} />
         </Link>)}</div> : offers.data && <StudentEmpty icon="courses" title="Chưa có khóa học đề xuất" />}
       </StudentPanel>
+      <div className="sp-span-12"><LearningInsights filter="" /></div>
       <div className="sp-span-12"><Link className="sp-text-link" href="/student/yeu-cau">Yêu cầu điều chỉnh và lời mời vào lớp <HubIcon name="arrow" size={16} /></Link></div>
     </div>
   </div>;

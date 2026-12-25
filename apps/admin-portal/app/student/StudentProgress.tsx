@@ -5,6 +5,7 @@ import Link from "next/link";
 import { dayKey } from "../../lib/student-portal";
 import { useStudent } from "./StudentShell";
 import StudyCharts from "./StudyCharts";
+import LearningInsights from "./LearningInsights";
 import { ResourceState, StudentEmpty, StudentHeading, StudentPanel } from "./StudentUI";
 import { useLibrary, useStudentClock } from "./portal-data";
 import { useDeviceLearning } from "./learning-device";
@@ -73,6 +74,7 @@ export default function StudentProgress() {
         {[7,30].map(n => <button key={n} className="sp-button" aria-pressed={days === n} onClick={() => setDays(n)}>{n} ngày</button>)}
       </div>
     </div>}
+
     {library.data && !rows.length && <StudentEmpty title="Chưa có bài tự học được cấp cho bạn" icon="progress"><Link className="sp-text-link" href="/student/hoc-lieu">Xem học liệu →</Link></StudentEmpty>}
     {rows.length > 0 && <>
       <div className="sp-stats sp-stats-progress">
@@ -98,6 +100,7 @@ export default function StudentProgress() {
       </div>
       <StudyCharts days={days} filter={filter} />
     </>}
+    <LearningInsights filter={filter} />
     <StudentPanel className="sp-stack-panel" title="Đánh giá của khóa học">
       <p className="sp-muted">Tiến độ do bạn đánh dấu. Kết quả quiz tự luyện hiển thị sau khi nộp và không thay đổi tiến độ.</p>
       <div className="sp-actions"><Link className="sp-text-link" href="/student/bai-tap">Bài tập →</Link><Link className="sp-text-link" href="/student/bai-thi">Kiểm tra & bài thi →</Link></div>

@@ -1,0 +1,13 @@
+/* Stitch V5 screens 24–25: governance-strip, cohort-grid, stat-line, drilldown-box. */
+.learning-model-governance { min-width: 0; }
+.v5-governance-strip { display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:rgba(6,13,30,.78);border:1px dashed rgba(96,165,250,.36);margin-bottom:14px; }
+.v5-model-badge { padding:4px 9px;border-radius:999px;border:1px solid rgba(148,163,184,.36);color:#cbd5e1;background:rgba(148,163,184,.12);font-size:12px; }
+.v5-cohort-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px; }
+.v5-cohort-card { min-width:0;padding:15px 16px;border-radius:14px;background:rgba(6,13,30,.74);border:1px solid rgba(96,165,250,.22);display:grid;gap:10px; }
+.v5-cohort-card h3 { margin:0; }
+.v5-stat-line { display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid rgba(96,165,250,.12); }
+.v5-stat-line > * { min-width:0;overflow-wrap:anywhere; }
+.v5-stat-line > :last-child { text-align:right; }
+.v5-drilldown-box { padding:12px 14px;border-radius:12px;background:rgba(23,37,84,.45);border:1px solid rgba(96,165,250,.34); }
+@media(max-width:1040px) { .v5-cohort-grid { grid-template-columns:1fr; } }
+@media(max-width:390px) { .v5-stat-line { align-items:flex-start;flex-wrap:wrap; } .v5-stat-line > :last-child { text-align:left; } }
