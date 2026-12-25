@@ -16,7 +16,7 @@ const foldSql = (column: string) => String.raw`btrim(regexp_replace(regexp_repla
 
 let warming: Promise<void> | undefined;
 
-export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string) {
+export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string) {
     const { query, branchId, budget, candidates = 3, codes, mode } = input;
     const scoring = process.env.NODE_ENV === "test" && ranker?.dataset === "synthetic" &&
         (ranker.mode === "on" || ranker.mode === "shadow") && !codes && candidates > 3;
@@ -110,31 +110,41 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
     // the same unmodified public SQL rows as OFF mode.
     async function finish(selected: Awaited<ReturnType<typeof ranked>>) {
         if (!scoring || !selected.privateFields || !ranker) return selected.offers;
-        if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) return selected.offers;
-        const lookup = ranker.verifyClassEligibility ?? (classUrl ? createClassEligibilityLookup(classUrl) : undefined);
-        if (lookup) {
-            const facts = await lookup(input, selected.offers, selected.privateFields);
-            if (!facts) return selected.offers;
-            const extraCheck = ranker.eligibility;
-            const effectiveRanker: OfferRanker = {
-                ...ranker,
-                eligibility(scope) {
-                    const fact = facts.get(scope.packageId);
-                    if (!fact || fact.courseId !== scope.courseId || fact.packageId !== scope.packageId ||
-                        fact.branchId !== scope.branchId || fact.available !== true ||
-                        fact.scheduleFits !== true || fact.funnelReady !== true) return undefined;
-                    if (extraCheck) {
-                        const extra = extraCheck(scope);
-                        if (!extra || extra.courseId !== scope.courseId || extra.packageId !== scope.packageId ||
-                            extra.branchId !== scope.branchId || extra.available !== true ||
-                            extra.scheduleFits !== true || extra.funnelReady !== true) return undefined;
-                    }
-                    return fact;
-                },
-            };
-            return rerank(selected.offers, selected.privateFields, input, effectiveRanker);
-        }
-        return rerank(selected.offers, selected.privateFields, input, ranker);
+        try {
+            if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) return selected.offers;
+            const lookup = ranker.verifyClassEligibility ?? (classUrl ? createClassEligibilityLookup(classUrl, {secret:classEligibilitySecret}) : undefined);
+            if (lookup) {
+                const facts = await lookup(input, selected.offers, selected.privateFields);
+                if (!facts || facts.size !== selected.offers.length) return selected.offers;
+                const isFresh = (fact: ReturnType<typeof facts.get>) => {
+                    const now = Date.now();
+                    return !!fact && typeof fact.verifiedAtMs === "number" && typeof fact.validUntilMs === "number" &&
+                        Number.isFinite(fact.verifiedAtMs) && Number.isFinite(fact.validUntilMs) &&
+                        now >= fact.verifiedAtMs && now < fact.validUntilMs;
+                };
+                if (!selected.offers.every(o => isFresh(facts.get(o.packageId)))) return selected.offers;
+                const extraCheck = ranker.eligibility;
+                const effectiveRanker: OfferRanker = {
+                    ...ranker,
+                    eligibility(scope) {
+                        const fact = facts.get(scope.packageId);
+                        if (!fact || !isFresh(fact) || fact.courseId !== scope.courseId || fact.packageId !== scope.packageId ||
+                            fact.branchId !== scope.branchId || fact.available !== true ||
+                            fact.scheduleFits !== true || fact.funnelReady !== true) return undefined;
+                        if (extraCheck) {
+                            const extra = extraCheck(scope);
+                            if (!extra || extra.courseId !== scope.courseId || extra.packageId !== scope.packageId ||
+                                extra.branchId !== scope.branchId || extra.available !== true ||
+                                extra.scheduleFits !== true || extra.funnelReady !== true) return undefined;
+                        }
+                        return fact;
+                    },
+                };
+                const ranked = rerank(selected.offers, selected.privateFields, input, effectiveRanker);
+                return selected.offers.every(o => isFresh(facts.get(o.packageId))) ? ranked : selected.offers;
+            }
+            return rerank(selected.offers, selected.privateFields, input, ranker);
+        } catch { return selected.offers; }
     }
 
     if (embeddingOrigin && !codes && terms.length) {

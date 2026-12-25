@@ -139,7 +139,8 @@ const auth = {
   identityUrl: "http://127.0.0.1:1",
 };
 const catalogAuth = { ...auth, secret: "catalog-only-test-secret-at-least-32-bytes-long" };
-const classConfig = { orgUrl: "http://127.0.0.1:1", catalogUrl: "http://127.0.0.1:1", demo: false, ttlSeconds: 1200 };
+const classEligibilitySecret = "fixture-only-class-catalog-shared-secret-32";
+const classConfig = { classEligibilitySecret, orgUrl:"http://127.0.0.1:1", catalogUrl:"http://127.0.0.1:1", demo:false,ttlSeconds:1200 };
 
 const servers: Server[] = [];
 async function listen(server: Server) {
@@ -212,7 +213,7 @@ async function callCatalog(
   ranker?: OfferRanker,
   classUrl?: string,
 ) {
-  const app = createApp("catalog-test", a => registerCatalogRoutes(a, catalogAuth, undefined, undefined, ranker, classUrl));
+  const app = createApp("catalog-test", a => registerCatalogRoutes(a, catalogAuth, undefined, undefined, ranker, classUrl, classEligibilitySecret));
   const url = await listen(app.listen(0, "127.0.0.1"));
   const response = await fetch(`${url}/internal/catalog/offer-search`, {
     method: "POST",
@@ -272,7 +273,11 @@ async function startRawClassServer(handler: (reqUrl: string, body: string) => { 
       return;
     }
     res.writeHead(result.status ?? 200, { "content-type": "application/json" });
-    res.end(result.raw ?? JSON.stringify(result.body));
+    // Test owner echoes each actual nonce unless a specific adversarial nonce was provided.
+    const body=result.body as {data?:Record<string,unknown>}|undefined;
+    const request=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if(body?.data&&!Object.hasOwn(body.data,"requestId"))body.data.requestId=request.requestId;
+    res.end(result.raw ?? JSON.stringify(body));
   });
   return { url: await listen(server), hits };
 }
@@ -412,7 +417,9 @@ describe("M4 Catalog -> Class real registration-eligibility verification", () =>
     const cases: Array<{ name: string; status?: number; body?: unknown; raw?: string; redirect?: string; delayMs?: number; nowMs?: number }> = [
       { name: "stale serverTime (>10s old)", body: makeRawResponse({ serverTime: isoAt(-11_000) }) },
       { name: "future-skewed serverTime (>5s ahead)", body: makeRawResponse({ serverTime: isoAt(6_000) }) },
-      { name: "foreign root branchId", body: makeRawResponse({ branchId: otherBranch }) },
+      { name:"stale/replayed request nonce", body:makeRawResponse({requestId:uuid(777)}) },
+      { name:"reordered slate",body:makeRawResponse({offers:[...makeRawResponse().data.offers].reverse()}) },
+      { name:"foreign root branchId",body:makeRawResponse({branchId:otherBranch}) },
       { name: "wrong root mode", body: makeRawResponse({ mode: "onsite" }) },
       { name: "missing offer entry", body: makeRawResponse({ offers: makeRawResponse().data.offers.slice(0, 2) }) },
       { name: "duplicate packageId entry", body: makeRawResponse({ offers: [makeRawResponse().data.offers[0], makeRawResponse().data.offers[0], makeRawResponse().data.offers[2]] }) },
@@ -443,7 +450,7 @@ describe("M4 Catalog -> Class real registration-eligibility verification", () =>
         requestBody,
         offers,
         dbRows(),
-        { now: () => c.nowMs ?? baseTime, maxAgeMs: 10_000, maxFutureSkewMs: 5_000, timeoutMs: 500 },
+        { secret:classEligibilitySecret, now: () => c.nowMs ?? baseTime, maxAgeMs: 10_000, maxFutureSkewMs: 5_000, timeoutMs: 500 },
       );
       expect(result, c.name).toBeUndefined();
     }
@@ -457,9 +464,9 @@ describe("M4 Catalog -> Class real registration-eligibility verification", () =>
       requestBody,
       offers,
       dbRows(),
-      { now: () => baseTime + 5_000, maxAgeMs: 10_000, maxFutureSkewMs: 5_000, timeoutMs: 500 },
+      { secret:classEligibilitySecret, now: () => baseTime + 5_000, maxAgeMs: 10_000, maxFutureSkewMs: 5_000, timeoutMs: 500 },
     );
-    expect(expiredFacts?.get(offers[2].packageId)).toEqual({
+    expect(expiredFacts?.get(offers[2].packageId)).toMatchObject({
       courseId: offers[2].courseId,
       packageId: offers[2].packageId,
       branchId,
@@ -470,10 +477,28 @@ describe("M4 Catalog -> Class real registration-eligibility verification", () =>
 
     // Timeout and invalid/missing classUrl
     const slow = await startRawClassServer(() => ({ body: makeRawResponse(), delayMs: 250 }));
-    expect(await verifyClassEligibility(slow.url, requestBody, offers, dbRows(), { timeoutMs: 50, now: () => baseTime })).toBeUndefined();
+    expect(await verifyClassEligibility(slow.url, requestBody, offers, dbRows(), { secret:classEligibilitySecret, timeoutMs: 50, now: () => baseTime })).toBeUndefined();
     for (const badUrl of [undefined, "", "ftp://127.0.0.1:4004", "http://user:pass@127.0.0.1:4004", "http://127.0.0.1:4004/sub", "http://127.0.0.1:4004?x=1", "http://127.0.0.1:1"]) {
-      expect(await verifyClassEligibility(badUrl, requestBody, offers, dbRows(), { timeoutMs: 100, now: () => baseTime }), String(badUrl)).toBeUndefined();
+      expect(await verifyClassEligibility(badUrl, requestBody, offers, dbRows(), { secret:classEligibilitySecret, timeoutMs: 100, now: () => baseTime }), String(badUrl)).toBeUndefined();
     }
+  });
+
+  it("denies absent service credentials, missing self-study evidence, and lookup errors or expiry across scoring", async () => {
+    const child=await startRawClassServer(()=>({body:makeRawResponse()}));
+    expect(await verifyClassEligibility(child.url,requestBody,offers,dbRows())).toBeUndefined();
+    const missing=dbRows().map(row=>({...row,self_study:undefined}));
+    expect(await verifyClassEligibility(child.url,requestBody,offers,missing,{secret:classEligibilitySecret})).toBeUndefined();
+    expect(child.hits).toEqual([]);
+    query.mockResolvedValue({rows:dbRows()});
+    const score=vi.fn((f:readonly number[])=>compiledLambdaRank(f));
+    expect(await callCatalog(requestBody,{dataset:"synthetic",mode:"on",score,verifyClassEligibility:async()=>{throw Error("fixture owner unavailable");}})).toEqual(offers);
+    expect(score).not.toHaveBeenCalled();
+    const now=Date.now(), clock=vi.spyOn(Date,"now").mockReturnValue(now);
+    const facts=new Map(offers.map(o=>[o.packageId,{courseId:o.courseId,packageId:o.packageId,branchId,available:true,scheduleFits:true,funnelReady:true,verifiedAtMs:now,validUntilMs:now+5}]));
+    const expire=vi.fn((f:readonly number[])=>{clock.mockReturnValue(now+5);return compiledLambdaRank(f);});
+    expect(await callCatalog(requestBody,{dataset:"synthetic",mode:"on",score:expire,verifyClassEligibility:async()=>facts})).toEqual(offers);
+    expect(expire).toHaveBeenCalled();
+    clock.mockRestore();
   });
 
   it("skips Class API and model in production or when hard filters fail, preserves shadow fallback, and fails closed without any eligibility source", async () => {
@@ -509,7 +534,7 @@ describe("M4 Catalog -> Class real registration-eligibility verification", () =>
     expect(await callCatalog(requestBody, {
       dataset: "synthetic",
       mode: "shadow",
-      verifyClassEligibility: createClassEligibilityLookup(cls.url, { now: () => baseTime }),
+      verifyClassEligibility: createClassEligibilityLookup(cls.url, { secret:classEligibilitySecret }),
       score,
     })).toEqual(offers);
     expect(cls.paths).toEqual(["POST /internal/classes/registration-eligibility"]);

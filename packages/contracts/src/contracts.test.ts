@@ -49,20 +49,20 @@ describe("class registration eligibility contracts", () => {
 
   it("validates strict non-PII eligibility query and rejects duplicates or oversized batches", () => {
     expect(ClassRegistrationEligibilityQuery.safeParse({
-      branchId: id(4), mode: "online", offers: [{ courseId: id(2), packageId: id(3) }],
+      requestId:id(8), branchId: id(4), mode: "online", offers: [{ courseId: id(2), packageId: id(3) }],
     }).success).toBe(true);
     expect(ClassRegistrationEligibilityQuery.safeParse({
-      branchId: id(4), offers: [],
+      requestId:id(8), branchId: id(4), offers: [],
     }).success).toBe(false);
     expect(ClassRegistrationEligibilityQuery.safeParse({
       branchId: id(4),
       offers: Array.from({ length: 61 }, (_, i) => ({ courseId: id(2), packageId: id(100 + i) })),
     }).success).toBe(false);
     expect(ClassRegistrationEligibilityQuery.safeParse({
-      branchId: id(4), offers: [{ courseId: id(2), packageId: id(3) }, { courseId: id(2), packageId: id(3) }],
+      requestId:id(8), branchId: id(4), offers: [{ courseId: id(2), packageId: id(3) }, { courseId: id(2), packageId: id(3) }],
     }).success).toBe(false);
     expect(ClassRegistrationEligibilityQuery.safeParse({
-      branchId: id(4), offers: [{ courseId: id(2), packageId: id(3) }], learnerId: id(9),
+      requestId:id(8), branchId: id(4), offers: [{ courseId: id(2), packageId: id(3) }], learnerId: id(9),
     }).success).toBe(false);
   });
 

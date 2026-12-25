@@ -137,6 +137,7 @@ export const ClassEligibilityScope = z.object({
 export type ClassEligibilityScope = z.infer<typeof ClassEligibilityScope>;
 
 export const ClassRegistrationEligibilityQuery = z.object({
+  requestId: z.uuid(),
   branchId: z.uuid(),
   mode: z.enum(["online", "onsite"]).optional(),
   offers: z.array(ClassEligibilityScope).min(1).max(60),
@@ -180,6 +181,7 @@ export const OfferRegistrationEligibility = z.object({
 export type OfferRegistrationEligibility = z.infer<typeof OfferRegistrationEligibility>;
 
 export const ClassRegistrationEligibilityResponse = z.object({
+  requestId: z.uuid(),
   branchId: z.uuid(),
   mode: z.enum(["online", "onsite"]).optional(),
   serverTime: z.iso.datetime(),

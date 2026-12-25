@@ -46,7 +46,7 @@ function throwPackageError(error: unknown): never {
 }
 
 
-export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string) {
+export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string) {
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);
@@ -103,7 +103,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
     app.post("/internal/catalog/offer-search", async (req, res) => {
         const input = PublicOfferSearch.parse(req.body);
         const suggested = input.interest && !input.codes ? interestTrack(input.query) : undefined;
-        const data = await searchPublicOffers(pool, suggested ? { ...input, query: suggested } : input, embeddingOrigin, ranker, classUrl);
+        const data = await searchPublicOffers(pool, suggested ? { ...input, query: suggested } : input, embeddingOrigin, ranker, classUrl, classEligibilitySecret);
         if ((input.candidates ?? 3) > 3 && !input.codes) {
             const seen = new Set<string>();
             for (const offer of data) {

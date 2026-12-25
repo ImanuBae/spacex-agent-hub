@@ -28,7 +28,7 @@ import {
   type AuthConfig,
   type Principal,
 } from "@spacex/auth";
-import { createApp, HttpError } from "@spacex/http";
+import { createApp, HttpError, requireServiceSecret } from "@spacex/http";
 import { enqueueEvent, replayDeadEvent } from "@spacex/messaging";
 import { checkTeacherSessions, registerTeacherTime } from "./teacher-time.js";
 import { registerChanges } from "./changes.js";
@@ -39,6 +39,7 @@ export interface ClassConfig {
   demo: boolean;
   ttlSeconds: number;
   enrollmentSecret?: string;
+  classEligibilitySecret?: string;
   messagingEnabled?: boolean;
   enrollmentUrl?: string;
   paymentUrl?: string;
@@ -448,6 +449,7 @@ export function createClassApp(
       res.json({data:enrollmentIds.map(id=>{const h=holds.find(r=>r.enrollment_id===id);return {enrollmentId:id,hold:h?holdView(h,h.now):null};})});
     });
     app.post("/internal/classes/registration-eligibility", async (req, res) => {
+      requireServiceSecret(config.classEligibilitySecret, req.get("x-class-eligibility-secret"));
       const query = ClassRegistrationEligibilityQuery.parse(req.body);
       const toIso = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString();
       const data = await transaction(pool, async (c) => {
@@ -491,7 +493,7 @@ export function createClassApp(
               endsAt: toIso(s.endsAt),
             })),
             capacity: Number(cls.capacity),
-            availableSeats: Math.max(0, Math.min(Number(cls.capacity), Number(cls.available))),
+            availableSeats: Math.max(0, Number(cls.available)),
             registrationClosesAt: toIso(cls.registrationClosesAt),
             ready: cls.missingConditions.length === 0,
           };
@@ -504,6 +506,7 @@ export function createClassApp(
           byPackage.set(cls.packageId, list);
         }
         return ClassRegistrationEligibilityResponse.parse({
+          requestId: query.requestId,
           branchId: query.branchId,
           ...(query.mode ? { mode: query.mode } : {}),
           serverTime,
@@ -519,7 +522,7 @@ export function createClassApp(
           }),
         });
       });
-      res.json({ data });
+      res.set("cache-control", "no-store").json({ data });
     });
     app.get("/ready", async (_req, res) => {
       await pool.query("SELECT 1 FROM holds LIMIT 1");

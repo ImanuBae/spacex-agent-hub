@@ -65,7 +65,8 @@ const auth = {
   audience: "class-test",
   identityUrl: "http://127.0.0.1:1",
 };
-const classConfig = { orgUrl: "http://127.0.0.1:1", catalogUrl: "http://127.0.0.1:1", demo: false, ttlSeconds: 1200 };
+const classEligibilitySecret = "fixture-only-class-catalog-shared-secret-32";
+const classConfig = { classEligibilitySecret, orgUrl:"http://127.0.0.1:1", catalogUrl:"http://127.0.0.1:1", demo:false,ttlSeconds:1200 };
 
 function createMockPool(
   now: Date,
@@ -219,8 +220,8 @@ describe("POST /internal/classes/registration-eligibility", () => {
 
     const response = await fetch(`${base}/internal/classes/registration-eligibility`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ branchId: branchA, mode: "online", offers }),
+      headers: { "content-type": "application/json", "x-class-eligibility-secret":classEligibilitySecret },
+      body: JSON.stringify({ requestId:uuid(777), branchId: branchA, mode: "online", offers }),
     });
     const raw = await response.text();
     expect(response.status, raw).toBe(200);
@@ -240,7 +241,7 @@ describe("POST /internal/classes/registration-eligibility", () => {
     const byPkg = new Map<string, { registerable: boolean; classes: Array<Record<string, unknown>> }>(
       data.offers.map((o: { packageId: string; registerable: boolean; classes: Array<Record<string, unknown>> }) => [o.packageId, o]),
     );
-    expect(data.serverTime).toBe(now.toISOString());
+    expect(data.serverTime).toBe(now.toISOString()); expect(data.requestId).toBe(uuid(777)); expect(response.headers.get("cache-control")).toBe("no-store");
     expect(byPkg.get(pkgOpen)).toMatchObject({ registerable: true, classes: [{ classId: uuid(101), availableSeats: 1, ready: true, registerable: true }] });
     expect(byPkg.get(pkgSoldOut)).toMatchObject({ registerable: false, classes: [{ classId: uuid(102), availableSeats: 0, ready: true, registerable: false }] });
     expect(byPkg.get(pkgClosed)).toMatchObject({ registerable: false, classes: [{ classId: uuid(103), status: "PLANNED", registerable: false }] });
@@ -257,6 +258,11 @@ describe("POST /internal/classes/registration-eligibility", () => {
   it("rejects invalid payloads strictly without touching the database", async () => {
     const { pool, executed } = createMockPool(now, [], [], []);
     const base = await start(pool);
+    const proper={requestId:uuid(777),branchId:branchA,offers:[{courseId:courseA,packageId:pkgOpen}]};
+    for(const headers of [{"content-type":"application/json"},{"content-type":"application/json","x-class-eligibility-secret":"wrong"}]) {
+      const denied=await fetch(`${base}/internal/classes/registration-eligibility`,{method:"POST",headers,body:JSON.stringify(proper)});
+      expect(denied.status).toBe(403);
+    }
     for (const body of [
       { branchId: branchA, offers: [] },
       { branchId: branchA, offers: [{ courseId: courseA, packageId: pkgOpen }], extra: true },
@@ -266,8 +272,8 @@ describe("POST /internal/classes/registration-eligibility", () => {
     ]) {
       const response = await fetch(`${base}/internal/classes/registration-eligibility`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        headers: { "content-type": "application/json", "x-class-eligibility-secret":classEligibilitySecret },
+        body: JSON.stringify({requestId:uuid(777),...body}),
       });
       expect(response.status).toBe(400);
     }

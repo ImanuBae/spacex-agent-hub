@@ -7,6 +7,8 @@ export type OfferEligibilityFact = OfferScope & {
     available: boolean;
     scheduleFits: boolean;
     funnelReady: boolean;
+    verifiedAtMs?: number;
+    validUntilMs?: number;
 };
 const canonicalId = (value: unknown): value is string =>
     typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
@@ -88,8 +90,8 @@ export function validateSlateForRanking<T extends RankerCandidate>(
 export function rerank<T extends RankerCandidate>(
     offers: T[], fields: RankingFields[], input: PublicOfferSearch, ranker: OfferRanker,
 ): T[] {
-    if (!validateSlateForRanking(offers, fields, input, ranker) || typeof ranker.eligibility !== "function") return offers;
     try {
+        if (!validateSlateForRanking(offers, fields, input, ranker) || typeof ranker.eligibility !== "function") return offers;
         const start = performance.now();
         const { budget, branchId } = input;
         // Owner facts may permit scoring, never mutate the SQL slate. A blocked,

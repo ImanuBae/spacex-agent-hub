@@ -38,7 +38,7 @@ if (embeddingOrigin) void (async () => {
     await delay(wait, undefined, { signal: shutdown.signal, ref: false }).catch(() => undefined);
   }
 })();
-const server = createApp(config.SERVICE_NAME, app => registerCatalogRoutes(app, undefined, undefined, embeddingOrigin, undefined, process.env.CLASS_URL)).listen(config.PORT, config.HOST, () => {
+const server = createApp(config.SERVICE_NAME, app => registerCatalogRoutes(app, undefined, undefined, embeddingOrigin, undefined, process.env.CLASS_URL, process.env.CLASS_ELIGIBILITY_SECRET)).listen(config.PORT, config.HOST, () => {
   logger.info("service.started", { host: config.HOST, port: config.PORT });
 });
 server.on("error", (error) => {
