@@ -135,6 +135,25 @@ const clean = (s: string) =>
     .replaceAll("_", " ")
     .trim();
 
+// Evaluate the original preference before clean() removes negation or splits a topic.
+function preferenceEvidence(raw: string, goal: string) {
+  const words = (text: string) => fold(text).replace(/[\p{P}\p{S}\p{Z}\s]+/gu, " ").trim();
+  const phrase = " " + words(raw) + " ";
+  const revocation = / (?:khong|ko|k|hok|hong) muon (?:(?:hoc|theo|tiep tuc|thu) )?/.exec(phrase);
+  const target = revocation ? phrase.slice(revocation.index + revocation[0].length).trim() : "";
+  const prior = words(goal);
+  return {
+    revokesGoal: !!goal && !!target && (
+      (prior !== "" && (target === prior || target.startsWith(prior + " "))) ||
+      /^(?:huong|nganh|nghe|lua chon|phuong an|chu de) (?:nay|do|cu)\b/.test(target)
+    ),
+    preference: / (thich|dam me|hung thu) /.test(phrase),
+    // eslint-disable-next-line no-control-regex -- explicit permitted whitespace; reject other Unicode controls
+    unsafe: /\p{C}/u.test(raw.replace(/[\u0009-\u000D\p{Z}]/gu, "")) ||
+      / (khong|ko|k|hok|hong|dung|tranh|chua|chang|cha|ghet|phan van|co le|neu|gia su|tu choi) /.test(phrase),
+  };
+}
+
 // Follow-up questions change the answer format, not necessarily the learning goal.
 function conversationAction(q: string) {
   if (
@@ -206,6 +225,7 @@ export function profile(turns: Turn[]) {
   let exploring = false;
   let mathConcern = false;
   let interest = false;
+  let interestBlocked = false;
   let guidance: "" | "income" | "income-follow-up" | "catalog-roadmap" = "";
   let compoundChoice: { topics: string[]; side: number } | undefined;
   let plan = false,
@@ -223,6 +243,13 @@ export function profile(turns: Turn[]) {
     missing = new Set<string>();
   for (const turn of turns) {
     if (turn.previous) previous = turn.previous;
+    const rawPreference = preferenceEvidence(turn.text, goal);
+    // Explicitly revoking the existing implicit direction cannot become a cleaned new goal.
+    if (interest && rawPreference.revokesGoal) {
+      interestBlocked = true;
+      continue;
+    }
+    if (interest && rawPreference.preference && rawPreference.unsafe) interestBlocked = true;
     const continuingIncomeAdvice: boolean = guidance === "income" || guidance === "income-follow-up";
     guidance = "";
     let q = fold(turn.text.replace(/tầm/giu, "khoảng").replace(/\b(BE|FE)\b(?!\s+\w)/g, s => s === "BE" ? "backend" : "frontend"))
@@ -479,6 +506,8 @@ export function profile(turns: Turn[]) {
     const topics = parts
       .map((s) => {
         s = s
+          // Keep the schedule intent in q; do not leave its conjunction in the catalog topic.
+          .replace(/\s+va\s+lich(?:\s+(?:lop|hoc|khai giang))?$/, "")
           .replace(/^(?:(?:minh|toi|em|to) )?(?:chi )?ranh\b.*$/, "")
           .replace(
             /^(?:bay gio|hien gio|hien tai|dot nay|tu nay)\b\s*|^gio (?=(?:toi |minh |em )?(?:chi |ranh |hoc duoc |co the |con ))/,
@@ -614,7 +643,9 @@ export function profile(turns: Turn[]) {
         light = false;
       }
       if (action !== "chosen") compoundChoice = undefined;
-      interest = !context && !refused.size && (exploring || /\b(?:thich|dam me|hung thu)\b/.test(q)) && !explicitGoal;
+      const renewedPreference: boolean = interestBlocked && rawPreference.preference && !rawPreference.unsafe;
+      interest = !context && (!refused.size || renewedPreference) && (exploring || /\b(?:thich|dam me|hung thu)\b/.test(q)) && !explicitGoal;
+      interestBlocked = interest && (rawPreference.unsafe || next.includes(",") || / (?:va|hay|hoac|lan) /.test(next));
       exploring = false;
       goal = next;
       refused.delete(goal);
@@ -649,6 +680,7 @@ export function profile(turns: Turn[]) {
     compoundChoice,
     mathConcern,
     interest,
+    interestBlocked,
     action,
     goal,
     intent,

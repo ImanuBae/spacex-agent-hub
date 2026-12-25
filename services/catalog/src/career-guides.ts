@@ -92,8 +92,12 @@ const interests: Record<string,string[]> = {
     "Kinh doanh và công nghệ": ["khoi nghiep","kinh doanh","thi truong","khach hang"],
 };
 export function interestTrack(query: string) {
-    const phrase = " " + query.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replaceAll("đ","d").trim() + " ";
-    if (/ (khong|ko|dung|tranh) /.test(phrase)) return;
+    // Do not infer a direction from negation, uncertainty, or invisible format controls.
+    // eslint-disable-next-line no-control-regex -- explicit permitted whitespace; reject other Unicode controls
+    if (/\p{C}/u.test(query.replace(/[\u0009-\u000D\p{Z}]/gu, ""))) return;
+    const phrase = " " + query.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d")
+        .replace(/[\p{P}\p{S}\p{Z}\s]+/gu, " ").trim() + " ";
+    if (/ (khong|ko|k|hok|hong|dung|tranh|chua|chang|cha|ghet|phan van|co le|neu|gia su|tu choi) /.test(phrase)) return;
     const hits = guides.filter(g => interests[g.name]?.some(term => phrase.includes(" "+term+" ")));
     return hits.length === 1 ? hits[0].name : undefined;
 }

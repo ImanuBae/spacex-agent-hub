@@ -124,6 +124,8 @@ export async function advise(
   if (smallTalk === "brief") return say("Được, mình sẽ đi thẳng vào phần bạn muốn tìm hiểu. Bạn muốn làm rõ điểm nào?");
   if (smallTalk === "thanks") return say("Rất vui vì giúp được bạn. Chúc bạn học tốt nhé!");
   const p = profile(turns);
+  if (p.interest && p.interestBlocked)
+    return say("Mình chưa rõ bạn muốn tìm hiểu hướng nào. Bạn có thể nêu một hoạt động mình thực sự muốn thử hoặc một kỹ năng muốn học không?");
   if (p.action === "askFrequency") return say("Mỗi tuần bạn dự định học mấy buổi?");
   if (p.action === "askDuration") return say("Mỗi buổi bạn có thể dành bao nhiêu phút hoặc giờ để học?");
   if (p.action === "confirmBudget") return say("Mình thấy hai mức ngân sách khác nhau. Bạn muốn dùng mức tối đa nào?");
