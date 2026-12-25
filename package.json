@@ -17,7 +17,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check": "turbo run lint typecheck test build",
+    "check": "turbo run lint typecheck test && turbo run build",
     "dev:template": "npm run build && npm run dev --workspace=@spacex/service-template",
     "demo:messaging": "npm run build && npm run demo:messaging --workspace=@spacex/service-template",
     "demo:class": "node scripts/demo-class.mjs",
