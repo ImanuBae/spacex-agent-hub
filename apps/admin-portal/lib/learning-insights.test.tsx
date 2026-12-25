@@ -163,7 +163,8 @@ describe("optional owner guidance response", () => {
     );
     expect(html).toContain("Toàn trung tâm");
     expect(html).toContain("01/12/2026 – 25/12/2026");
-    expect(html).toContain("Cờ mô hình ML: TẮT");
+    expect(html).toContain("Trạng thái triển khai chưa được xác minh");
+    expect(html).not.toContain("Cờ mô hình ML: TẮT");
     expect(html).toContain("M1 · NLU tư vấn hội thoại");
     expect(html).toContain("M2 · Kỹ năng &amp; đánh giá");
     expect(html).toContain("M3 · Thời lượng &amp; nhịp/nhắc học");

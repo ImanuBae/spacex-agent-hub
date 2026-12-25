@@ -1,0 +1,71 @@
+/* Native dashboard presentation based on Stitch Admin screen 13, themed for Cosmic SpaceX. */
+.hub-shell.hub-admin13 {
+  --hub-rail: 238px;
+  --hub-bg: #060d1e;
+  --hub-bg-2: #08132d;
+  --hub-panel: rgba(11, 24, 54, 0.86);
+  --hub-panel-raised: rgba(16, 33, 74, 0.94);
+  --hub-control: #07122b;
+  --hub-hover: rgba(30, 58, 138, 0.46);
+  --hub-ink: #f8fafc;
+  --hub-muted: #cbd5e1;
+  --hub-line: rgba(96, 165, 250, 0.22);
+  --hub-line-strong: rgba(96, 165, 250, 0.42);
+  --hub-accent: #facc15;
+  --hub-accent-ink: #060d1e;
+  --hub-warning: #fcd34d;
+  background:
+    radial-gradient(ellipse 65% 40% at 85% 6%, rgba(37, 99, 235, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 45% 32% at 15% 18%, rgba(245, 158, 11, 0.08) 0%, transparent 58%),
+    linear-gradient(180deg, #060d1e 0%, #091530 55%, #071126 100%);
+}
+.hub-admin13 .hub-sidebar, .hub-admin13 .hub-topbar { background: rgba(8, 19, 45, 0.92); }
+.hub-admin13 .hub-brand { border-bottom: 1px solid var(--hub-line); margin-bottom: 14px; min-height: 52px; }
+.hub-admin13 .hub-nav-label { color: #93c5fd; font-size: 11px; text-transform: uppercase; letter-spacing: .065em; }
+.hub-admin13 .hub-sidebar nav a { min-height: 40px; }
+.hub-admin13 .hub-sidebar nav a[aria-current="page"] { border-color: rgba(250, 204, 21, 0.36); background: rgba(250, 204, 21, 0.14); color: var(--hub-accent); }
+.hub-admin13 .hub-avatar { background: rgba(30, 58, 138, 0.52); border-color: rgba(250, 204, 21, 0.52); color: #fde68a; }
+.hub-admin13 .hub-logout { min-height: 44px; border-radius: 999px; }
+.hub-admin13 .admin13-scope {
+  color: var(--hub-accent);
+  font-size: 12px;
+  border-inline-start: 1px solid var(--hub-line);
+  padding-inline-start: 12px;
+}
+.hub-admin13 :is(#review-detail-title, #enrollment-detail-title, #registrations) { scroll-margin-block-start: 82px; }
+.admin13-overview { display: grid; gap: clamp(14px, 2vw, 20px); }
+.admin13-overview .admin13-intro { margin-bottom: 0; align-items: end; }
+.admin13-overview .admin13-intro h1 { font-size: clamp(25px, 2.4vw, 34px); }
+.admin13-overview .admin13-kicker { color: var(--hub-accent); font-size: 12px; letter-spacing: .06em; font-weight: 650; }
+.admin13-overview .ops-panel { border-radius: 12px; margin-top: 0; }
+.admin13-queues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2vw, 20px); align-items: start; }
+.admin13-overview .admin13-panel { padding: clamp(12px, 2vw, 20px); }
+.admin13-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.admin13-panel-head > div { min-width: 0; }
+.admin13-overview .admin13-panel-head > a { padding-inline: 10px; }
+.admin13-queue-list { list-style: none; padding: 0; margin: 0; }
+.admin13-queue-list li { border-top: 1px solid var(--hub-line-strong); }
+.admin13-queue-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; min-height: 56px; padding: 9px 0; color: var(--hub-ink); }
+.admin13-queue-row > div { min-width: 0; overflow-wrap: anywhere; }
+.admin13-queue-row:hover { background: rgba(30, 58, 138, 0.32); }
+.admin13-queue-row .admin13-row-action { display: grid; justify-items: end; text-align: end; gap: 5px; flex: 0 0 auto; }
+.admin13-row-link { color: var(--hub-accent); font-size: 12px; font-weight: 650; }
+.admin13-state { color: var(--hub-muted); font-size: 12px; line-height: 1.3; }
+.admin13-state.needs-attention { color: var(--hub-warning); }
+.admin13-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr)); gap: 10px; margin-block: 12px; }
+.admin13-metric { background: var(--hub-control); border: 1px solid var(--hub-line-strong); border-radius: 14px; padding: 12px; }
+.admin13-metric:first-child { border-color: rgba(250, 204, 21, 0.48); }
+.admin13-metric h3 { color: var(--hub-muted); font-size: 13px; }
+.admin13-overview .admin13-metric p { font-size: clamp(20px, 2vw, 27px); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; margin-top: 8px; }
+@media (max-width: 1100px) {
+  .hub-admin13 .admin13-scope { display: none; }
+}
+@media (max-width: 760px) {
+  .admin13-queues { grid-template-columns: 1fr; }
+  .hub-admin13 .hub-sidebar nav a { min-height: 44px; }
+}
+@media (max-width: 390px) {
+  .hub-admin13 .hub-breadcrumb { gap: 7px; }
+  .admin13-queue-row { align-items: start; flex-wrap: wrap; }
+  .admin13-queue-row .admin13-row-action { justify-items: start; text-align: start; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+}

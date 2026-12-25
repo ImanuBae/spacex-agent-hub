@@ -29,8 +29,8 @@ export default function LearningModelGovernance({ report, dataset, filter, scope
         {dataset === "synthetic" ? "● Dữ liệu mô phỏng" : "● Dữ liệu thực tế"}
       </span>
       <span className="v5-model-badge is-ok">✓ Chỉ đọc · {scopeLabel ?? "Theo quyền hiện tại"}</span>
-      <span className="v5-model-badge is-neutral">● Cờ mô hình ML: TẮT</span>
-      <span className="v5-model-badge is-neutral">Trạng thái ML chưa được báo cáo</span>
+      <span className="v5-model-badge is-neutral">● Trạng thái triển khai chưa được xác minh</span>
+      <span className="v5-model-badge is-neutral">✕ Không điểm rủi ro chưa kiểm chứng</span>
       {filter && <span className="v5-model-badge is-info">Kỳ {formatDay(filter.start)} – {formatDay(filter.end)} · ICT</span>}
     </div>
     <div className="v5-cohort-grid">
@@ -47,7 +47,7 @@ export default function LearningModelGovernance({ report, dataset, filter, scope
         <h3>Trạng thái vận hành mô hình (M1–M4)</h3>
         <div className="v5-model-row">
           <div><strong>M1 · NLU tư vấn hội thoại</strong><small>Fallback quy tắc</small></div>
-          <span className="v5-model-badge is-neutral">Chưa bật live</span>
+          <span className="v5-model-badge is-neutral">Chưa được dịch vụ báo cáo</span>
         </div>
         <div className="v5-model-row">
           <div><strong>M2 · Kỹ năng & đánh giá</strong><small>Quy tắc ôn tập từ quiz · Chưa có số đo kỹ năng</small></div>
@@ -59,9 +59,9 @@ export default function LearningModelGovernance({ report, dataset, filter, scope
         </div>
         <div className="v5-model-row">
           <div><strong>M4 · Xếp hạng khóa học</strong><small>SQL / Từ khóa</small></div>
-          <span className="v5-model-badge is-neutral">Chưa bật ở danh mục</span>
+          <span className="v5-model-badge is-neutral">Chưa được dịch vụ báo cáo</span>
         </div>
-        <small>Mọi cờ mô hình ML đang tắt; không có nút bật/tắt hay điểm rủi ro tự bịa.</small>
+        <small>Không có tín hiệu triển khai được dịch vụ xác minh; giao diện không tự bật/tắt mô hình hay suy diễn điểm rủi ro.</small>
       </article>
     </div>
     <details className="insight-data"><summary>Quản trị đề xuất & phân rã tổng hợp (Chỉ đọc)</summary><div className="v5-drilldown-box">

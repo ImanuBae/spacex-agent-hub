@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, dateTime } from "../../../lib/services/classes";
+import { useEffect, useRef, useState } from "react";
+import { gsap } from "gsap";
+import { api, dateTime, type Branch } from "../../../lib/services/classes";
 import { conversations, type Conversation } from "../../../lib/services/conversations";
-import { kinds, states, type ClassChange } from "../../../lib/services/adjustments";
+import { kinds, states, useOperations, type ClassChange } from "../../../lib/services/adjustments";
+import { enrollmentStates, type Enrollment } from "../../../lib/services/enrollments";
+import { ErrorMessage } from "../components/OperationUI";
 import { useAuth, type SessionUser } from "../../../src/context/AuthContext";
 import "./admin-work-queue.css";
 
@@ -175,9 +178,9 @@ export function AdminWorkQueueView({
       <div className="v5-queue-head">
         <div>
           <h2 id="v5-queue-heading">
-            Hàng chờ việc cần xử lý · Xem trước (<span className="v5-tabular">{countLabel}</span>)
+            <span className="admin-v5-queue-heading-desktop">Hàng chờ việc cần xử lý</span><span className="admin-v5-queue-heading-mobile">Hàng chờ ưu tiên</span> (<span className="v5-tabular">{countLabel}</span>)
           </h2>
-          <p className="muted">Ưu tiên công việc theo đúng vai trò và phạm vi. Xem trước tối đa 5 mục mỗi nguồn; mở phân hệ để xem toàn bộ.</p>
+          <p className="muted">Bấm từng thẻ để mở chi tiết và thao tác hợp lệ. Xem trước tối đa 5 mục mỗi nguồn trong phạm vi được cấp.</p>
         </div>
         <div className="v5-queue-head-actions">
           <span className="v5-queue-badge is-info">{scopeLabel}</span>
@@ -232,9 +235,11 @@ export function AdminWorkQueueView({
                 </button>
                 {open && (
                   <div className="v5-queue-detail">
-                    <p className="muted">
-                      Phạm vi: {scopeLabel} · Nguồn: {item.sourceLabel}
-                    </p>
+                    <dl className="admin-v5-detail-grid">
+                      <div><dt>Phạm vi</dt><dd>{scopeLabel}</dd></div>
+                      <div><dt>Trạng thái / nguồn</dt><dd>{item.statusLabel} · {item.sourceLabel}</dd></div>
+                      <div><dt>Thời điểm</dt><dd>{item.updatedLabel ?? "Chưa có thời điểm"}</dd></div>
+                    </dl>
                     <p>{item.reason}</p>
                     <div className="v5-queue-actions">
                       <Link className="ops-link v5-queue-cta" href={item.href}>
@@ -322,4 +327,85 @@ export default function AdminWorkQueue() {
       onRetry={() => setRevision(v => v + 1)}
     />
   );
+}
+
+// Existing live operational queue retained; state is scoped by OverviewContent key.
+type Review = {
+  id: string;
+  branchId: string | null;
+  reason: string;
+  status: string;
+  reference?: string | null;
+  deadlineAt: string;
+  decision: unknown;
+};
+
+const reasons: Record<string, string> = {
+  UNDERPAID: "Chuyển thiếu", OVERPAID: "Chuyển thừa", UNALLOCATED_REFERENCE: "Sai mã hoặc chưa gán đơn",
+  MULTIPLE_TRANSACTIONS: "Nhiều giao dịch", AFTER_CANCEL: "Tiền về sau khi hủy", NO_SEAT: "Không còn chỗ",
+};
+
+export function LegacyOperationsQueue({ center, branch, branches }: { center: boolean; branch: string; branches: Branch[] }) {
+  // Use the already-authorized lists and the same detail destinations as the full queues.
+  const panel = useRef<HTMLDivElement>(null);
+  const reviews = useOperations<Review>("payment-reviews?pageSize=20&page=1");
+  const enrollments = useOperations<Enrollment>("enrollments");
+  const priorities = reviews.rows.filter(row =>
+    (center || row.branchId !== null) && (row.decision || ["OPEN", "ESCALATED", "EXTENDED"].includes(row.status))
+  ).sort((a, b) => Number(Boolean(b.decision)) - Number(Boolean(a.decision)) ||
+    a.deadlineAt.localeCompare(b.deadlineAt)).slice(0, 3);
+  const recent = enrollments.rows.filter(row => !branch || row.snapshot.branchId === branch).slice(0, 4);
+
+  useEffect(() => {
+    const motion = gsap.matchMedia();
+    motion.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.from(panel.current, { y: 5, duration: 0.22, ease: "power2.out", clearProps: "transform" });
+    });
+    return () => motion.revert();
+  }, []);
+
+  return <div className="admin13-queues" ref={panel}>
+    <section className="ops-panel admin13-panel" aria-labelledby="admin13-queue" aria-busy={reviews.busy}>
+      <div className="admin13-panel-head">
+        <div><h2 id="admin13-queue">Việc cần xử lý</h2><p className="muted">Xem nhanh từ 20 mục đầu trong phạm vi được cấp</p></div>
+        <Link className="ops-link" href="/dashboard/reconciliation">Mở đối soát</Link>
+      </div>
+      <ErrorMessage error={reviews.error} retry={() => void reviews.run()} />
+      {!reviews.error && reviews.busy && <p role="status">Đang tải hàng đợi đối soát…</p>}
+      {!reviews.error && !reviews.busy && !priorities.length && <p role="status">Chưa có hồ sơ ưu tiên trong danh sách xem nhanh.</p>}
+      {!reviews.error && <ul className="admin13-queue-list">
+        {priorities.map((row, index) => <li key={row.id}>
+          <Link className="admin13-queue-row" href={"/dashboard/reconciliation?review=" + encodeURIComponent(row.id) + "#review-detail-title"}
+              data-testid={index === 0 ? "admin13-first-work" : undefined}>
+            <div><strong>{reasons[row.reason] ?? "Ngoại lệ thanh toán"}</strong>
+              <p className="muted">{row.reference ?? "Chưa có mã giao dịch"} · Hạn <time dateTime={row.deadlineAt}>{dateTime(row.deadlineAt)}</time></p></div>
+            <div className="admin13-row-action">
+              <span className={row.decision || row.status === "ESCALATED" ? "admin13-state needs-attention" : "admin13-state"}>
+                {row.decision ? "Chờ duyệt" : row.status === "ESCALATED" ? "Quá hạn" : row.status === "EXTENDED" ? "Đã gia hạn" : "Cần kiểm tra"}
+              </span>
+              <span className="admin13-row-link">Xem chứng từ <span aria-hidden="true">→</span></span>
+            </div>
+          </Link>
+        </li>)}
+      </ul>}
+    </section>
+    <section className="ops-panel admin13-panel" aria-labelledby="admin13-enrollments" aria-busy={enrollments.busy}>
+      <div className="admin13-panel-head">
+        <div><h2 id="admin13-enrollments">Đăng ký học gần đây</h2><p className="muted">Theo chi nhánh đã chọn · Tối đa 4 đăng ký</p></div>
+        <Link className="ops-link" href="/dashboard/enrollments#registrations">Mở đăng ký học</Link>
+      </div>
+      <ErrorMessage error={enrollments.error} retry={() => void enrollments.run()} />
+      {!enrollments.error && enrollments.busy && <p role="status">Đang tải đăng ký…</p>}
+      {!enrollments.error && !enrollments.busy && !recent.length && <p role="status">Chưa có đăng ký trong phạm vi này.</p>}
+      {!enrollments.error && <ul className="admin13-queue-list">
+        {recent.map(row => <li key={row.id}>
+          <Link className="admin13-queue-row" href={"/dashboard/enrollments?confirmation=" + encodeURIComponent(row.confirmationId) + "#enrollment-detail-title"}>
+            <div><strong>{enrollmentStates[row.status] ?? "Đăng ký học"}</strong>
+              <p className="muted">{branches.find(item => item.id === row.snapshot.branchId)?.name ?? "Chi nhánh được cấp"} · <code title={row.id}>{row.id.slice(0, 8)}</code></p></div>
+            <span className="admin13-row-link">Xem đăng ký <span aria-hidden="true">→</span></span>
+          </Link>
+        </li>)}
+      </ul>}
+    </section>
+  </div>;
 }
