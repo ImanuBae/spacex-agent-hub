@@ -99,6 +99,12 @@ function DashboardContent({ children }: { children: ReactNode }) {
     const scopeLabel = user.role === "center_director" ? "Toàn trung tâm" : "Chi nhánh được cấp";
     const initials = user.name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("");
     return <div className={"hub-theme hub-shell hub-admin13 admin-v5-shell " + inter.className} data-testid="admin-v5-shell">
+      <div className="admin-v5-cosmic-backdrop" aria-hidden="true">
+        <svg viewBox="0 0 1440 1200" fill="none" preserveAspectRatio="xMidYMin slice">
+          <circle cx="1220" cy="140" r="320" stroke="#60A5FA" strokeOpacity={0.18} strokeDasharray="6 9" />
+          <circle cx="1220" cy="140" r="480" stroke="#FACC15" strokeOpacity={0.1} />
+        </svg>
+      </div>
       <a className="hub-skip" href="#hub-main">Đến nội dung chính</a>
       <header className="admin-v5-topbar" inert={open}>
         <div className="admin-v5-topbar-inner">

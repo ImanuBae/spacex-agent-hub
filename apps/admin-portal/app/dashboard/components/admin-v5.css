@@ -11,6 +11,10 @@
     linear-gradient(180deg,#060d1e 0%,#091532 54%,#071126 100%);
 }
 .admin-v5-shell * { box-sizing:border-box; }
+.admin-v5-shell {position:relative;isolation:isolate;}
+.admin-v5-cosmic-backdrop {position:fixed;inset:0;pointer-events:none;z-index:-1;}
+.admin-v5-cosmic-backdrop svg {width:100%;height:100%;opacity:.45;}
+@media(max-width:900px){.admin-v5-cosmic-backdrop{display:none;}}
 .admin-v5-topbar { position:sticky;top:0;z-index:40;background:rgba(6,13,30,.92);border-bottom:1px solid var(--av5-line);backdrop-filter:blur(12px); }
 .admin-v5-topbar-inner { max-width:1380px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0; }
 .admin-v5-topbar-left,.admin-v5-topbar-actions { display:flex;align-items:center;gap:12px;min-width:0; }
@@ -120,4 +124,23 @@
   .admin-v5-analysis-links{display:grid;grid-template-columns:1fr;gap:8px;}
 }
 @media(max-width:340px){.admin-v5-brand{font-size:12px;gap:5px;}.admin-v5-topbar-inner{padding-inline:9px;}.admin-v5-brand-mark{width:28px;height:28px;}.admin-v5-shell .admin13-metrics{grid-template-columns:1fr;}}
-@media(prefers-reduced-motion:reduce){.admin-v5-shell *{scroll-behavior:auto!important;transition-duration:0.01ms!important;animation-duration:0.01ms!important;}}
+/* Exact screen 24/25 interaction treatments. Primary CTA is a link to the
+   authorized owner surface, never a simulated approval or a new mutation. */
+.admin-v5-shell .hub-sidebar nav a:not([aria-current="page"]):hover {background:rgba(59,130,246,.14);color:var(--av5-ink);}
+.admin-v5-shell .hub-canvas .ops :is(button:not(.v5-queue-trigger),.ops-link),
+.admin-v5-shell .hub-canvas .insights button,
+.admin-v5-shell :is(.admin-v5-user-trigger,.admin-v5-mobile-menu) {transition:transform .14s ease,filter .14s ease,background-color .14s ease;}
+.admin-v5-shell .hub-canvas .ops :is(button:not(.v5-queue-trigger),.ops-link):hover:not(:disabled),
+.admin-v5-shell .hub-canvas .insights button:hover:not(:disabled),
+.admin-v5-shell :is(.admin-v5-user-trigger,.admin-v5-mobile-menu):hover {background-color:rgba(37,99,235,.32);}
+.admin-v5-shell .hub-canvas .ops .ops-link.v5-queue-cta {background:linear-gradient(135deg,#facc15 0%,#f59e0b 100%);border-color:transparent;color:#162033;font-weight:700;box-shadow:0 6px 18px rgba(245,158,11,.3);}
+.admin-v5-shell .hub-canvas .ops .ops-link.v5-queue-cta:hover {filter:brightness(1.06);transform:translateY(-1px);}
+.admin-v5-shell .v5-queue-card {overflow:hidden;transition:border-color .15s ease;}
+.admin-v5-shell .v5-queue-card.is-open {border-color:rgba(250,204,21,.52);}
+.admin-v5-shell .hub-canvas .ops button.v5-queue-trigger:hover:not(:disabled) {background:rgba(37,99,235,.1);}
+.admin-v5-shell .hub-canvas .ops button.v5-queue-trigger:focus-visible {outline-offset:-3px;}
+@media (max-width:900px) {
+  .admin-v5-shell .v5-queue-card.is-open {border-color:rgba(250,204,21,.55);}
+  .admin-v5-shell .hub-canvas .ops .ops-link.v5-queue-cta {box-shadow:none;}
+}
+@media(prefers-reduced-motion:reduce){.admin-v5-shell *,.admin-v5-shell *::before,.admin-v5-shell *::after{scroll-behavior:auto!important;transition-duration:0.01ms!important;animation-duration:0.01ms!important;}.admin-v5-shell .hub-canvas .ops .ops-link.v5-queue-cta:hover{transform:none;}}
