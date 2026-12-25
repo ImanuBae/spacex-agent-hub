@@ -121,4 +121,3 @@
 }
 @media(max-width:340px){.admin-v5-brand{font-size:12px;gap:5px;}.admin-v5-topbar-inner{padding-inline:9px;}.admin-v5-brand-mark{width:28px;height:28px;}.admin-v5-shell .admin13-metrics{grid-template-columns:1fr;}}
 @media(prefers-reduced-motion:reduce){.admin-v5-shell *{scroll-behavior:auto!important;transition-duration:0.01ms!important;animation-duration:0.01ms!important;}}
-

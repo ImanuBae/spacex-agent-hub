@@ -67,4 +67,3 @@ describe("Admin V5 native layout, authorization and priority", () => {
     expect(permitted).not.toContain('data-testid="admin-v5-shell"');
   });
 });
-
