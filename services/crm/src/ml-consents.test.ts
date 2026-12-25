@@ -2,14 +2,22 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool, PoolClient } from "pg";
 import { signAccessToken, verifyAccessToken, type AuthConfig } from "@spacex/auth";
 import { MlConsentPurpose, MlModelKey } from "@spacex/contracts";
 import { createCrmApp } from "./app.js";
 import { anonymizeCrmSubject } from "./erasure.js";
-import type { MlConsentLedgerRow, MlConsentSubjectRow } from "./ml-consents.js";
+import type { MlConsentLedgerRow, MlConsentSubjectRow, MlConsentPolicy } from "./ml-consents.js";
 
+// Synthetic fixture statements only; not approved legal policy.
+const FIXTURE_POLICIES: readonly MlConsentPolicy[] = Object.freeze([
+  { modelKey:"knowledge-tracing",purpose:"ML_PERSONALIZED_INFERENCE",statementVersion:"ml-kt-v1",statementSha256:"a826a49af890ab642601e369d4c0fc717adbbca29501f70745790a115d84dc57" },
+  { modelKey:"duration-estimator",purpose:"ML_PERSONALIZED_INFERENCE",statementVersion:"ml-dur-v1",statementSha256:"09f7a028c65e4da63fc944c7fca7d53dfb64cc7261af7bdf0ab6f6e92149e6da" },
+  { modelKey:"pace-reminder-bandit",purpose:"ML_MODEL_TRAINING",statementVersion:"ml-train-v1",statementSha256:"fb120337a210a81c0f6c5e729f422544f7a5a170d34c9bea090167e5ad56bc18" },
+  { modelKey:"nlu",purpose:"ML_PERSONALIZED_INFERENCE",statementVersion:"ml-nlu-expired-fixture-v1",statementSha256:"8abd0aa3f928fe25e5f79e3a4856a8525d6fd093d5971cc32b5b964e74bd4fcb" },
+  { modelKey:"nlu",purpose:"ML_PERSONALIZED_INFERENCE",statementVersion:"ml-nlu-erasure-fixture-v1",statementSha256:"7b8f755bee3d225bc683759c63883d9e5ffb6f2df2e586abac3c8ccf902d8029" },
+]);
 const SECRET = "crm-ml-consent-test-secret-32-bytes-ok";
 const branchA = "10000000-0000-4000-8000-000000000011";
 const branchB = "10000000-0000-4000-8000-000000000012";
@@ -47,6 +55,7 @@ class FakeCrmDb {
   tombstones = new Set<string>();
   erasureRequests = new Map<string, { id: string; person_id: string; branch_id: string; status: string }>();
   mlConsents: MlConsentLedgerRow[] = [];
+  queryLog: string[] = [];
   operations = new Map<string, { actor_id: string; namespace: string; operation_key: string; request_hash: string; resource_id: string }>();
   audit: { id: string; actor_id: string; action: string; target_id: string | null; branch_id: string | null; correlation_id: string; version: number | null }[] = [];
 
@@ -63,6 +72,7 @@ class FakeCrmDb {
     this.tombstones.clear();
     this.erasureRequests.clear();
     this.mlConsents = [];
+    this.queryLog = [];
     this.operations.clear();
     this.audit = [];
   }
@@ -82,9 +92,11 @@ class FakeCrmDb {
 
   async query(sql: string, params: unknown[] = []) {
     const q = sql.replace(/\s+/g, " ").trim();
+    this.queryLog.push(q);
     if (q === "BEGIN" || q === "COMMIT" || q === "ROLLBACK" || q.startsWith("SET LOCAL ") || q.startsWith("SELECT pg_advisory_xact_lock")) {
       return { rows: [], rowCount: 0 };
     }
+    if (q === "SELECT clock_timestamp() AS checked_at") return { rows: [{ checked_at: new Date() }], rowCount: 1 };
     if (q.startsWith("SELECT id, branch_id, kind, status, merged_into, version FROM crm_people WHERE id=$1")) {
       const p = this.people.get(params[0] as string);
       return { rows: p ? [{ ...p }] : [], rowCount: p ? 1 : 0 };
@@ -389,6 +401,7 @@ beforeAll(async () => {
     catalogUrl: "http://127.0.0.1:1",
     enrollmentUrl,
     mlConsentSecret: SECRET,
+    testPolicyRegistry: FIXTURE_POLICIES,
   });
   crmServer = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => crmServer.once("listening", resolve));
@@ -453,6 +466,20 @@ describe("CRM M5 ML consent ledger & APIs", () => {
       validFrom,
       validUntil,
     };
+    // Caller-selected text/version (and policy copied to another model/purpose) is not consent.
+    for (const override of [{statementText:"Arbitrary unapproved version of the statement."}, {statementVersion:"invented-v1"},
+      {modelKey:"course-ranker"}, {purpose:"ML_MODEL_TRAINING"}]) {
+      const denied = await reqJson("/api/v1/student/ml-consents","POST",{...grantBody,...override},
+        {authorization:`Bearer ${studentTokenA}`,"idempotency-key":randomUUID()});
+      expect(denied.status).toBe(403);
+    }
+    expect(db.mlConsents).toHaveLength(0);
+    vi.stubEnv("NODE_ENV","production");
+    try {
+      const denied = await reqJson("/api/v1/student/ml-consents","POST",grantBody,
+        {authorization:`Bearer ${studentTokenA}`,"idempotency-key":randomUUID()});
+      expect(denied.status).toBe(403);
+    } finally { vi.unstubAllEnvs(); }
     const granted = await reqJson("/api/v1/student/ml-consents", "POST", grantBody, {
       authorization: `Bearer ${studentTokenA}`,
       "idempotency-key": randomUUID(),
@@ -461,6 +488,7 @@ describe("CRM M5 ML consent ledger & APIs", () => {
     expect(granted.body.data).toMatchObject({ action: "GRANT", scopeSeq: 1, method: "STUDENT_PORTAL" });
 
     // Exact match allowed
+    const checkStart = db.queryLog.length;
     const ok = await reqJson(
       "/internal/crm/ml-consents/check",
       "POST",
@@ -469,6 +497,21 @@ describe("CRM M5 ML consent ledger & APIs", () => {
     );
     expect(ok.body.data.allowed).toBe(true);
     expect(ok.body.data.grantEventId).toBe(granted.body.data.eventId);
+    const checkQueries=db.queryLog.slice(checkStart);
+    expect(checkQueries[0]).toBe("BEGIN");
+    expect(checkQueries[2]).toContain("crm_people WHERE id=$1 FOR UPDATE");
+    expect(checkQueries[3]).toContain("AS has_tombstone");
+    expect(checkQueries[4]).toContain("ORDER BY scope_seq DESC LIMIT 2");
+    expect(checkQueries[5]).toBe("SELECT clock_timestamp() AS checked_at");
+    expect(checkQueries[6]).toBe("COMMIT");
+    // A syntactically valid stored fixture grant cannot authorize a live request.
+    vi.stubEnv("NODE_ENV","production");
+    try {
+      const restored = await reqJson("/internal/crm/ml-consents/check","POST",
+        {personId:learnerA,branchId:branchA,enrollmentId:enrollA1,classId:classA1,modelKey:"knowledge-tracing",purpose:"ML_PERSONALIZED_INFERENCE"},
+        {"x-ml-consent-secret":SECRET});
+      expect(restored.body.data).toMatchObject({allowed:false,reason:"NO_CONSENT"});
+    } finally {vi.unstubAllEnvs();}
 
     // Other user / branch / enrollment / class / model / purpose all denied
     for (const override of [
@@ -497,7 +540,7 @@ describe("CRM M5 ML consent ledger & APIs", () => {
     expect(forgedGrant.status).toBe(403);
   });
 
-  it("supports staff WRITTEN grant, rejects STUDENT_PORTAL method forgery and inactive cohorts", async () => {
+  it("denies staff self-asserted WRITTEN grants even for an active cohort and denies forged methods", async () => {
     const base = {
       enrollmentId: enrollA1,
       classId: classA1,
@@ -539,16 +582,16 @@ describe("CRM M5 ML consent ledger & APIs", () => {
       authorization: `Bearer ${staffTokenA}`,
       "idempotency-key": randomUUID(),
     });
-    expect(inactive.status).toBe(409);
-    expect(inactive.body.error.code).toBe("COHORT_UNVERIFIED");
+    expect(inactive.status).toBe(403);
 
-    // Active enrollment succeeds
+    // Even active enrollment cannot authorize an unverified staff assertion.
     enrollments.set(enrollA1, { ...enrollments.get(enrollA1)!, state: "ACTIVE" });
     const ok = await reqJson(`/api/v1/crm/people/${learnerA}/ml-consents`, "POST", { ...base, method: "WRITTEN" }, {
       authorization: `Bearer ${staffTokenA}`,
       "idempotency-key": randomUUID(),
     });
-    expect(ok.status).toBe(201);
+    expect(ok.status).toBe(403);
+    expect(db.mlConsents).toHaveLength(0);
   });
 
   it("handles revocation (even after cohort expiry) and prevents stale idempotency/head replay", async () => {
@@ -669,7 +712,7 @@ describe("CRM M5 ML consent ledger & APIs", () => {
     const expiredGrant = await reqJson("/api/v1/student/ml-consents", "POST", {
       personId: learnerA, branchId: branchA, enrollmentId: enrollA1, classId: classA1,
       modelKey: "nlu", purpose: "ML_PERSONALIZED_INFERENCE", action: "GRANT",
-      expectedScopeSeq: 0, priorEventId: null, statementVersion: "ml-nlu-v1",
+      expectedScopeSeq: 0, priorEventId: null, statementVersion: "ml-nlu-expired-fixture-v1",
       statementText: "Tôi đồng ý thử nghiệm NLU trong giai đoạn trước đây.",
       method: "STUDENT_PORTAL", validFrom: expiredFrom, validUntil: expiredUntil,
     }, { authorization: `Bearer ${studentTokenA}`, "idempotency-key": randomUUID() });
@@ -687,7 +730,7 @@ describe("CRM M5 ML consent ledger & APIs", () => {
     const granted = await reqJson("/api/v1/student/ml-consents", "POST", {
       personId: learnerA, branchId: branchA, enrollmentId: enrollA1, classId: classA1,
       modelKey: "nlu", purpose: "ML_PERSONALIZED_INFERENCE", action: "GRANT",
-      expectedScopeSeq: 0, priorEventId: null, statementVersion: "ml-nlu-v1",
+      expectedScopeSeq: 0, priorEventId: null, statementVersion: "ml-nlu-erasure-fixture-v1",
       statementText: stmt, method: "STUDENT_PORTAL", validFrom, validUntil,
     }, { authorization: `Bearer ${studentTokenA}`, "idempotency-key": randomUUID() });
     expect(granted.status).toBe(201);

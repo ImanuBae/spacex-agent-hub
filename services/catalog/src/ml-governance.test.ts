@@ -225,3 +225,16 @@ describe("Catalog M5 governance (M2, M3a, M3b, M4)", () => {
     expect((await authorizeCatalogTrainingExport(pool, accountId, grant, "duration-estimator", verifier)).allowed).toBe(true);
   });
 });
+
+it("production denies even a caller-supplied exact-looking grant and always-allow verifier before reads or predictions", async () => {
+  const artifact = await makeArtifact("knowledge-tracing");
+  const pool=makePool(), verifier=vi.fn(async (req:MlConsentCheckRequest)=>allow(req)), predict=vi.fn(()=>"bad");
+  vi.stubEnv("NODE_ENV","production");
+  try {
+    expect(await runCatalogAuthorizedModel({pool,accountId,grant,modelKey:"knowledge-tracing",mode:"on",dataset:"synthetic",liveEnabled:true,
+      artifact,verifier,input:{},fallback:()=>"rules",predict,accept:()=>true})).toBe("rules");
+    expect((await authorizeCatalogTrainingExport(pool,accountId,grant,"knowledge-tracing",verifier)).allowed).toBe(false);
+    expect(pool.query).not.toHaveBeenCalled();expect(verifier).not.toHaveBeenCalled();expect(predict).not.toHaveBeenCalled();
+    expect(getCatalogMlGovernanceStatus({CRM_URL:"https://fixture.invalid",ML_CONSENT_SECRET:"fixture",ML_MODE_KNOWLEDGE_TRACING:"on"})["knowledge-tracing"]).toEqual({mode:"off",liveConsentAuthority:false});
+  } finally {vi.unstubAllEnvs();}
+});

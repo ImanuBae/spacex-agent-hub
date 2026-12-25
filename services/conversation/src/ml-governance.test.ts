@@ -249,3 +249,14 @@ describe("Conversation M5 governance (M1 NLU)", () => {
     expect((await authorizeConversationTrainingExport(pool, conversationId, scope, verifier)).allowed).toBe(true);
   });
 });
+
+it("production refuses same-branch guest plus somebody else's exact-looking cohort/consent", async () => {
+  const pool=makePool({}), verifier=vi.fn(async (req:MlConsentCheckInput)=>allow(req)),predict=vi.fn(()=>"bad");
+  vi.stubEnv("NODE_ENV","production");
+  try {
+    expect(await runConversationAuthorizedNlu({pool,conversationId,mode:"on",dataset:"synthetic",liveEnabled:true,scope,artifact,verifier,
+      fallback:()=>"rules",predict,accept:()=>true})).toBe("rules");
+    expect((await authorizeConversationTrainingExport(pool,conversationId,scope,verifier)).allowed).toBe(false);
+    expect(pool.query).not.toHaveBeenCalled();expect(verifier).not.toHaveBeenCalled();expect(predict).not.toHaveBeenCalled();
+  } finally {vi.unstubAllEnvs();}
+});

@@ -483,3 +483,13 @@ describe("M5 inference-time governance gate", () => {
     expect(JSON.stringify(observe.mock.calls)).not.toContain("secret-stack");
   });
 });
+
+it("generic M5 prediction and data authority are fixture-only until actual live owner proof", async () => {
+  const artifact=await makeArtifact(), verifier=vi.fn(async (req:MlConsentCheckRequest)=>allowDecision(req)),predict=vi.fn(()=>"bad");
+  vi.stubEnv("NODE_ENV","production");
+  try {
+    expect(await runAuthorizedModel({mode:"on",scope,dataset:"synthetic",liveEnabled:true,artifact,verifier,input:{},fallback:()=>"rules",predict,accept:()=>true})).toBe("rules");
+    expect((await authorizeTrainingExport(scope,verifier)).allowed).toBe(false);
+    expect(verifier).not.toHaveBeenCalled();expect(predict).not.toHaveBeenCalled();
+  } finally {vi.unstubAllEnvs();}
+});

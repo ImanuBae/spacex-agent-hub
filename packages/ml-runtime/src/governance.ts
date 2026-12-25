@@ -419,6 +419,8 @@ async function checkConsent(
   verifier: MlConsentVerifier | undefined,
   signal?: AbortSignal,
 ): Promise<MlConsentDecision> {
+  // No current owner-backed subject/cohort proof is available outside fixtures.
+  if (process.env.NODE_ENV !== "test") return deniedDecision(request, "IDENTITY_UNVERIFIED");
   if (!verifier) return deniedDecision(request, "CONSENT_SERVICE_UNAVAILABLE");
   try {
     const raw = await verifier(request, signal);
@@ -562,7 +564,7 @@ export async function runAuthorizedModel<Input, Weights, Output>(
   options: AuthorizedModelRun<Input, Weights, Output>,
 ): Promise<Output> {
   const mode = parseModelMode(options.mode);
-  if (mode === "off") return options.fallback();
+  if (mode === "off" || process.env.NODE_ENV !== "test") return options.fallback();
 
   const start = performance.now();
   const safeModelName = MODEL_NAMES.includes(options.scope?.modelKey)

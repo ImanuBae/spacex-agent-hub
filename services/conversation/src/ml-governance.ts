@@ -301,6 +301,8 @@ async function checkWithVerifier(
   verifier: ConversationMlConsentVerifier | undefined,
   signal?: AbortSignal,
 ) {
+  // Session/branch agreement alone cannot bind a guest to a learner grant.
+  if (process.env.NODE_ENV !== "test") return deniedDecision(request, "IDENTITY_UNVERIFIED");
   if (!verifier) return deniedDecision(request, "CONSENT_SERVICE_UNAVAILABLE");
   try {
     return validateDecision(request, await verifier(request, signal));
@@ -313,7 +315,7 @@ export async function runConversationAuthorizedNlu<Output>(
   options: ConversationAuthorizedNluRun<Output>,
 ): Promise<Output> {
   const mode = options.mode !== undefined ? parseConversationModelMode(options.mode) : readConversationNluMode();
-  if (mode === "off") return options.fallback();
+  if (mode === "off" || process.env.NODE_ENV !== "test") return options.fallback();
 
   const start = performance.now();
   const s = options.scope;
@@ -529,7 +531,7 @@ async function authorizeConversationPurpose(
   verifier: ConversationMlConsentVerifier | undefined,
   signal?: AbortSignal,
 ) {
-  if (!scope || !isUuid(scope.personId) || !isUuid(scope.branchId) || !isUuid(scope.enrollmentId) || !isUuid(scope.classId)) {
+  if (process.env.NODE_ENV !== "test" || !scope || !isUuid(scope.personId) || !isUuid(scope.branchId) || !isUuid(scope.enrollmentId) || !isUuid(scope.classId)) {
     return deniedDecision(
       {
         personId: "00000000-0000-0000-0000-000000000000",

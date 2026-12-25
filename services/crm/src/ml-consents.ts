@@ -72,11 +72,23 @@ export type MlConsentRouteHelpers = {
   people: (c: PoolClient, ids: string[], user: Principal, active?: boolean) => Promise<Row[]>;
 };
 
+export type MlConsentPolicy = Readonly<Pick<MlConsentScope,"modelKey"|"purpose"> & {
+  statementVersion: string; statementSha256: string;
+}>;
+// No approved legal policy or current subject/cohort authority was supplied.
+// Real policy registry is deliberately empty; only test fixtures may inject it.
+const approvedPolicies: readonly MlConsentPolicy[] = Object.freeze([]);
 export type MlConsentRouteConfig = {
+  testPolicyRegistry?: readonly MlConsentPolicy[];
   enrollmentUrl?: string;
   mlConsentSecret?: string;
 };
 
+function policyApproved(config: MlConsentRouteConfig, modelKey: MlConsentScope["modelKey"], purpose: MlConsentScope["purpose"], version: string, sha: string) {
+  const policies = process.env.NODE_ENV === "test" ? config.testPolicyRegistry ?? approvedPolicies : approvedPolicies;
+  const matches = policies.filter(p => p.modelKey === modelKey && p.purpose === purpose && p.statementVersion === version);
+  return matches.length === 1 && matches[0].statementSha256 === sha;
+}
 const Id = z.uuid();
 const conflict = (code: string, message: string) => new HttpError(409, code, message);
 const missing = () => new HttpError(404, "NOT_FOUND", "Không tìm thấy hồ sơ học viên CRM");
@@ -449,16 +461,6 @@ const StudentEnrollmentResponse = z.object({
   }),
 });
 
-const StaffEntitlementResponse = z.object({
-  data: z.object({
-    id: z.uuid(),
-    branchId: z.uuid(),
-    learnerId: z.uuid(),
-    state: z.string(),
-    classId: z.uuid().nullable(),
-  }),
-});
-
 async function fetchJson<T>(url: string, authorization: string, schema: z.ZodType<T>): Promise<T> {
   let response: globalThis.Response;
   try {
@@ -715,7 +717,7 @@ async function appendMlConsentRecord(
 
 export function registerMlConsentPublicAndInternalRoutes(
   app: Express,
-  pool: Pool,
+  _pool: Pool,
   auth: AuthConfig,
   config: MlConsentRouteConfig,
   helpers: MlConsentRouteHelpers,
@@ -724,39 +726,52 @@ export function registerMlConsentPublicAndInternalRoutes(
   app.post("/internal/crm/ml-consents/check", async (req, res) => {
     requireServiceSecret(config.mlConsentSecret, req.get("x-ml-consent-secret"));
     const input = MlConsentCheckInput.parse(req.body);
-    const { rows: [subject] } = await pool.query<MlConsentSubjectRow>(
-      "SELECT id, branch_id, kind, status, merged_into, version FROM crm_people WHERE id=$1",
-      [input.personId],
-    );
-    const { rows: [erasure] } = await pool.query<{ has_tombstone: boolean; has_active_lock: boolean }>(
-      `SELECT
-        EXISTS(SELECT 1 FROM crm_erasure_tombstones WHERE person_id=$1) AS has_tombstone,
-        EXISTS(SELECT 1 FROM crm_erasure_requests WHERE person_id=$1 AND status IN ('VERIFIED','PROCESSING')) AS has_active_lock`,
-      [input.personId],
-    );
-    const { rows: heads } = await pool.query<MlConsentLedgerRow>(
-      `SELECT * FROM crm_ml_consents
-       WHERE person_id=$1 AND branch_id=$2 AND enrollment_id=$3 AND class_id=$4 AND model_key=$5 AND purpose=$6
-       ORDER BY scope_seq DESC LIMIT 2`,
-      [
-        input.personId,
-        input.branchId,
-        input.enrollmentId,
-        input.classId,
-        input.modelKey,
-        input.purpose,
-      ],
-    );
-    const decision = evaluateMlConsentCheck(
-      subject,
-      {
-        hasTombstone: !!erasure?.has_tombstone,
-        hasActiveLock: !!erasure?.has_active_lock,
-      },
-      heads[0],
-      heads[1]?.head_digest ?? null,
-      input,
-    );
+    const decision = await helpers.transaction(async c => {
+      const { rows: [subject] } = await c.query<MlConsentSubjectRow>(
+        "SELECT id, branch_id, kind, status, merged_into, version FROM crm_people WHERE id=$1 FOR UPDATE",
+        [input.personId],
+      );
+      const { rows: [erasure] } = await c.query<{ has_tombstone: boolean; has_active_lock: boolean }>(
+        `SELECT
+          EXISTS(SELECT 1 FROM crm_erasure_tombstones WHERE person_id=$1) AS has_tombstone,
+          EXISTS(SELECT 1 FROM crm_erasure_requests WHERE person_id=$1 AND status IN ('VERIFIED','PROCESSING')) AS has_active_lock`,
+        [input.personId],
+      );
+      const { rows: heads } = await c.query<MlConsentLedgerRow>(
+        `SELECT * FROM crm_ml_consents
+         WHERE person_id=$1 AND branch_id=$2 AND enrollment_id=$3 AND class_id=$4 AND model_key=$5 AND purpose=$6
+         ORDER BY scope_seq DESC LIMIT 2`,
+        [
+          input.personId,
+          input.branchId,
+          input.enrollmentId,
+          input.classId,
+          input.modelKey,
+          input.purpose,
+        ],
+      );
+      const { rows: [clock] } = await c.query<{ checked_at: Date }>("SELECT clock_timestamp() AS checked_at");
+      const now = clock?.checked_at instanceof Date ? clock.checked_at.getTime() : NaN;
+      if (!Number.isFinite(now)) throw new HttpError(503,"CONSENT_CLOCK_UNAVAILABLE","Consent clock unavailable");
+      const evaluated = evaluateMlConsentCheck(
+        subject,
+        {
+          hasTombstone: !!erasure?.has_tombstone,
+          hasActiveLock: !!erasure?.has_active_lock,
+        },
+        heads[0],
+        heads[1]?.head_digest ?? null,
+        input,
+        now,
+      );
+      // The current live Identity mapping/version and Enrollment owner proof is
+      // absent. An inserted/restored grant must not bypass it or policy review.
+      if (evaluated.allowed && (process.env.NODE_ENV !== "test" ||
+        !policyApproved(config, input.modelKey, input.purpose, heads[0].statement_version, heads[0].statement_sha256))) {
+        return buildDenied(evaluated.scope, "NO_CONSENT", now);
+      }
+      return evaluated;
+    });
     res.set("cache-control", "no-store").json({ data: decision });
   });
 
@@ -828,6 +843,9 @@ export function registerMlConsentPublicAndInternalRoutes(
         throw forbidden("Bạn chỉ có thể quản lý quyền đồng ý ML cho chính mình");
       }
       if (input.action === "GRANT") {
+        if (process.env.NODE_ENV !== "test" || !policyApproved(config, input.modelKey, input.purpose, input.statementVersion, statementSha256(input.statementText))) {
+          throw forbidden("ML consent policy or current owner authority is unavailable");
+        }
         if (!config.enrollmentUrl) {
           throw new HttpError(503, "ENROLLMENT_UNAVAILABLE", "Chưa cấu hình dịch vụ xác minh đợt học");
         }
@@ -858,7 +876,7 @@ export function registerMlConsentPublicAndInternalRoutes(
 
 export function registerMlConsentStaffRoutes(
   app: Express,
-  config: MlConsentRouteConfig,
+  _config: MlConsentRouteConfig,
   helpers: MlConsentRouteHelpers,
 ) {
   // Mounted under /api/v1/crm after authenticate(auth) + allowRoles(center_director, branch_director, admissions).
@@ -884,7 +902,6 @@ export function registerMlConsentStaffRoutes(
     if (input.method !== "WRITTEN" && input.method !== "VERIFIED_REPRESENTATIVE") {
       throw forbidden("Nhân viên chỉ được ghi nhận phương thức WRITTEN hoặc VERIFIED_REPRESENTATIVE");
     }
-    const authHeader = req.get("authorization")!;
     const user = principal(res);
 
     const data = await helpers.transaction(async c => {
@@ -893,25 +910,8 @@ export function registerMlConsentStaffRoutes(
       if (person.kind !== "LEARNER") {
         throw conflict("SUBJECT_NOT_LEARNER", "Quyền đồng ý ML chỉ áp dụng cho hồ sơ học viên (LEARNER)");
       }
-      if (input.action === "GRANT") {
-        if (!config.enrollmentUrl) {
-          throw new HttpError(503, "ENROLLMENT_UNAVAILABLE", "Chưa cấu hình dịch vụ xác minh đợt học");
-        }
-        const entitlement = await fetchJson(
-          `${config.enrollmentUrl}/api/v1/enrollments/${input.enrollmentId}/entitlement`,
-          authHeader,
-          StaffEntitlementResponse,
-        );
-        if (
-          entitlement.data.id !== input.enrollmentId ||
-          entitlement.data.learnerId !== personId ||
-          entitlement.data.branchId !== person.branch_id ||
-          entitlement.data.classId !== input.classId ||
-          entitlement.data.state !== "ACTIVE"
-        ) {
-          throw conflict("COHORT_UNVERIFIED", "Đợt học không còn hiệu lực hoặc không khớp phạm vi học viên/lớp");
-        }
-      }
+      // Staff method strings are not verified written or representative evidence.
+      if (input.action === "GRANT") throw forbidden("Verified consent evidence is unavailable");
       return appendMlConsentRecord(c, req, res, helpers, {
         ...input,
         personId,

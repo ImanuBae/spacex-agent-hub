@@ -41,10 +41,10 @@ export function getCatalogMlGovernanceStatus(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   return {
-    "knowledge-tracing": { mode: readCatalogModelMode("knowledge-tracing", env), liveConsentAuthority: Boolean(env.CRM_URL && env.ML_CONSENT_SECRET) },
-    "duration-estimator": { mode: readCatalogModelMode("duration-estimator", env), liveConsentAuthority: Boolean(env.CRM_URL && env.ML_CONSENT_SECRET) },
-    "pace-reminder-bandit": { mode: readCatalogModelMode("pace-reminder-bandit", env), liveConsentAuthority: Boolean(env.CRM_URL && env.ML_CONSENT_SECRET) },
-    "course-ranker": { mode: readCatalogModelMode("course-ranker", env), liveConsentAuthority: Boolean(env.CRM_URL && env.ML_CONSENT_SECRET) },
+    "knowledge-tracing": { mode: process.env.NODE_ENV === "test" ? readCatalogModelMode("knowledge-tracing", env) : "off", liveConsentAuthority: false },
+    "duration-estimator": { mode: process.env.NODE_ENV === "test" ? readCatalogModelMode("duration-estimator", env) : "off", liveConsentAuthority: false },
+    "pace-reminder-bandit": { mode: process.env.NODE_ENV === "test" ? readCatalogModelMode("pace-reminder-bandit", env) : "off", liveConsentAuthority: false },
+    "course-ranker": { mode: process.env.NODE_ENV === "test" ? readCatalogModelMode("course-ranker", env) : "off", liveConsentAuthority: false },
   } as const;
 }
 
@@ -63,6 +63,8 @@ export async function resolveCatalogLearnerScope(
     nowMs?: number;
   },
 ): Promise<CatalogLearnerScopeResolution> {
+  // Cached account links and caller StudyGrant do not prove current owner scope.
+  if (process.env.NODE_ENV !== "test") return { ok: false, reason: "IDENTITY_UNVERIFIED" };
   const { accountId, grant, modelKey, nowMs = Date.now() } = params;
   if (!isUuid(accountId) || !(modelKey in CATALOG_MODEL_ENV_KEYS)) {
     return { ok: false, reason: "SCOPE_MISMATCH" };
@@ -143,7 +145,7 @@ export async function runCatalogAuthorizedModel<Input, Weights, Output>(
   options: CatalogAuthorizedModelRun<Input, Weights, Output>,
 ): Promise<Output> {
   const mode = options.mode !== undefined ? parseModelMode(options.mode) : readCatalogModelMode(options.modelKey);
-  if (mode === "off") return options.fallback();
+  if (mode === "off" || process.env.NODE_ENV !== "test") return options.fallback();
 
   let resolution: CatalogLearnerScopeResolution;
   try {
