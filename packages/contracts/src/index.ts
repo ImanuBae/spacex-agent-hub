@@ -18,3 +18,4 @@ export * from "./learning.js";
 export * from "./study.js";
 export * from "./insights.js";
 export * from "./ml-governance.js";
+export * from "./lesson-blocks.js";
