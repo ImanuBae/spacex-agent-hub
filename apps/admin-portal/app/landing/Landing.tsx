@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { ChatButton } from "../chat/ChatWidget";
 import { inter } from "../ui/fonts";
 import CourseCarousel, { FeaturedCourses, FeaturedShowcase } from "./CourseCarousel";
 import LearningOrbitMark from "./LearningOrbitMark";
@@ -63,14 +64,16 @@ export default function Landing() {
       </div>
       <RelayStream variant="cosmic" />
       <a className="skip-link" href="#main-content">Đến nội dung chính</a>
-      <header className="relay-shell relay-header">
-        <Brand showBadge />
-        <nav className="relay-nav" aria-label="Điều hướng chính">
-          <Link href="/khoa-hoc">Khóa học</Link>
-          <a href="#roadmap">Lộ trình</a>
-          <a href="#contact">Liên hệ</a>
-        </nav>
-        <PortalLink className="relay-button relay-secondary relay-student" portal="current" />
+      <header className="cosmic-header">
+        <div className="relay-shell relay-header">
+          <Brand showBadge />
+          <nav className="relay-nav" aria-label="Điều hướng chính">
+            <Link href="/" aria-current="page">Trang chủ</Link>
+            <Link href="/khoa-hoc">Khóa học</Link>
+            <Link href="/lien-he">Liên hệ</Link>
+          </nav>
+          <PortalLink className="relay-button relay-secondary relay-student" portal="current" />
+        </div>
       </header>
       <main className="relay-shell" id="main-content" tabIndex={-1}>
         <section className="relay-hero" aria-labelledby="relay-hero-title">
@@ -81,7 +84,13 @@ export default function Landing() {
             <p>Khám phá khóa học trực tuyến và tại TP.HCM. Xem lộ trình, học phí và nội dung từng khóa.</p>
             <div className="relay-actions">
               <Link className="relay-button relay-primary" href="/khoa-hoc">Xem khóa học</Link>
-              <a className="relay-button relay-secondary" href="#roadmap"><RelayIcon name="route" /> Lộ trình 3D</a>
+              <ChatButton className="relay-button relay-secondary cursor-pointer" aria-controls="consultation-chat">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.7-3.2A8.5 8.5 0 1 1 21 11.5Z" />
+                  <path d="M9 11.5h7" />
+                </svg>
+                Tư vấn
+              </ChatButton>
             </div>
             <span className="relay-label relay-muted">Trực tuyến &amp; TP.HCM · Có khóa dành cho người mới</span>
           </div>

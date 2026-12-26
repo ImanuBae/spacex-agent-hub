@@ -28,9 +28,14 @@ export default function ContactPage() {
           <h2 id="contact-chat-title">Chat với SpaceX Agent Hub</h2>
           <p>Chia sẻ mục tiêu học và khung giờ phù hợp để được tư vấn.</p>
           <BranchConsultation />
-          <a className="btn btn-outline" href={zaloContactUrl} target="_blank" rel="noopener noreferrer">
-            Nhắn qua Zalo <span aria-hidden="true">↗</span>
-          </a>
+          <div className="contact-channels">
+            <a className="btn btn-outline" href={zaloContactUrl} target="_blank" rel="noopener noreferrer">
+              Nhắn qua Zalo <span aria-hidden="true">↗</span>
+            </a>
+            <a className="btn btn-outline" href="https://m.me/1035296763009985" target="_blank" rel="noopener noreferrer">
+              Nhắn qua Messenger <span aria-hidden="true">↗</span>
+            </a>
+          </div>
           <details className="contact-zalo-qr">
             <summary>Xem mã QR Zalo</summary>
             <Image src="/zalo-contact-qr.png" width={208} height={208} alt="Mã QR liên hệ Zalo" unoptimized />

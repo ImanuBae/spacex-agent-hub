@@ -240,3 +240,4 @@
   .course-page .course-search { max-width: none; }
   .course-page .course-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.course-page.relay-lit { position: relative; isolation: isolate; }

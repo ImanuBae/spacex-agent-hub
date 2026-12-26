@@ -2,6 +2,7 @@ import { isOpenCourse, type PublicClass, type PublicOffer } from "@spacex/contra
 import Link from "next/link";
 import { connection } from "next/server";
 import { gatewayFetch } from "../../lib/server-session";
+import RelayStream from "../landing/RelayStream";
 import PublicHeader from "../ui/PublicHeader";
 import DemoCatalog from "./DemoCatalog";
 import OrbitArt from "../ui/OrbitArt";
@@ -40,7 +41,8 @@ export default async function CoursesView({ backdrop = false, registration = fal
   const unavailable = Object.values(classesByPackage).some(classes => classes === null);
   const defaultBranchId = Object.values(nextClasses).find(Boolean)?.branchId ?? process.env.CHAT_BRANCH_ID;
   return (
-    <div className="ascend public-page course-page">
+    <div className={`ascend public-page course-page${backdrop ? "" : " relay-lit"}`}>
+      {!backdrop && <RelayStream ambient />}
       {!backdrop && <a className="skip-link" href="#course-main">Đến nội dung chính</a>}
       <PublicHeader current="courses" backdrop={backdrop} />
       <Content id="course-main" tabIndex={-1}>

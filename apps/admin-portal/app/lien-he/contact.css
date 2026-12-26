@@ -45,6 +45,8 @@
 .contact-branch p { font-size: .875rem; }
 .contact-page .btn { min-height: 44px; }
 .contact-content .btn { margin-top: 18px; }
+.contact-channels { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.contact-channels .btn { margin-top: 0; }
 .contact-zalo-qr { margin-top: 14px; }
 .contact-zalo-qr summary {
   width: fit-content;
