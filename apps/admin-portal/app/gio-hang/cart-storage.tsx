@@ -26,8 +26,21 @@ function save(ids: string[]) {
   localStorage.setItem(storage, ids.join(","));
   window.dispatchEvent(new Event(storage));
 }
-export function AddOnlinePackage({ packageId }: { packageId: string }) {
+export function AddOnlinePackage({ packageId, compact = false }: { packageId: string; compact?: boolean }) {
   const ids = useCart();
+  if (compact) {
+    const added = ids.includes(packageId);
+    const full = ids.length >= OnlineCheckoutLimit;
+    const label = added ? "Đã thêm, xem giỏ hàng" : full ? "Giỏ hàng đã đầy" : "Thêm vào giỏ hàng";
+    const icon = <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 4H5l2.5 10.5h11L21 7H6" /><circle cx="9" cy="19" r="1.2" /><circle cx="18" cy="19" r="1.2" />
+      {added ? <path d="m11 10 2 2 4-4" /> : <path d="M14 8.5v5M11.5 11h5" />}
+    </svg>;
+    return added
+      ? <Link className="btn btn-outline course-cart-icon is-added" href="/gio-hang" aria-label={label} title={label}>{icon}</Link>
+      : <button className="btn btn-outline course-cart-icon" type="button" disabled={full} aria-label={label} title={label}
+          onClick={() => save([...ids, packageId])}>{icon}</button>;
+  }
   return ids.includes(packageId)
     ? <Link className="btn btn-outline" href="/gio-hang">Đã thêm · Xem giỏ hàng</Link>
     : <button className="btn btn-primary" type="button" disabled={ids.length >= OnlineCheckoutLimit}
