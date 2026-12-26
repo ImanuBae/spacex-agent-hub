@@ -1,3 +1,4 @@
+import type {ClassTarget} from "@spacex/contracts/dist/lesson-class-options.js";
 import { authorLessonViewV1Schema, compareLessonBlockKind, toStudentLessonView, type AuthorLessonBlockV1, type AuthorLessonViewV1, type LessonBaseRef } from '@spacex/contracts/dist/lesson-blocks.js';
 export const extensionKinds = ['simulation','questions','flashcards','practice'] as const;
 export type Kind = typeof extensionKinds[number];
@@ -40,7 +41,7 @@ function stable(value:unknown):string{
  if(Array.isArray(value))return '['+value.map(stable).join(',')+']';
  return '{'+Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>JSON.stringify(k)+':'+stable(v)).join(',')+'}';
 }
-export function actionGates(input:{draft:Draft;base:AuthorLessonViewV1;latest:Persisted|null;renderers:Availability;busy:boolean;manualReleaseAuthorized:boolean;activeReleaseId:string|null;reason:string;revokeReason:string}){
+export function actionGates(input:{draft:Draft;base:AuthorLessonViewV1;latest:Persisted|null;renderers:Availability;busy:boolean;manualReleaseAuthorized:boolean;classSelection?:ClassTarget|null;activeReleaseId:string|null;reason:string;revokeReason:string}){
  const {draft,base,latest,renderers,busy}=input;
  const valid=compose(base,draft.blocks)!==null;
  const available=draft.blocks.filter(b=>b.published).every(b=>renderers[b.kind]===true);
@@ -48,6 +49,9 @@ export function actionGates(input:{draft:Draft;base:AuthorLessonViewV1;latest:Pe
  const same=!!latest&&latest.revision===draft.expectedRevision&&stable(latest.blocks)===stable(draft.blocks)&&stable(latest.baseRef)===stable(base.baseRef);
  const fresh=stable(draft.expectedBaseRef)===stable(base.baseRef);
  const expectedCurrent=(latest?.revision??0)===draft.expectedRevision; const open=!busy&&!draft.conflict&&valid&&fresh&&expectedCurrent;
+ // Undefined means manual. A pending or failed class selection must never inherit manual access.
+ const target=input.classSelection;
+ const allowed=target===undefined?input.manualReleaseAuthorized===true:!!target&&target.activeReleaseId===input.activeReleaseId;
  const reason=input.reason.trim(), revoke=input.revokeReason.trim();
- return {save:open,publish:open&&same&&latest?.state==='draft'&&available&&published,release:open&&same&&latest?.state==='published'&&available&&published&&draft.blocks.every(b=>b.published)&&input.manualReleaseAuthorized===true&&reason.length>0&&reason.length<=500&&(input.activeReleaseId===null|| (revoke.length>0&&revoke.length<=500)),preview:valid&&available};
+ return {save:open,publish:open&&same&&latest?.state==='draft'&&available&&published,release:open&&same&&latest?.state==='published'&&available&&published&&draft.blocks.every(b=>b.published)&&allowed&&reason.length>0&&reason.length<=500&&(input.activeReleaseId===null|| (revoke.length>0&&revoke.length<=500)),preview:valid&&available};
 }

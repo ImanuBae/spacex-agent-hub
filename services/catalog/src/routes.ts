@@ -9,6 +9,7 @@ import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
 import { registerLessonStudentRead } from "./lesson-student-read.js";
 import { registerLessonEditionAdminRoutes } from "./lesson-edition-admin-routes.js";
+import { classReleaseConfig } from "./lesson-class-release.js";
 import { parseAdminPilot } from "./lesson-admin-pilot.js";
 import { effectiveOffer, publicOfferColumns } from "./public-offers.js";
 import type { OfferRanker } from "./offer-ranker.js";
@@ -63,7 +64,8 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         seatSecret: process.env.LESSON_SEAT_SECRET, manualGrants: process.env.STUDENT_COURSE_GRANTS,
     });
     const adminPilot = parseAdminPilot(process.env);
-    if (adminPilot) registerLessonEditionAdminRoutes(app, { enabled: true, auth: config, pool, portalOrigin: process.env.PORTAL_ORIGIN, pilot: adminPilot });
+    if (adminPilot) registerLessonEditionAdminRoutes(app, { enabled: true, auth: config, pool, portalOrigin: process.env.PORTAL_ORIGIN, pilot: adminPilot,
+        classRelease: classReleaseConfig(process.env, adminPilot.codes, classUrl, [config.secret, classEligibilitySecret]) });
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);

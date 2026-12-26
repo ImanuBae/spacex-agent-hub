@@ -4,7 +4,7 @@ import {LessonEditionFields} from '../app/dashboard/courses/LessonEditionFields'
 import { describe,it,expect } from 'vitest';
 import { createLessonBase } from '@spacex/contracts/dist/lesson-base.server.js';
 import { studentLessons } from '@spacex/contracts/dist/lesson-source.js';
-import { addBlock,compose,preview,actionGates,createDraft,preserveConflict,replaceBlock,type Block,type Draft,type Persisted } from '../app/dashboard/courses/lessonEditionHelpers';
+import { addBlock,compose,preview,actionGates,createDraft,preserveConflict,replaceBlock,type Block,type Persisted } from '../app/dashboard/courses/lessonEditionHelpers';
 let n=0;const id=()=> '00000000-0000-4000-8000-'+(++n).toString(16).padStart(12,'0');
 const base=createLessonBase('DEMO-PYTHON',studentLessons('DEMO-PYTHON')!.lessons[0]!,{source:'legacy'}).baseSnapshot;
 const all={simulation:true,questions:true,flashcards:true,practice:true};
@@ -55,4 +55,13 @@ describe('controlled markup guard',()=>{
   expect(html).toContain('Bản chỉnh sửa của bạn vẫn được giữ nguyên');
   expect(html).toContain('Tải lại bản máy chủ');
  });
+});
+it("an unresolved class cannot inherit manual permission, replacement uses its own slot",()=>{
+ const p=setup("published");
+ const selected={classId:id(),version:2,code:"A",name:"Alpha",status:"OPEN" as const,activeReleaseId:id(),activeRevision:1};
+ expect(actionGates({...p,classSelection:null}).release).toBe(false);
+ expect(actionGates({...p,classSelection:selected}).release).toBe(false);
+ const resolved={...p,manualReleaseAuthorized:false,classSelection:selected,activeReleaseId:selected.activeReleaseId};
+ expect(actionGates(resolved).release).toBe(false);
+ expect(actionGates({...resolved,revokeReason:"replace"}).release).toBe(true);
 });

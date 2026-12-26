@@ -335,7 +335,7 @@ describe('registerLessonEditionAdminRoutes', () => {
     expect(h.query.mock.calls.some(([sql]) => sql.startsWith('INSERT INTO lesson_releases'))).toBe(false);
   });
 
-  it('denies release with no policy and blocks every class run with no immutable authority', async () => {
+  it('denies manual release without policy, and rejects caller-supplied run or unconfigured class authority', async () => {
     const respond = () => [published];
     const h = await startHarness({ respond });
     expect((await h.call('POST', '/releases', release)).response.status).toBe(422);
@@ -343,12 +343,10 @@ describe('registerLessonEditionAdminRoutes', () => {
     const result = await pilot.call('POST', '/releases', {
       ...release, target: { scope: 'class', classId: CLASS_ID, runKey: 'v4' },
     });
-    expect(result.response.status).toBe(422);
-    expect(result.json).toMatchObject({ error: { code: 'UNAUTHORIZED_TARGET' } });
-    for (const fixture of [h, pilot]) {
-      expect(fixture.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
-      expect(fixture.query.mock.calls.some(([sql]) => sql.includes('INSERT'))).toBe(false);
-    }
+    expect(result.response.status).toBe(400);
+    expect((await pilot.call('POST','/releases',{...release,target:{scope:'class',classId:CLASS_ID,expectedClassVersion:1}})).response.status).toBe(403);
+    expect(pilot.connect).not.toHaveBeenCalled();
+    expect(h.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
   });
 
   it('permits a policy-approved manual release then revokes by exact lesson and withdraws', async () => {
@@ -368,7 +366,7 @@ describe('registerLessonEditionAdminRoutes', () => {
       courseId: COURSE_ID, courseCode: 'DEMO-PYTHON', lessonKey: LESSON_SLUG, actorId: ACTOR_B,
     });
     const revoke = await h.call('POST', '/releases/' + RELEASE_ID + '/revoke', { reason: 'Close' });
-    expect(revoke.json).toMatchObject({ data: { id: RELEASE_ID, revokedBy: ACTOR_A } });
+    expect(revoke.json).toMatchObject({ data: { id: RELEASE_ID, scope: "manual" } });
     expect(h.query.mock.calls.at(-2)?.[1]).toEqual([RELEASE_ID, COURSE_ID, ACTOR_A, 'Close', LESSON_SLUG]);
     const withdrawn = await h.call('POST', '/2/withdraw', { reason: 'Archive' });
     expect(withdrawn.json).toMatchObject({ data: { state: 'withdrawn' } });
@@ -418,4 +416,16 @@ describe("runtime pilot gate",()=>{
   expect(ok.response.status).toBe(200);
   expect(ok.json).toMatchObject({data:{courseId:COURSE_ID,lessons:[{id:"lists"},{id:"loops"},{id:"csv"}],renderers,manualReleaseAuthorized:false}});
  });
+});
+it("requires a direct director, exact origin, strict GETs and class pilot before discovery", async()=>{
+  const h=await startHarness();
+  const path="/class-options?page=1";
+  expect((await h.call("GET",path,undefined,await h.as("teacher"))).response.status).toBe(403);
+  expect((await h.call("GET",path,undefined,{...h.headers,origin:"https://wrong.test"})).response.status).toBe(403);
+  expect((await h.call("GET",path)).response.status).toBe(403);
+  for (const suffix of [path+"&runKey=x","/class-options?page=0","/class-target?classId="+CLASS_ID+"&expectedClassVersion=1&packageId="+CLASS_ID])
+    expect((await h.call("GET",suffix)).response.status).toBe(400);
+  expect(h.connect).not.toHaveBeenCalled();
+  const delegated=await startHarness({delegated:true});
+  expect((await delegated.call("GET",path)).response.status).toBe(403);
 });

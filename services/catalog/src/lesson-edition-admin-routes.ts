@@ -9,12 +9,14 @@ import {
 import type { Pool } from 'pg';
 import { canPublishBlocks, manualReleaseAllowed, pilotLessonOptions, type AdminPilot } from './lesson-admin-pilot.js';
 import { z } from 'zod';
-import { allowRoles, authenticate, principal, type AuthConfig } from '@spacex/auth';
+import { classPage, releaseSelector } from "@spacex/contracts/dist/lesson-class-options.js";
+import { classReleaseOwner, type ClassReleaseConfig } from "./lesson-class-release.js";
+import { bearer, allowRoles, authenticate, principal, type AuthConfig } from '@spacex/auth';
 import { authorLessonBlockV1Schema, lessonBaseRefSchema, LEGACY_LESSON_SLUGS } from '@spacex/contracts';
 import { HttpError } from '@spacex/http';
 import {
   createLessonEditionsService,
-  LessonEditionError,
+  LessonEditionError, type LessonReleaseRecord,
 } from './lesson-editions.js';
 import {
   createAuthoritativeBaseResolver, createReleaseTargetAuthorizer, type ManualReleasePolicy,
@@ -24,7 +26,7 @@ export const LESSON_EDITION_ADMIN_BASE_PATH =
   '/api/v1/courses/:courseId/lessons/:lessonKey/editions' as const;
 
 export interface LessonEditionAdminRoutesDeps {
-  /** Server configuration only. No runtime registration or enablement in P2b. */
+  classRelease?: ClassReleaseConfig;
   enabled?: boolean;
   auth?: AuthConfig;
   pool?: Pool;
@@ -40,7 +42,6 @@ const positiveRevisionSchema = z.number().int().min(1).max(2_147_483_647);
 const revisionParamSchema = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(positiveRevisionSchema);
 const expectedRevisionSchema = z.number().int().min(0).max(2_147_483_646);
 const reasonSchema = z.string().trim().min(1).max(500);
-const RUN_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 const booleanQuerySchema = z
   .enum(['true', 'false'])
@@ -73,20 +74,14 @@ const withdrawBodySchema = z.strictObject({
   reason: reasonSchema,
 });
 
-const manualTargetSchema = z.strictObject({
-  scope: z.literal('manual'),
-});
+const classVersion = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(positiveRevisionSchema);
+const classOptionQuery = z.strictObject({page:classVersion.pipe(classPage)});
+const classTargetQuery = z.strictObject({classId:uuidSchema, expectedClassVersion:classVersion});
 
-const classTargetSchema = z.strictObject({
-  scope: z.literal('class'),
-  classId: uuidSchema,
-  runKey: z.string().regex(RUN_KEY_RE),
-});
-
-const releaseTargetSchema = z.discriminatedUnion('scope', [
-  manualTargetSchema,
-  classTargetSchema,
-]);
+function publicRelease(row:LessonReleaseRecord) {
+  const {id,courseId,lessonKey,revision,scope,classId,startsAt,endsAt,revokedAt}=row;
+  return {id,courseId,lessonKey,revision,scope,classId,startsAt,endsAt,revokedAt};
+}
 
 const isoUtcDateOrNullSchema = z.iso.datetime({ offset: false, local: false })
   .refine(value => /T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value))
@@ -95,7 +90,7 @@ const isoUtcDateOrNullSchema = z.iso.datetime({ offset: false, local: false })
 const releaseBodySchema = z.strictObject({
   revision: positiveRevisionSchema,
   expectedReleaseId: uuidSchema.nullable(),
-  target: releaseTargetSchema,
+  target: releaseSelector,
   reason: reasonSchema,
   revokeReason: reasonSchema.optional(),
   endsAt: isoUtcDateOrNullSchema.optional(),
@@ -200,7 +195,6 @@ export function registerLessonEditionAdminRoutes(
   });
 
   // Match Portal checkOrigin against a configured origin, never Host or forwarded headers.
-  // The current BFF does not forward Origin. Writes stay closed until that integration is verified.
   const expected = portalOrigin && URL.parse(portalOrigin);
   const requireWriteOrigin: RequestHandler = (req, _res, next) => {
     if (!expected || !['https:', 'http:'].includes(expected.protocol) || expected.origin !== portalOrigin ||
@@ -211,10 +205,30 @@ export function registerLessonEditionAdminRoutes(
   };
   const resolveBase = createAuthoritativeBaseResolver();
   const authorizeReleaseTarget = createReleaseTargetAuthorizer({ manualPolicy: pilot ? (client, input) => manualReleaseAllowed(client, pilot, input.courseId, input.courseCode) : manualPolicy });
-  const serviceFor = (res: Response) => createLessonEditionsService({
-    actorId: principal(res).sub, pool, resolveBase, authorizeReleaseTarget,
+  const serviceFor = (res: Response, authorize = authorizeReleaseTarget) => createLessonEditionsService({
+    actorId: principal(res).sub, pool, resolveBase, authorizeReleaseTarget: authorize,
     ...(pilot ? { authorizeCourse: (code: string) => pilot.codes.includes(code), canPublishBlocks: (blocks: readonly import("@spacex/contracts").AuthorLessonBlockV1[]) => canPublishBlocks(pilot, blocks) } : {}),
   });
+
+  const classOwner = (req: Request) => {
+    const {courseId,lessonKey}=parseCourseAndLessonParams(req);
+    const config = deps.classRelease;
+    if (!pilot || !config || !config.codes.every(code => pilot.codes.includes(code)))
+      throw new HttpError(403, "CLASS_RELEASE_DENIED", "Class release not allowed");
+    return classReleaseOwner(pool, config, courseId, lessonKey, bearer(req.get("authorization")));
+  };
+  router.get('/class-options',requireWriteOrigin,asyncHandler(async(req,res)=>{
+    const query=classOptionQuery.safeParse(req.query);
+    if(!query.success||req.body!==undefined)throw badRequest();
+    const owner=await classOwner(req);
+    res.json({data:await owner.options(query.data.page)});
+  }));
+  router.get('/class-target',requireWriteOrigin,asyncHandler(async(req,res)=>{
+    const query=classTargetQuery.safeParse(req.query);
+    if(!query.success||req.body!==undefined)throw badRequest();
+    const owner=await classOwner(req);
+    res.json({data:await owner.selected({scope:"class", ...query.data})});
+  }));
 
   router.get('/', asyncHandler(async (req, res) => {
     const scope = parseCourseAndLessonParams(req);
@@ -225,7 +239,7 @@ export function registerLessonEditionAdminRoutes(
       ...scope, limit: query.limit ?? 10, includeWithdrawn: query.includeWithdrawn ?? false,
       includeRevoked: query.includeRevoked ?? false, revision: query.revision,
     });
-    res.status(200).json({ data });
+    res.status(200).json({ data: {...data, releases:data.releases.map(publicRelease)} });
   }));
 
   router.put(
@@ -302,13 +316,16 @@ export function registerLessonEditionAdminRoutes(
       assertEmptyQuery(req);
       const body = parseBody(req, releaseBodySchema);
 
-      const service = serviceFor(res);
+      const target = body.target.scope === "class"
+        ? await (await classOwner(req)).preflight(body.target)
+        : { requested: body.target, authorize: authorizeReleaseTarget };
+      const service = serviceFor(res, target.authorize);
       const result = await service.releaseEdition({
         courseId,
         lessonKey,
         revision: body.revision,
         expectedReleaseId: body.expectedReleaseId,
-        target: body.target,
+        target: target.requested,
         reason: body.reason,
         ...(body.revokeReason !== undefined
           ? { revokeReason: body.revokeReason }
@@ -316,7 +333,7 @@ export function registerLessonEditionAdminRoutes(
         ...(body.endsAt !== undefined ? { endsAt: body.endsAt } : {}),
       });
 
-      res.status(201).json({ data: result });
+      res.status(201).json({ data: publicRelease(result) });
     }),
   );
 
@@ -341,7 +358,7 @@ export function registerLessonEditionAdminRoutes(
         reason: body.reason,
       });
 
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: publicRelease(result) });
     }),
   );
 
@@ -363,7 +380,7 @@ export function registerLessonEditionAdminRoutes(
       try {
         const data=await pilotLessonOptions(client,pilot,id);
         if(!data)throw new HttpError(404,"NOT_FOUND","Not found");
-        res.json({data});
+        res.json({data:{...data,classReleaseAuthorized:deps.classRelease?.codes.includes(data.courseCode)===true}});
       } finally {client.release();}
     }));
     app.use("/api/v1/courses/:courseId/lesson-edition-options", options);

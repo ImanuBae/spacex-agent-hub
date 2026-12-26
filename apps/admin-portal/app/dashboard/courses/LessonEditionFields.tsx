@@ -1,5 +1,6 @@
 "use client";
-import { useId, useState } from 'react';
+import type {ClassOptions,ClassTarget,ReleaseSelector} from "@spacex/contracts/dist/lesson-class-options.js";
+import { useEffect, useId, useRef, useState } from 'react';
 import { APPROVED_SQL_DATASETS, APPROVED_SQL_DATASET_IDS, APPROVED_PRACTICE_DATASETS_BY_ENGINE, PRACTICE_ENGINES, type AuthorLessonViewV1, type LessonBaseRef } from '@spacex/contracts/dist/lesson-blocks.js';
 import { addBlock, extensionKinds, replaceBlock, actionGates, preview, type Block, type Draft, type Availability, type Persisted, type Kind } from './lessonEditionHelpers';
 const labels:Record<Kind,string>={simulation:'Mô phỏng',questions:'Câu hỏi',flashcards:'Thẻ ghi nhớ',practice:'Thực hành'};
@@ -8,9 +9,10 @@ function Text({label,value,set,area=false}:{label:string;value:string;set:(v:str
 export type AdminEditionProps={
  base:AuthorLessonViewV1; draft:Draft; latest:Persisted|null; renderers:Availability; busy:boolean;
  manualReleaseAuthorized:boolean; activeReleaseId:string|null;
+ classes?:{options:(page:number)=>Promise<ClassOptions>; target:(id:string,version:number)=>Promise<ClassTarget>};
  onChange:(draft:Draft)=>void; onSave:(body:{expectedRevision:number;expectedBaseRef:LessonBaseRef;blocks:readonly Block[]})=>void;
  onPublish:(body:{draftRevision:number;expectedRevision:number})=>void;
- onRelease:(body:{revision:number;expectedReleaseId:string|null;target:{scope:'manual'};reason:string;revokeReason?:string})=>void;
+ onRelease:(body:{revision:number;expectedReleaseId:string|null;target:ReleaseSelector;reason:string;revokeReason?:string})=>void;
  onReloadConflict:()=>void;
 };
 export function LessonEditionFields(props:AdminEditionProps){
@@ -19,7 +21,53 @@ export function LessonEditionFields(props:AdminEditionProps){
  const [reason,setReason]=useState(''),[revokeReason,setRevoke]=useState('');
  const [invalidRows,setInvalidRows]=useState<Record<string,boolean>>({});
  const [showPreview,setPreview]=useState(false);
- const gates=actionGates({...props,reason,revokeReason});
+ const [byClass,setByClass]=useState(false);
+ const [list,setList]=useState<ClassOptions>(),[selected,setSelected]=useState("");
+ const [current,setCurrent]=useState<ClassTarget>(),[notice,setNotice]=useState("");
+ const fence=useRef(0);
+ useEffect(()=>()=>{fence.current+=1;},[]);
+ useEffect(()=>{
+   if(!current)return;
+   const timer=window.setTimeout(()=>{setCurrent(undefined);setNotice("Hãy xác minh lại lớp trước khi phát hành.");},60000);
+   return ()=>window.clearTimeout(timer);
+ },[current]);
+ const activeReleaseId=byClass?current?.activeReleaseId??null:props.activeReleaseId;
+ const gates=actionGates({...props,activeReleaseId,classSelection:byClass?current??null:undefined,reason,revokeReason});
+ function resetTarget(id=""){
+   setSelected(id);setCurrent(undefined);setReason("");setRevoke("");setNotice("");
+   return ++fence.current;
+ }
+ async function loadPage(page:number){
+   const ticket=resetTarget();setList(undefined);
+   if(!props.classes)return;
+   setNotice("Đang tải danh sách lớp…");
+   try{
+     const rows=await props.classes.options(page);
+     if(ticket!==fence.current)return;
+     if(rows.page!==page)throw Error();
+     setList(rows);setNotice(rows.items.length?"":"Trang này không có lớp đủ điều kiện.");
+   }catch{if(ticket===fence.current)setNotice("Chưa tải được danh sách lớp. Hãy thử lại.");}
+ }
+ async function choose(id:string){
+   const ticket=resetTarget(id);
+   const entry=list?.items.find(item=>item.id===id);
+   if(!entry||!props.classes)return;
+   setNotice("Đang xác minh lớp và đợt học…");
+   try{
+     const item=await props.classes.target(id,entry.version);
+     if(ticket!==fence.current)return;
+     if(item.classId!==entry.id||item.version!==entry.version||item.code!==entry.code||item.name!==entry.name||item.status!==entry.status)throw Error();
+     setCurrent(item);setNotice("");
+   }catch{if(ticket===fence.current)setNotice("Không thể xác minh lớp. Hãy tải lại danh sách.");}
+ }
+ function release(){
+   if(!latest||!gates.release||invalid||(byClass&&(!current||!props.classes)))return;
+   const target:ReleaseSelector=byClass&&current?{scope:"class",classId:current.classId,expectedClassVersion:current.version}:{scope:"manual"};
+   if(byClass&&!window.confirm("Phát hành phiên bản "+latest.revision+" cho lớp "+current!.code+" · "+current!.name+"?"))return;
+   props.onRelease({revision:latest.revision,expectedReleaseId:activeReleaseId,target,reason:reason.trim(),
+     ...(activeReleaseId!==null?{revokeReason:revokeReason.trim()}:{})});
+   if(byClass)resetTarget();
+ }
  const invalid=draft.blocks.some(b=>invalidRows[b.id]);
  const projected=!invalid&&gates.preview&&showPreview?preview(base,draft.blocks):null;
  const edit=(replacement:Block)=>onChange({...draft,blocks:replaceBlock(draft.blocks,replacement)});
@@ -46,9 +94,24 @@ export function LessonEditionFields(props:AdminEditionProps){
  <button type="button" disabled={!gates.save||invalid} onClick={()=>props.onSave({expectedRevision:draft.expectedRevision,expectedBaseRef:draft.expectedBaseRef,blocks:draft.blocks})}>Lưu bản nháp</button>
  <button type="button" className="primary" disabled={!gates.publish||invalid} onClick={()=>props.onPublish({draftRevision:latest!.revision,expectedRevision:latest!.revision})}>Xuất bản</button>
  </div>
- <Text label="Lý do phát hành" value={reason} set={setReason}/>{props.activeReleaseId!==null&&<Text label="Lý do thu hồi bản đang phát hành" value={revokeReason} set={setRevoke}/>}
- <button type="button" disabled={!gates.release||invalid} onClick={()=>props.onRelease({revision:latest!.revision,expectedReleaseId:props.activeReleaseId,target:{scope:'manual'},reason:reason.trim(),...(props.activeReleaseId!==null?{revokeReason:revokeReason.trim()}:{})})}>Phát hành thủ công</button>
- <p className="muted">Không có phát hành theo lớp trong phần này.</p>
+ {props.classes&&<Field label="Phạm vi phát hành"><select value={byClass?"class":"manual"} onChange={e=>{
+    const next=e.target.value==="class";setByClass(next);if(next)void loadPage(1);else resetTarget();
+ }}><option value="manual">Thủ công</option><option value="class">Theo lớp</option></select></Field>}
+ {byClass&&<>
+   <Field label="Lớp nhận bài"><select disabled={!list} value={selected} onChange={e=>void choose(e.target.value)}>
+     <option value="">Chọn lớp</option>
+     {list?.items.map(item=><option key={item.id} value={item.id}>{item.code} · {item.name} · {item.status==="OPEN"?"Đang mở":"Đang học"}</option>)}
+   </select></Field>
+   <div className="ops-actions">
+     {list&&list.page>1&&<button type="button" onClick={()=>void loadPage(list.page-1)}>Trang trước</button>}
+     {list?.hasMore&&<button type="button" onClick={()=>void loadPage(list.page+1)}>Trang sau</button>}
+     <button type="button" onClick={()=>void loadPage(list?.page??1)}>Tải lại danh sách lớp</button>
+   </div>
+   {notice&&<p role="status">{notice}</p>}
+   {current&&<p role="status">{current.code} · {current.name} · {current.activeRevision?"Bản chưa thu hồi "+current.activeRevision:"Chưa có bản phát hành cho đợt này"}</p>}
+ </>}
+ <Text label="Lý do phát hành" value={reason} set={setReason}/>{activeReleaseId!==null&&<Text label="Lý do thu hồi bản đang phát hành" value={revokeReason} set={setRevoke}/>}
+ <button type="button" disabled={!gates.release||invalid} onClick={release}>{byClass?"Phát hành cho lớp":"Phát hành thủ công"}</button>
  <button type="button" disabled={!gates.preview||invalid} onClick={()=>setPreview(v=>!v)}>Xem trước dữ liệu học viên</button>
  {projected&&<details open><summary>Xem trước dữ liệu, chưa phải màn học thực tế</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(projected,null,2)}</pre></details>}
  </fieldset></section>;
