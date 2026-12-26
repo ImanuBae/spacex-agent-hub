@@ -1,6 +1,6 @@
 import { missingGoal, type AdvisorNlu, type PublicCatalogNluBeta } from "./advisor-nlu.js";
 import { careerAnswer, compareDirections, resolveTrack, webSpecialty } from "./career-advice.js";
-import { fold, interpret, practice, profile, social, type Turn } from "./learner.js";
+import { explicitStudyTopic, fold, interpret, practice, profile, social, type Turn } from "./learner.js";
 import { z } from "zod";
 import { isOpenCourse, PublicOfferSearchResults, type ChatSources, type PublicClass } from "@spacex/contracts";
 
@@ -128,6 +128,11 @@ export async function advise(
   if (smallTalk === "brief") return say("Được, mình sẽ đi thẳng vào phần bạn muốn tìm hiểu. Bạn muốn làm rõ điểm nào?");
   if (smallTalk === "thanks") return say("Rất vui vì giúp được bạn. Chúc bạn học tốt nhé!");
   const p = profile(turns);
+  // A broad outcome is not a Catalog keyword or a promise of earnings.
+  if (/\b(?:toi|minh|em) (?:muon|can) (?:lam giau|giau|kiem tien|tang thu nhap)\b/.test(q) &&
+      !/\b(?:khong|ko|dung|chua|neu|gia su|hoc|khoa)\b|["“”]/.test(q))
+    return say("Mình có thể giúp bạn chọn kỹ năng để tạo thêm cơ hội việc làm hoặc kinh doanh, nhưng không có khóa học nào bảo đảm làm giàu. Bạn đang học hoặc làm lĩnh vực gì, và muốn đi làm, nhận dự án hay tự kinh doanh?");
+
   if (p.interest && p.interestBlocked)
     return say("Mình chưa rõ bạn muốn tìm hiểu hướng nào. Bạn có thể nêu một hoạt động mình thực sự muốn thử hoặc một kỹ năng muốn học không?");
   if (p.action === "askFrequency") return say("Mỗi tuần bạn dự định học mấy buổi?");
@@ -466,6 +471,16 @@ export async function advise(
     if (selected.length >= limit) break;
   }
   if (!selected.length) {
+    // Valid learning goals remain understood even when no qualifying course is published.
+    if (!notes.size && !ref && !p.refused.size && p.intent !== "compare") {
+      if (/^(?:an ninh mang|an toan thong tin|cybersecurity)$/.test(p.goal))
+        return say("Mình hiểu bạn đang quan tâm đến an ninh mạng. Chưa tìm thấy khóa khớp hướng này và các điều kiện hiện tại trong danh mục. Về hướng tự học, bạn có thể củng cố mạng máy tính, Linux và lập trình, rồi luyện phòng thủ trong môi trường được phép. Đây là gợi ý nền tảng, không phải đề cương khóa đang mở. Bạn đang ở mức nào và muốn theo bảo mật ứng dụng hay vận hành an toàn hệ thống?");
+      if (p.goal === "rust")
+        return say("Bạn muốn học Rust" + (/\bcap toc\b/.test(q) ? " cấp tốc" : "") + ". Chưa tìm thấy khóa Rust đáp ứng các điều kiện hiện tại trong danh mục. Nếu tự học, hãy bắt đầu với cú pháp, ownership và borrowing rồi làm một chương trình dòng lệnh nhỏ. Đây là gợi ý tự luyện; mình chưa thể xác nhận thời gian hoàn thành. Bạn đã biết ngôn ngữ nào và cần dùng Rust vào việc gì, trong bao lâu?");
+      if (explicitStudyTopic(latest) === p.goal)
+        return say("Mình hiểu bạn muốn học kỹ năng vừa nêu, nhưng chưa tìm thấy khóa khớp với các điều kiện hiện tại trong danh mục. Bạn đã có nền tảng gì và muốn ứng dụng kỹ năng này vào việc gì? Nếu cần học gấp, bạn cho mình biết thời hạn để cân nhắc phạm vi phù hợp.");
+    }
+
     if (specialty && !notes.size && !budget && !p.language && !p.mode)
       return say(specialty.work + "\n\nMình chưa tìm được khóa phù hợp với điều kiện của bạn. Bạn muốn thử tự " + specialty.project + " không?");
     if (!notes.size && !budget && !p.plan && !p.refused.size && !p.mode && !ref && !p.alternatives && !p.guidance)

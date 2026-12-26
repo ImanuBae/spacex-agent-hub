@@ -208,6 +208,20 @@ export function social(q: string) {
   return "";
 }
 
+// Only explicit learning requests may replace a prior topic. Background is not mastery.
+export function explicitStudyTopic(text: string): string | undefined {
+  const q = fold(text).replace(/\s+/g, " ");
+  // A final "không?" is a question particle, not revocation of the topic.
+  const assertion = q.replace(/\bkhong[?.!]*$/, "").trim();
+  if (/\b(?:khong|ko|chua|dung|neu|gia su|hay|hoac|so sanh|nhung)\b|["“”]/.test(assertion)) return;
+  const match = /^(?:(?:toi|minh|em) )?(?:(?:muon|can|dinh) hoc|(?:dang )?hoc) (.+)$/.exec(q);
+  if (!match || !/\b(?:cap toc|recommend|goi y|thi co|thi sao|phu hop)\b/.test(q)) return;
+  const topic = match[1]
+    .replace(/\s+(?:cap toc|recommend|goi y|thi|co (?:khoa|cai)|phu hop|trong|ngan sach)\b.*$/, "")
+    .replace(/[?.!]+$/, "").trim();
+  if (topic && topic.length <= 80 && !/\b(?:va|de|nhung|muon|khong)\b|[,;:]/.test(topic)) return topic;
+}
+
 export function profile(turns: Turn[]) {
   let action = "",
     goal = "",
@@ -548,6 +562,11 @@ export function profile(turns: Turn[]) {
     const compound = /\S+ \S+ va \S+ \S+/.test(next);
     if (comparison || topics.length > 1 || /hoc ca /.test(q) || (!career && !roadmap && !compound))
       next = next.replace(/ (?:va|hay) /g, ",");
+    const directStudyTopic = !context ? explicitStudyTopic(turn.text) : undefined;
+    if (directStudyTopic) {
+      next = directStudyTopic;
+      if (/^(?:toi|minh|em) (?:dang )?hoc /.test(fold(turn.text))) background = directStudyTopic;
+    }
     if (context) next = context[1];
     const quickIncome = /\b(?:(?:lam )?giau|kiem tien) (?:that )?nhanh\b/.exec(q);
     if (
@@ -578,7 +597,7 @@ export function profile(turns: Turn[]) {
       continue;
     }
     const explicitGoal =
-      guidance !== "" || /\b(?:muon (?:hoc|lam)|tro thanh|lo trinh|chuyen sang|doi sang|tim khoa)\b/.test(q);
+      !!directStudyTopic || guidance !== "" || /\b(?:muon (?:hoc|lam)|tro thanh|lo trinh|chuyen sang|doi sang|tim khoa)\b/.test(q);
     if (goal && /^(?:sau hon|chuyen sau hon)$/.test(next)) {
       next = "";
       level = "Nâng cao";
