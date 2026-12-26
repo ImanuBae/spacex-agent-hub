@@ -1,4 +1,5 @@
-// Offline parity for exactly the synthetic nlu-1a-v3 JSON format, not a runtime policy.
+// v3 uses NB with a greedy/Viterbi switch. v4 uses normalized SVM margins and a CRF.
+export const NLU_V04_SCHEMA = "nlu-svm-crf-v4";
 export const NLU_V03_SCHEMA = "nlu-1a-v3";
 export const NLU_V03_MAX_BYTES = 2 * 1024 * 1024;
 const INTENTS = ["adjust","career","clarify","compare","detail","handoff","out_of_scope","roadmap","schedule","search","social"] as const;
@@ -14,7 +15,7 @@ const TAGS: Tag[] = [...SLOTS.map(s => `B-${s}` as const), ...SLOTS.map(s => `I-
 export type NluV03Score = Readonly<{
   intent: Intent;
   rawIntent: Intent;
-  // Confidence belongs to the original NB ranking, not to a guard override.
+  // Confidence belongs to the original ranking before any guard override.
   rawIntentConfidence: number;
   handoffGuard: "affirmed" | "negated" | "none";
   slotPath: "baseline" | "viterbi" | "empty";
@@ -59,21 +60,23 @@ function compileHead<K extends string>(raw: unknown, labels: readonly K[]) {
     }
     return { label, prior:finite(values[0]), base:finite(values[1]), delta };
   });
-  function ranked(counts: Features): Ranking<K> {
+  function ranked(counts: Features, normalize = false): Ranking<K> {
     const entries: [string, number][] = [];
-    let sum = 0;
+    let sum = 0, squared = 0;
     for (const [key, count] of counts) {
       const weight = idf.get(key);
       if (weight !== undefined) {
         const v = (1 + Math.log(count)) * weight;
         entries.push([key,v]);
         sum += v;
+        if (normalize) squared += v*v;
       }
     }
+    const norm = Math.sqrt(squared) || 1;
     return parameters.map(({label,prior,base,delta}) => {
       let margin = 0;
       for (const [key,v] of entries) margin += v * (delta.get(key) ?? 0);
-      return {label,value:prior + sum*base + margin};
+      return {label,value:prior + (sum*base + margin)/norm};
     }).sort((a,b) => b.value-a.value || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   }
   return {idf,ranked};
@@ -128,6 +131,7 @@ const affirmation = new RegExp(left+String.raw`(?:xin|nho|cho|muon)\s+(?:(?:cho|
   String.raw`[^\n]{0,27}`+left+human+right,"u");
 const strongNegation = new RegExp(left+"(?:khong|ko|hok|chang|chua|dung|khoi|thoi khoi)"+right+
   String.raw`[^\n]{0,60}`+left+"(?:tu van|nguoi that|nhan vien)"+right,"u");
+const declineContact = /\b(?:khong|ko|khum|hong|hok|k|chua|dung|khoi|chang)(?: (?:muon|can|nen|phai|duoc)){0,2} (?:lien (?:he|lac)|goi|nhan tin|noi may|chuyen may|ket noi|gap|noi chuyen)\b/;
 const splitClause = new RegExp(String.raw`[,;.!?\n]|`+left+"(?:nhung|thay vao do)"+right,"u");
 const reset = /^ *(?:(?:toi|minh|em) +)?(?:khong|ko|hok|chua) +(?:muon +|can +)?tu hoc nua +(?=(?:xin|nho|cho) )/;
 function guard(text: string, words: string[]): NluV03Score["handoffGuard"] {
@@ -154,17 +158,27 @@ function spanList(tags: Tag[]): NluV03Score["slots"] {
   return spans;
 }
 
-export function compileNluV03Scorer(metadata: unknown, raw: unknown): (text: unknown) => NluV03Score | null {
+export function compileNluV03Scorer(metadata: unknown, raw: unknown) {
+  return compileNlu(metadata,raw,false);
+}
+
+export function compileNluV04Scorer(metadata: unknown, raw: unknown) {
+  return compileNlu(metadata,raw,true);
+}
+
+function compileNlu(metadata: unknown, raw: unknown, crf: boolean): (text: unknown) => NluV03Score | null {
   const m=object(metadata);
-  if (m.modelName!=="nlu" || m.version!=="0.3.0-synthetic" || m.dataset!=="synthetic" ||
-      m.runtime!=="json-weights" || m.featureSchemaVersion!==NLU_V03_SCHEMA)
+  if (m.modelName!=="nlu" || m.dataset!=="synthetic" || m.runtime!=="json-weights" ||
+      (crf ? m.featureSchemaVersion!==NLU_V04_SCHEMA :
+        m.version!=="0.3.0-synthetic" || m.featureSchemaVersion!==NLU_V03_SCHEMA))
     throw new Error("Unsupported NLU model/schema");
   const w=object(raw);
-  fields(w,["baselineSlot","intent","slot","transitionWeights","vocabulary"]);
-  const intent=compileHead(w.intent,INTENTS), baseline=compileHead(w.baselineSlot,TAGS), slot=compileHead(w.slot,TAGS);
-  if (!Array.isArray(w.vocabulary) || !w.vocabulary.length || w.vocabulary.length>1000) throw new Error("Invalid NLU vocabulary");
+  fields(w,crf ? ["intent","slot","transitionWeights"] : ["baselineSlot","intent","slot","transitionWeights","vocabulary"]);
+  const intent=compileHead(w.intent,INTENTS), baseline=crf ? undefined : compileHead(w.baselineSlot,TAGS), slot=compileHead(w.slot,TAGS);
+  const wordsInModel=crf ? [] : w.vocabulary;
+  if (!Array.isArray(wordsInModel) || (!crf && !wordsInModel.length) || wordsInModel.length>1000) throw new Error("Invalid NLU vocabulary");
   const vocabulary=new Set<string>();
-  for (const word of w.vocabulary) {
+  for (const word of wordsInModel) {
     if (typeof word!=="string" || word.length>64 || !/^[\p{L}\p{N}]+$/u.test(word) || vocabulary.has(word))
       throw new Error("Invalid NLU vocabulary word");
     vocabulary.add(word);
@@ -180,16 +194,17 @@ export function compileNluV03Scorer(metadata: unknown, raw: unknown): (text: unk
   }
   return text => {
     if (typeof text!=="string" || text.length>400 || !supported(text) || text.includes("\u034F")) return null;
-    const words=(text.toLowerCase().match(tokenPattern) ?? []).map(fold);
+    const tokens=Array.from(text.toLowerCase().matchAll(tokenPattern));
+    const words=tokens.map(t=>fold(t[0]));
     if (words.length>80) return null;
-    const ranked=intent.ranked(features(words));
+    const ranked=intent.ranked(features(words),crf);
     const rawIntent=ranked[0].label;
-    const flag=guard(text,words);
+    const flag=crf && declineContact.test(words.join(" ")) ? "negated" : guard(text,words);
     const answer=flag==="affirmed" ? "handoff" : flag==="negated" && rawIntent==="handoff" ? "clarify" : rawIntent;
     const common={intent:answer,rawIntent,rawIntentConfidence:confidence(ranked),handoffGuard:flag} as const;
     if (!words.length) return {...common,slotPath:"empty",slots:[]};
-    const outOfVocabulary=(w: string)=>!baseline.idf.has("t:"+w);
-    if (!words.some((w,i)=>i>0 && outOfVocabulary(w) && outOfVocabulary(words[i-1]))) {
+    const outOfVocabulary=(w: string)=>!baseline?.idf.has("t:"+w);
+    if (baseline && !words.some((w,i)=>i>0 && outOfVocabulary(w) && outOfVocabulary(words[i-1]))) {
       const tags: Tag[]=[];
       for (let i=0;i<words.length;i++) {
         const rankedTags=baseline.ranked(slotFeatures(words,i,false));
@@ -197,12 +212,21 @@ export function compileNluV03Scorer(metadata: unknown, raw: unknown): (text: unk
       }
       return {...common,slotPath:"baseline",slots:spanList(tags)};
     }
-    const unit=words.map(w=>vocabulary.has(w) ? w : "#unknown");
+    const unit=crf ? words : words.map(w=>vocabulary.has(w) ? w : "#unknown");
+    const separator=(i:number)=>i>0 && i<tokens.length &&
+      text.slice(tokens[i-1].index+tokens[i-1][0].length,tokens[i].index).trim().length>0;
     type Node = {label:Previous;value:number;parent?:Node};
     let path: Node[]=[{label:"^",value:0}];
     for (let i=0;i<unit.length;i++) {
       const next: Node[]=[];
-      for (const {label,value} of slot.ranked(slotFeatures(unit,i,true))) {
+      const attrs=slotFeatures(unit,i,true);
+      if (crf) {
+        attrs.set("bias:1",1);
+        attrs.set("pair:"+(unit[i-2] ?? "^")+"/"+(unit[i-1] ?? "^"),1);
+        if (separator(i)) attrs.set("break:left",1);
+        if (separator(i+1)) attrs.set("break:right",1);
+      }
+      for (const {label,value} of slot.ranked(attrs)) {
         let winner: Node | undefined;
         for (const parent of path) {
           if (!legal(parent.label,label)) continue;

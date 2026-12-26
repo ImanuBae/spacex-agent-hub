@@ -65,6 +65,15 @@ it("cannot activate synthetic scoring outside tests and ignores shadow predictio
   expect(predict).toHaveBeenCalledTimes(1);
 });
 
+it("compares shadow intent without emitting a goal or retaining the question", async () => {
+  const { createModelRuntimeTracker } = await import("@spacex/ml-runtime");
+  const tracker = createModelRuntimeTracker("nlu", "shadow");
+  tracker.setArtifactLoaded({version: "shadow", sha256: "a".repeat(64), dataset: "synthetic", schemaVersion: "v4"});
+  expect(missingGoal({...stage, mode: "shadow", tracker}, text, "roadmap")).toBeUndefined();
+  expect(tracker.snapshot()).toMatchObject({modelApplied: 0, shadow: {evaluated: 1, changed: 0}});
+  expect(JSON.stringify(tracker.snapshot())).not.toContain("Python");
+});
+
 it("abstains on unresolved negation and explicit alternatives even with a confident GOAL", () => {
   const predict = vi.fn(() => result);
   for (const line of ["khong phai Python", "khong chon Python", "chua chon Python",

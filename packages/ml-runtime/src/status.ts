@@ -14,6 +14,7 @@ export type ModelLiveStatusSnapshot = Readonly<{
   schemaVersion: string | null;
   invocations: number;
   modelApplied: number;
+  shadow?: Readonly<{ evaluated: number; changed: number; notCompared: number }>;
   fallbacks: number;
   errors: number;
   deniedNoConsent: number;
@@ -28,6 +29,8 @@ export type ModelRuntimeTracker = {
   setArtifactLoaded: (meta: { version: string; sha256: string; dataset: Dataset; schemaVersion: string }) => void;
   setArtifactFailed: (reason: string) => void;
   recordApplied: (latencyMs: number) => void;
+  recordShadow: (latencyMs: number, changed?: boolean) => void;
+  canEvaluate: () => boolean;
   recordFallback: (reason: string, latencyMs?: number) => void;
   recordError: (reason: string, latencyMs?: number) => void;
   recordDenied: (reason?: string) => void;
@@ -45,6 +48,7 @@ export function createModelRuntimeTracker(modelName: ModelName, rawMode: unknown
   let schemaVersion: string | null = null;
   let invocations = 0;
   let modelApplied = 0;
+  const shadow = { evaluated: 0, changed: 0, notCompared: 0 };
   let fallbacks = 0;
   let errors = 0;
   let deniedNoConsent = 0;
@@ -66,6 +70,7 @@ export function createModelRuntimeTracker(modelName: ModelName, rawMode: unknown
       artifactDataset = meta.dataset;
       schemaVersion = meta.schemaVersion;
       if (configuredMode === "on") lastFallbackReason = null;
+      if (configuredMode === "shadow") lastFallbackReason = "SHADOW";
       stamp();
     },
     setArtifactFailed(reason) {
@@ -77,6 +82,16 @@ export function createModelRuntimeTracker(modelName: ModelName, rawMode: unknown
       lastFallbackReason = reason.slice(0, 120);
       lastOutcome = "fallback";
       stamp();
+    },
+    canEvaluate() {
+      return configuredMode !== "off" && artifactLoaded;
+    },
+    recordShadow(latencyMs, changed) {
+      if (configuredMode !== "shadow" || !artifactLoaded) return;
+      shadow.evaluated += 1;
+      if (changed === undefined) shadow.notCompared += 1;
+      else if (changed) shadow.changed += 1;
+      this.recordFallback("SHADOW", latencyMs);
     },
     recordApplied(latencyMs) {
       invocations += 1;
@@ -140,6 +155,7 @@ export function createModelRuntimeTracker(modelName: ModelName, rawMode: unknown
         schemaVersion,
         invocations,
         modelApplied,
+        ...(configuredMode === "shadow" ? { shadow: Object.freeze({ ...shadow }) } : {}),
         fallbacks,
         errors,
         deniedNoConsent,

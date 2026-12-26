@@ -4,8 +4,8 @@ import { isVerifiedArtifact, parseModelMode, runModel, type JsonArtifact, type M
   type compileSyntheticKnowledgeTracing, type compileSyntheticPaceScorer, type compileSyntheticDurationSecondsArtifact } from "@spacex/ml-runtime";
 import type { State } from "./study-days.js";
 import { currentStudyReview } from "./study-rules.js";
-import { valid } from "./study-schedule.js";
-import { checkCrmMlConsent, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
+import { shift, valid } from "./study-schedule.js";
+import { checkCrmMlConsent, completionHour, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
 
 // Optional server dependency for isolated synthetic request tests only. No live issuer or
 // artifact is installed. Neither flags, StudyGrant, nor the plan's dataset convey ML consent.
@@ -75,34 +75,34 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
 
   if (liveModels && pool && courses.length === 1) {
     const [course] = courses;
-    const { grant } = course;
-    let learnerId = grant.learnerId;
-    if (!learnerId && grant.branchId) {
-      try {
-        const { rows: [link] } = await pool.query<{ learner_id: string }>(
-          "SELECT learner_id FROM study_account_links WHERE account_id=$1 AND branch_id=$2 LIMIT 1",
-          [state.account, grant.branchId],
-        );
-        if (link?.learner_id) learnerId = link.learner_id;
-      } catch {
-        // Leave learnerId unset; trackers below record MISSING_ENROLLMENT_SCOPE honestly.
+    const evaluate = async () => {
+      const { grant } = course;
+      let learnerId = grant.learnerId;
+      if (!learnerId && grant.branchId) {
+        try {
+          const { rows: links } = await pool.query<{ learner_id: string }>(
+            "SELECT learner_id FROM study_account_links WHERE account_id=$1 AND branch_id=$2 LIMIT 2",
+            [state.account, grant.branchId],
+          );
+          if (links.length === 1) learnerId = links[0].learner_id;
+        } catch {
+          // Leave learnerId unset; trackers below record MISSING_ENROLLMENT_SCOPE honestly.
+        }
       }
-    }
-    if (!learnerId || !grant.branchId || !grant.enrollmentId || !grant.classId) {
-      if (liveModels.m2Score && liveModels.m2Tracker.canRunLive()) liveModels.m2Tracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
-      if (liveModels.m3aScore && liveModels.m3aTracker.canRunLive()) liveModels.m3aTracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
-      if (liveModels.m3bScore && liveModels.m3bTracker.canRunLive()) liveModels.m3bTracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
-      return guidance;
-    }
-    const scope = {
-      personId: learnerId,
-      branchId: grant.branchId,
-      enrollmentId: grant.enrollmentId,
-      classId: grant.classId,
-    };
-    {
-      // M2: Knowledge Tracing (Rasch v2) — strictly isolated try/catch + M5 consent check.
-      if (liveModels.m2Score && liveModels.m2Tracker.canRunLive()) {
+      if (!learnerId || !grant.branchId || !grant.enrollmentId || !grant.classId) {
+        if (liveModels.m2Score && liveModels.m2Tracker.canEvaluate()) liveModels.m2Tracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
+        if (liveModels.m3aScore && liveModels.m3aTracker.canEvaluate()) liveModels.m3aTracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
+        if (liveModels.m3bScore && liveModels.m3bTracker.canEvaluate()) liveModels.m3bTracker.recordIneligible("MISSING_ENROLLMENT_SCOPE");
+        return;
+      }
+      const scope = {
+        personId: learnerId,
+        branchId: grant.branchId,
+        enrollmentId: grant.enrollmentId,
+        classId: grant.classId,
+      };
+      // Each model checks its own scope and leaves the rule answer intact on failure.
+      if (liveModels.m2Score && liveModels.m2Tracker.canEvaluate()) {
         const start = performance.now();
         try {
           const consent = await checkCrmMlConsent(liveModels, scope, "knowledge-tracing");
@@ -115,10 +115,10 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
               for (const ev of history) skillCounts.set(ev.skill, (skillCounts.get(ev.skill) ?? 0) + 1);
               const bestSkill = [...skillCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
               if (!bestSkill) return undefined;
-              const lesson = course.lessons.find(l => l.skills?.includes(bestSkill)) ?? course.lessons[0];
+              const lesson = course.lessons.find(l => l.skills?.includes(bestSkill));
               return lesson ? { courseId: course.id, lessonId: lesson.id, skill: bestSkill, source: "rule" as const } : undefined;
             })();
-            if (!targetReview || history.length < 2) {
+            if (!targetReview || history.length < 2 || !history.some(ev => ev.skill === targetReview.skill)) {
               liveModels.m2Tracker.recordIneligible("INSUFFICIENT_QUIZ_HISTORY");
             } else {
               const result = liveModels.m2Score({
@@ -128,8 +128,12 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
               });
               const elapsed = performance.now() - start;
               if (Number.isFinite(result.mastery) && result.mastery >= 0 && result.mastery <= 1 && elapsed < 80) {
-                guidance.review = { ...targetReview, mastery: result.mastery, source: "model" };
-                liveModels.m2Tracker.recordApplied(elapsed);
+                if (liveModels.m2Tracker.canRunLive()) {
+                  guidance.review = { ...targetReview, mastery: result.mastery, source: "model" };
+                  liveModels.m2Tracker.recordApplied(elapsed);
+                } else {
+                  liveModels.m2Tracker.recordShadow(elapsed, (result.mastery < .5) !== Boolean(guidance.review));
+                }
               } else {
                 liveModels.m2Tracker.recordFallback("M2_OUT_OF_RANGE_OR_TIMEOUT", elapsed);
               }
@@ -139,8 +143,8 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
           liveModels.m2Tracker.recordError("M2_INFERENCE_EXCEPTION", performance.now() - start);
         }
       }
-      // M3a: Duration Estimator — strictly isolated try/catch + M5 consent check.
-      if (liveModels.m3aScore && liveModels.m3aTracker.canRunLive()) {
+      // Estimate the complete workload only when published features are available.
+      if (liveModels.m3aScore && liveModels.m3aTracker.canEvaluate()) {
         const start = performance.now();
         try {
           const consent = await checkCrmMlConsent(liveModels, scope, "duration-estimator");
@@ -148,21 +152,22 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
             liveModels.m3aTracker.recordDenied(consent.reason);
           } else if (!remaining.length || remaining.length > 30) {
             liveModels.m3aTracker.recordIneligible("NO_REMAINING_LESSONS_IN_RANGE");
+          } else if (course.lessonMeta && remaining.some(i => !course.lessonMeta!.has(i.lessonId))) {
+            liveModels.m3aTracker.recordIneligible("UNPUBLISHED_OR_MISSING_LESSON_METADATA");
           } else {
             let totalSeconds = 0;
             for (let i = 0; i < remaining.length; i++) {
               const item = remaining[i];
               const lesson = course.lessons.find(l => l.id === item.lessonId);
               const videoSec = videos[i] ?? 0;
-              const skillCount = lesson?.skills?.length ?? 1;
-              const titleWords = (lesson?.title ?? "").trim().split(/\s+/).filter(Boolean).length;
+              const meta = course.lessonMeta?.get(item.lessonId);
               const value = liveModels.m3aScore([
                 videoSec,
                 videoSec > 0 ? 1 : 0,
-                Math.max(120, titleWords * 45),
-                1,
-                2,
-                skillCount,
+                meta?.words ?? 0,
+                meta?.links ?? 0,
+                meta?.difficulty ?? 0,
+                lesson?.skills?.length ?? 0,
                 0,
                 0,
               ]);
@@ -173,8 +178,14 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
             }
             const elapsed = performance.now() - start;
             if (Number.isFinite(totalSeconds) && totalSeconds > 0 && elapsed < 80) {
-              guidance.workload.estimatedMinutes = Math.ceil(totalSeconds / 60);
-              liveModels.m3aTracker.recordApplied(elapsed);
+              const minutes = Math.ceil(totalSeconds / 60);
+              if (liveModels.m3aTracker.canRunLive()) {
+                guidance.workload.estimatedMinutes = minutes;
+                liveModels.m3aTracker.recordApplied(elapsed);
+              } else {
+                const baseline = guidance.workload.videoMinutes;
+                liveModels.m3aTracker.recordShadow(elapsed, baseline === undefined ? undefined : baseline !== minutes);
+              }
             } else {
               liveModels.m3aTracker.recordFallback("M3A_OUT_OF_RANGE_OR_TIMEOUT", elapsed);
             }
@@ -183,8 +194,8 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
           liveModels.m3aTracker.recordError("M3A_INFERENCE_EXCEPTION", performance.now() - start);
         }
       }
-      // M3b: Pace & Reminder Bandit — read-only recommendation, strictly isolated try/catch + M5 consent check.
-      if (liveModels.m3bScore && liveModels.m3bTracker.canRunLive()) {
+      // Compare hours at the same rule-selected pace. Never write the schedule.
+      if (liveModels.m3bScore && liveModels.m3bTracker.canEvaluate()) {
         const start = performance.now();
         try {
           const consent = await checkCrmMlConsent(liveModels, scope, "pace-reminder-bandit");
@@ -193,27 +204,31 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
           } else {
             const hours = [8, 14, 20];
             const active = hours.find(h => plan.settings.reminder === String(h).padStart(2, "0") + ":00");
-            if (history.length < 5 || !planned || !remaining.length || !active) {
+            const week = history.filter(d => d.day >= shift(today, -7));
+            const scheduled = week.flatMap(valid);
+            const completed = scheduled.filter(i => i.done);
+            if (week.length < 5 || !scheduled.length || !remaining.length || !active) {
               liveModels.m3bTracker.recordIneligible("INSUFFICIENT_STUDY_DAYS_OR_REMINDER");
             } else {
-              const under = history.slice().reverse().findIndex(day => valid(day).every(i => i.done));
+              const under = week.slice().reverse().findIndex(day => valid(day).every(i => i.done));
+              const hour = await completionHour(pool, state.account, course.id, plan.version, today, completed.map(i => i.id));
               const input = {
-                prior_valid_days: history.length,
-                prior_rate: done / planned,
-                outstanding_last_week: planned - done,
-                consecutive_under_target: under < 0 ? history.length : under,
-                most_active_hour: null,
+                prior_valid_days: week.length,
+                prior_rate: completed.length / scheduled.length,
+                outstanding_last_week: scheduled.length - completed.length,
+                consecutive_under_target: under < 0 ? week.length : under,
+                most_active_hour: hour,
                 prior_hide_rate: null,
                 prior_later_rate: null,
               };
               const delta = clampDelta((guidance.pace.suggestedLimit ?? plan.settings.limit) - plan.settings.limit);
-              const baseline = liveModels.m3bScore(input, [0, active]);
+              const baseline = liveModels.m3bScore(input, [delta, active]);
               if (!baseline) {
                 liveModels.m3bTracker.recordFallback("M3B_BASELINE_EMPTY", performance.now() - start);
               } else {
                 let best = baseline;
                 let chosen: number | undefined;
-                for (const h of hours) {
+                for (const h of hour === null ? [] : hours) {
                   const candidate = liveModels.m3bScore(input, [delta, h]);
                   if (candidate && candidate.reward > best.reward && candidate.hideRate <= baseline.hideRate && candidate.uniqueLessons >= baseline.uniqueLessons) {
                     best = candidate;
@@ -222,9 +237,13 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
                 }
                 const elapsed = performance.now() - start;
                 if (elapsed < 80) {
-                  if (chosen && chosen !== active) guidance.suggestedReminder = String(chosen).padStart(2, "0") + ":00";
-                  if (chosen && delta) guidance.pace.source = "model";
-                  liveModels.m3bTracker.recordApplied(elapsed);
+                  if (liveModels.m3bTracker.canRunLive()) {
+                    if (chosen && chosen !== active) guidance.suggestedReminder = String(chosen).padStart(2, "0") + ":00";
+                    if (chosen && delta) guidance.pace.source = "model";
+                    liveModels.m3bTracker.recordApplied(elapsed);
+                  } else {
+                    liveModels.m3bTracker.recordShadow(elapsed, chosen !== undefined && chosen !== active);
+                  }
                 } else {
                   liveModels.m3bTracker.recordFallback("M3B_TIMEOUT", elapsed);
                 }
@@ -235,6 +254,13 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
           liveModels.m3bTracker.recordError("M3B_INFERENCE_EXCEPTION", performance.now() - start);
         }
       }
+    };
+    const trackers = [liveModels.m2Tracker, liveModels.m3aTracker, liveModels.m3bTracker];
+    if (trackers.some(t => t.canRunLive())) await evaluate();
+    else if (trackers.some(t => t.canEvaluate())) {
+      setImmediate(() => { void evaluate().catch(() => {
+        for (const t of trackers) if (t.canEvaluate()) t.recordError("SHADOW_EXCEPTION");
+      }); });
     }
     return guidance;
   }

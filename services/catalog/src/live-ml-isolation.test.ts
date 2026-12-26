@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createModelRuntimeTracker } from "@spacex/ml-runtime";
 import { studyGuidance } from "./study-guidance.js";
 import type { State } from "./study-days.js";
-import type { LiveCatalogModels } from "./live-ml.js";
+import { completionHour, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
 import { rerank, type OfferRanker } from "./offer-ranker.js";
 
 afterEach(() => {
@@ -134,6 +134,68 @@ describe("Live ML per-model auto-fallback isolation", () => {
     expect(models.m3bTracker.snapshot()).toMatchObject({ deniedNoConsent: 1, modelApplied: 0, lastFallbackReason: "NO_CONSENT" });
   });
 
+  it("scores three shadow models only after consent and never mutates guidance", async () => {
+    const state = makeState();
+    const course = state.courses[0];
+    course.lessonMeta = new Map([[course.lessons[0].id, { words: 71, links: 3, difficulty: 1 }]]);
+    const current = state.days[0];
+    state.days = [20,21,22,23,24].map(day => ({
+      ...current, closed: true, day: "2026-12-" + day,
+    })).concat(current);
+    const expected = await studyGuidance(state, undefined, "due");
+    const models = makeLiveModels();
+    for (const key of ["m2Tracker", "m3aTracker", "m3bTracker"] as const) {
+      const tracker = createModelRuntimeTracker(models[key].snapshot().modelName, "shadow");
+      tracker.setArtifactLoaded({ version: "shadow", sha256: "c".repeat(64), dataset: "synthetic", schemaVersion: "v1" });
+      models[key] = tracker;
+    }
+    const duration = vi.fn(() => 900);
+    models.m3aScore = duration;
+    const check = vi.fn(async () => Response.json({ data: { allowed: true } }));
+    vi.stubGlobal("fetch", check);
+    const result = await studyGuidance(state, undefined, "due", undefined, models, fakePool);
+    expect(result).toEqual(expected);
+    expect(check).not.toHaveBeenCalled();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(check).toHaveBeenCalledTimes(3);
+    expect(duration).toHaveBeenCalledWith([600,1,71,3,1,1,0,0]);
+    expect(result).toEqual(expected);
+    for (const t of [models.m2Tracker,models.m3aTracker,models.m3bTracker]) {
+      expect(t.snapshot()).toMatchObject({ modelApplied: 0, errors: 0, shadow: { evaluated: 1 } });
+    }
+    check.mockImplementation(async () => Response.json({ data: { allowed: false } }));
+    await studyGuidance(state, undefined, "due", undefined, models, fakePool);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(duration).toHaveBeenCalledTimes(1);
+    expect(models.m2Tracker.snapshot().deniedNoConsent).toBe(1);
+  });
+
+  it("requires multiple distinct completion days and a unique leading hour", async () => {
+    const query = vi.fn().mockResolvedValueOnce({rows:[{hour:8,days:1}]})
+      .mockResolvedValueOnce({rows:[{hour:8,days:2},{hour:20,days:2}]})
+      .mockResolvedValueOnce({rows:[{hour:14,days:3},{hour:8,days:2}]});
+    const hour = () => completionHour({query} as unknown as Pool, "account", "course", 2, "2026-12-24", ["one","two"]);
+    expect(await hour()).toBeNull();
+    expect(await hour()).toBeNull();
+    expect(await hour()).toBe(14);
+    expect(query.mock.calls[2][1]).toEqual(["account","course",2,"2026-12-24",["one","two"]]);
+  });
+
+  it("keeps the latest 64 answers in time order within the most recent quiz revision", async () => {
+    const rows = Array.from({length: 4}, (_,i) => ({
+      received_at: new Date(Date.UTC(2026, 0, 5-i)),
+      payload: { version: 2, renderRevision: i === 1 ? "old" : "new",
+        questions: Array.from({length: 32}, () => ({ skill: "skill"+i, correct: true })) },
+    }));
+    const query = vi.fn(async () => ({ rows }));
+    const result = await loadLearnerQuizHistoryForM2({ query } as unknown as Pool, "account", "course");
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("ORDER BY received_at DESC, seq DESC"), ["account", "course"]);
+    expect(result).toHaveLength(64);
+    expect(result[0].skill).toBe("skill2");
+    expect(result[63].skill).toBe("skill0");
+    expect(result[63].at).toEqual(rows[0].received_at.toISOString());
+  });
+
   it("allows M4 production ranker to rerank tail and fall back on exception", () => {
     vi.stubEnv("NODE_ENV", "production");
     const branchId = randomUUID();
@@ -158,6 +220,14 @@ describe("Live ML per-model auto-fallback isolation", () => {
     const ranked = rerank(offers, fields, { branchId, query: "lap trinh", candidates: 48 }, ranker);
     expect(ranked).toEqual([offers[0], offers[2], offers[1]]);
     expect(m4Tracker.snapshot()).toMatchObject({ modelApplied: 1, errors: 0 });
+
+    const shadow = createModelRuntimeTracker("course-ranker", "shadow");
+    shadow.setArtifactLoaded({ version: "shadow", sha256: "c".repeat(64), dataset: "synthetic", schemaVersion: "v2" });
+    const unchanged = rerank(offers, fields, { branchId, query: "lap trinh", candidates: 48 }, {
+      ...ranker, tracker: shadow, mode: "shadow", catalogOverlap: true,
+    });
+    expect(unchanged).toBe(offers);
+    expect(shadow.snapshot()).toMatchObject({ modelApplied: 0, shadow: { evaluated: 1, changed: 1 } });
 
     const broken = rerank(offers, fields, { branchId, query: "lap trinh", candidates: 48 }, {
       ...ranker,

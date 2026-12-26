@@ -126,6 +126,28 @@ export function compileSyntheticKnowledgeTracing(weights: unknown) {
   };
 }
 
+// Performance factors transfer across skill names, without assigning unknown skills to Python items.
+export function compileSkillPfa(weights: unknown) {
+  const w = exact(weights, ["bias", "coefficients"]);
+  const bias = finite(w.bias);
+  if (!Array.isArray(w.coefficients) || w.coefficients.length !== 4) throw new Error("Invalid PFA width");
+  const coefficients = Array.from(w.coefficients, finite);
+  if (coefficients.some((v,i) => i % 2 ? v >= 0 : v <= 0)) throw new Error("Invalid PFA direction");
+  return ({ targetSkill, at, history }: { targetSkill: string; at: string; history: readonly RaschV2HistoryEvent[] }) => {
+    if (!targetSkill.trim() || !Array.isArray(history) || !history.length || history.length > MAX_HISTORY)
+      throw new Error("Invalid PFA history");
+    const cutoff = instant(at);
+    const counts = [0, 0, 0, 0];
+    for (const e of history) {
+      if (!e.skill.trim() || typeof e.correct !== "boolean" || instant(e.at) >= cutoff)
+        throw new Error("Only prior graded history allowed");
+      counts[(e.skill === targetSkill ? 0 : 2) + Number(!e.correct)]++;
+    }
+    const ability = coefficients.reduce((sum, v, i) => sum + v * Math.log1p(counts[i]), bias);
+    return { mastery: sigmoid(ability), ability, observations: history.length };
+  };
+}
+
 // Verified M2 Rasch v2 scorer matching m2-rasch-dev-exploration-v2 artifact weights.
 const RASCH_V2_SKILLS = ["python.list.index", "python.condition", "python.csv"] as const;
 const RASCH_V2_ITEMS = RASCH_V2_SKILLS.flatMap(skill => [1, 2, 3, 4].map(i => ({ id: `synthetic-${skill}-${i}`, skill })));

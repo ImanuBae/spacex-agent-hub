@@ -20,6 +20,20 @@ const stage: OfferRanker = { dataset: "synthetic", mode: "on", eligibility: scop
 beforeEach(() => { vi.spyOn(performance, "now").mockReturnValue(0); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
+it("runs expanded retrieval only in shadow, keeping an empty SQL response unchanged", async () => {
+    const rows = offers.map((o, i) => ({ ...o, priceVnd: String(o.priceVnd), ...fields[i] }));
+    const query = vi.fn().mockResolvedValueOnce({rows:[]}).mockResolvedValueOnce({rows});
+    const score = vi.fn(stage.score);
+    const result = await searchPublicOffers({query} as unknown as Pool, {...input,query:"lap trinh python"},
+        undefined,{...stage,score,mode:"shadow",allowProduction:true,catalogOverlap:true});
+    expect(query).toHaveBeenCalledTimes(1);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1][0]).toContain("OR title_hits>0 OR goal_hits>0");
+    expect(score).toHaveBeenCalledTimes(2);
+    expect(result).toEqual([]);
+});
+
 it("ranks the eligible SQL tail only, preserving exact titles and hiding private fields", async () => {
     const score = vi.fn(stage.score);
     const rows = offers.map((o, i) => ({ ...o, priceVnd: String(o.priceVnd), ...fields[i] }));

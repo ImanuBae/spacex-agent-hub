@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import {
   compileKnowledgeTracingRaschV2,
+  compileSkillPfa,
   compileSyntheticDurationSecondsArtifact,
   compileSyntheticPaceScorer,
   compileSyntheticScalarTreeArtifact,
@@ -32,14 +33,19 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
   const m4Tracker = createModelRuntimeTracker("course-ranker", env.ML_MODE_OFFER_RANKER ?? env.ML_MODE_COURSE_RANKER ?? "off");
 
   let m2Score: LiveCatalogModels["m2Score"];
-  if (m2Tracker.snapshot().configuredMode === "on") {
+  if (m2Tracker.snapshot().configuredMode !== "off") {
     const dir = env.ML_ARTIFACT_DIR_M2;
     if (!dir) m2Tracker.setArtifactFailed("ARTIFACT_DIR_MISSING");
     else try {
       const loaded = await loadVerifiedProductionArtifact(
         dir,
-        { modelName: "knowledge-tracing", featureSchemaVersion: "m2-rasch-dev-exploration-v2" },
-        weights => compileKnowledgeTracingRaschV2(weights),
+        { modelName: "knowledge-tracing" },
+        (weights, manifest) => {
+          if (manifest.featureSchemaVersion === "m2-rasch-dev-exploration-v2") return compileKnowledgeTracingRaschV2(weights);
+          if (manifest.featureSchemaVersion === "m2-skill-pfa-v1" && manifest.dataset === "synthetic" &&
+              m2Tracker.snapshot().configuredMode === "shadow") return compileSkillPfa(weights);
+          throw new Error("Incompatible M2 schema or mode");
+        },
       );
       m2Score = loaded.artifact.weights;
       m2Tracker.setArtifactLoaded(loaded);
@@ -49,7 +55,7 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
   }
 
   let m3aScore: LiveCatalogModels["m3aScore"];
-  if (m3aTracker.snapshot().configuredMode === "on") {
+  if (m3aTracker.snapshot().configuredMode !== "off") {
     const dir = env.ML_ARTIFACT_DIR_M3A;
     if (!dir) m3aTracker.setArtifactFailed("ARTIFACT_DIR_MISSING");
     else try {
@@ -58,6 +64,8 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
         { modelName: "duration-estimator", featureSchemaVersion: "m3a-offline-duration-v1" },
         weights => compileSyntheticDurationSecondsArtifact(weights),
       );
+      if (loaded.version.includes("-shadow-") && m3aTracker.snapshot().configuredMode !== "shadow")
+        throw new Error("Shadow-only artifact");
       m3aScore = loaded.artifact.weights;
       m3aTracker.setArtifactLoaded(loaded);
     } catch (err) {
@@ -66,7 +74,7 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
   }
 
   let m3bScore: LiveCatalogModels["m3bScore"];
-  if (m3bTracker.snapshot().configuredMode === "on") {
+  if (m3bTracker.snapshot().configuredMode !== "off") {
     const dir = env.ML_ARTIFACT_DIR_M3B;
     if (!dir) m3bTracker.setArtifactFailed("ARTIFACT_DIR_MISSING");
     else try {
@@ -75,6 +83,8 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
         { modelName: "pace-reminder-bandit", featureSchemaVersion: "m3b-offline-logistic-v1" },
         weights => compileSyntheticPaceScorer(weights),
       );
+      if (loaded.version.includes("-shadow-") && m3bTracker.snapshot().configuredMode !== "shadow")
+        throw new Error("Shadow-only artifact");
       m3bScore = loaded.artifact.weights;
       m3bTracker.setArtifactLoaded(loaded);
     } catch (err) {
@@ -83,20 +93,26 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
   }
 
   let m4Ranker: OfferRanker | undefined;
-  if (m4Tracker.snapshot().configuredMode === "on") {
+  if (m4Tracker.snapshot().configuredMode !== "off") {
     const dir = env.ML_ARTIFACT_DIR_M4;
     if (!dir) m4Tracker.setArtifactFailed("ARTIFACT_DIR_MISSING");
     else try {
       const loaded = await loadVerifiedProductionArtifact(
         dir,
-        { modelName: "course-ranker", featureSchemaVersion: "dev-catalog-lexical-v1" },
-        weights => compileSyntheticScalarTreeArtifact(weights, "lambdarank"),
+        { modelName: "course-ranker" },
+        (weights, manifest) => {
+          const overlap = manifest.featureSchemaVersion === "catalog-overlap-v2";
+          if (!overlap && manifest.featureSchemaVersion !== "dev-catalog-lexical-v1") throw new Error("Invalid M4 schema");
+          if (overlap && m4Tracker.snapshot().configuredMode !== "shadow") throw new Error("M4 requires shadow mode");
+          return compileSyntheticScalarTreeArtifact(weights, "lambdarank", overlap);
+        },
       );
       m4Tracker.setArtifactLoaded(loaded);
       m4Ranker = {
         dataset: loaded.dataset,
-        mode: "on",
+        mode: m4Tracker.snapshot().configuredMode,
         allowProduction: true,
+        catalogOverlap: loaded.schemaVersion === "catalog-overlap-v2",
         tracker: m4Tracker,
         score: loaded.artifact.weights,
       };
@@ -158,30 +174,51 @@ export async function checkCrmMlConsent(
   }
 }
 
+// Only count completed, non-imported plan items. Return no preference for ties or a single day.
+export async function completionHour(pool: Pool, accountId: string, courseId: string, planVersion: number,
+  today: string, completedIds: string[]): Promise<number | null> {
+  if (completedIds.length < 2) return null;
+  const { rows } = await pool.query<{ hour: number; days: number }>(`
+    WITH completions AS (
+      SELECT DISTINCT ON (payload->>'itemId') day,
+        extract(hour FROM received_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS h
+      FROM study_events
+      WHERE account_id=$1 AND course_id=$2 AND plan_version=$3 AND kind='complete' AND source='student'
+        AND day >= $4::date - 7 AND day < $4::date
+        AND payload->>'itemId'=ANY($5::text[]) AND payload->'change'->'completed'='true'::jsonb
+      ORDER BY payload->>'itemId', seq DESC
+    )
+    SELECT CASE WHEN h<11 THEN 8 WHEN h<17 THEN 14 ELSE 20 END AS hour, count(DISTINCT day)::int AS days
+    FROM completions GROUP BY 1 ORDER BY days DESC LIMIT 2
+  `, [accountId, courseId, planVersion, today, completedIds]);
+  return rows[0]?.days >= 2 && rows[0].days !== rows[1]?.days ? rows[0].hour : null;
+}
+
 export async function loadLearnerQuizHistoryForM2(
   pool: Pool,
   accountId: string,
   courseId: string,
 ): Promise<{ skill: string; correct: boolean; at: string }[]> {
-  const { rows } = await pool.query<{ payload: { questions?: { skill?: string; correct?: boolean }[] }; received_at: Date }>(`
+  const { rows } = await pool.query<{ payload: { version?: number; renderRevision?: string; questions?: { skill?: string; correct?: boolean }[] }; received_at: Date }>(`
     SELECT payload, received_at
     FROM study_events
     WHERE account_id = $1 AND course_id = $2 AND kind = 'quiz'
-    ORDER BY received_at ASC, seq ASC
+    ORDER BY received_at DESC, seq DESC
     LIMIT 64
   `, [accountId, courseId]);
   const events: { skill: string; correct: boolean; at: string }[] = [];
-  for (const row of rows) {
+  const latest = rows[0]?.payload;
+  for (const row of rows.slice().reverse()) {
+    if (row.payload?.version !== latest?.version || row.payload?.renderRevision !== latest?.renderRevision) continue;
     const baseMs = row.received_at instanceof Date ? row.received_at.getTime() : Date.parse(String(row.received_at));
     if (!Number.isFinite(baseMs)) continue;
     const questions = Array.isArray(row.payload?.questions) ? row.payload.questions : [];
-    questions.forEach((q, idx) => {
+    questions.forEach(q => {
       if (typeof q?.skill === "string" && q.skill.trim() && typeof q.correct === "boolean") {
-        // Offset duplicate timestamps inside one quiz attempt by 1ms to keep strict ordering.
         events.push({
           skill: q.skill.trim(),
           correct: q.correct,
-          at: new Date(baseMs + idx).toISOString(),
+          at: new Date(baseMs).toISOString(),
         });
       }
     });

@@ -28,7 +28,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
         .split(" ").filter(word => word && !stopWords.has(word));
     const terms = [...new Set(topic)].slice(0, 24);
 
-    async function ranked(vector?: string) {
+    async function ranked(vector?: string, expand = false) {
         const args = [branchId, budget?.ceiling ?? null, budget?.exclusive ?? false, normalized, terms, topic.join(" "), codes ?? null, mode ?? null, candidates];
         const { rows } = await pool.query(`WITH visible AS (
             SELECT p.id AS "packageId", p.name AS "packageName", p.price_vnd AS "priceVnd", p.session_count AS "sessionCount",
@@ -77,7 +77,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
                 FROM unnest($5::text[]) AS term
             ) hits
         ), scored AS (
-            SELECT *, CASE WHEN cardinality($5::text[])>0 AND all_hits>=ceil(cardinality($5::text[])*0.65)
+            SELECT *, CASE WHEN cardinality($5::text[])>0 AND ${expand ? "(all_hits>=ceil(cardinality($5::text[])*0.65) OR title_hits>0 OR goal_hits>0)" : "all_hits>=ceil(cardinality($5::text[])*0.65)"}
                 THEN all_hits+title_hits*5+goal_hits*4+description_hits*2
                     + CASE WHEN strpos(' '||goal_key||' ',' '||$6||' ')>0 THEN 8 ELSE 0 END
                     + CASE WHEN strpos(' '||title_key||' ',' '||$6||' ')>0 THEN 12 ELSE 0 END
@@ -109,8 +109,24 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
     // Only rank the final SQL branch. Lexical lookahead and vector selection use
     // the same unmodified public SQL rows as OFF mode.
     async function finish(selected: Awaited<ReturnType<typeof ranked>>) {
+        if (ranker?.allowProduction && ranker.mode === "shadow") {
+            setImmediate(() => { void evaluate(selected, ranker).catch(() => ranker.tracker?.recordError("SHADOW_EXCEPTION")); });
+            return selected.offers;
+        }
+        return evaluate(selected, ranker);
+    }
+
+    async function evaluate(selected: Awaited<ReturnType<typeof ranked>>, ranker?: OfferRanker) {
         if (!scoring || !selected.privateFields || !ranker) return selected.offers;
         try {
+            // A shadow-only second pass can measure missed matches without changing the public SQL result.
+            const baseline = selected.offers;
+            if (ranker.mode === "shadow" && ranker.catalogOverlap && terms.length >= 2 && baseline.length < 3 &&
+                !selected.privateFields.some(row => row.exact_title || row.exact_label || row.exact_meta || row.exact_field)) {
+                selected = await ranked(undefined, true);
+                if (!selected.privateFields) return selected.offers;
+                ranker = { ...ranker, originalOrder: baseline.map(o => o.packageId) };
+            }
             if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) {
                 ranker.tracker?.recordIneligible("SLATE_INVALID");
                 return selected.offers;

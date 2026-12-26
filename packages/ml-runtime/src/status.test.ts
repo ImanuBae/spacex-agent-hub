@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileKnowledgeTracingRaschV2, createModelRuntimeTracker } from "./index.js";
+import { compileSkillPfa, compileKnowledgeTracingRaschV2, createModelRuntimeTracker } from "./index.js";
 
 describe("createModelRuntimeTracker", () => {
   it("transitions across off, fallback, and on and records honest isolated counters", () => {
@@ -37,6 +37,16 @@ describe("createModelRuntimeTracker", () => {
       lastFallbackReason: "LOW_CONFIDENCE",
     });
   });
+});
+
+it("PFA separates unseen skills and rejects invalid weights or non-prior events", () => {
+  const score = compileSkillPfa({ bias: 0, coefficients: [1,-1,.1,-.1] });
+  const at = "2026-12-25T10:00:00Z";
+  const history = [{ at: "2026-12-23T10:00:00Z", skill: "sql", correct: true }];
+  const sql = score({ targetSkill: "sql", history, at });
+  expect(sql.mastery).toBeGreaterThan(score({ targetSkill: "excel", history, at }).mastery);
+  expect(() => score({ targetSkill: "sql", history, at: history[0].at })).toThrow();
+  expect(() => compileSkillPfa({ bias: 0, coefficients: [1,1,.1,-.1] })).toThrow();
 });
 
 describe("compileKnowledgeTracingRaschV2", () => {

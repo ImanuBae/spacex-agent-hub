@@ -3,6 +3,7 @@ import type { StudyCourse, StudyDay, StudyGrant, StudyItem, StudyPreview, StudyS
 
 export type Course = StudyCourse & { version: number; grant: StudyGrant;
   videoSeconds?: Map<string, number>;
+  lessonMeta?: Map<string, { words: number; links: number; difficulty: number }>;
   reviews?: { id: string; lessonId: string; after: string }[] };
 export type Ref = Pick<StudyItem, "courseId" | "lessonId">;
 export const key = (item: Ref) => item.courseId + "/" + item.lessonId;
