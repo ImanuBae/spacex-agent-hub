@@ -5,7 +5,7 @@ import { isVerifiedArtifact, parseModelMode, runModel, type JsonArtifact, type M
 import type { State } from "./study-days.js";
 import { currentStudyReview } from "./study-rules.js";
 import { valid } from "./study-schedule.js";
-import { checkCrmMlConsent, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
+import { checkCrmMlConsent, isKnownM2Skill, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
 
 // Optional server dependency for isolated synthetic request tests only. No live issuer or
 // artifact is installed. Neither flags, StudyGrant, nor the plan's dataset convey ML consent.
@@ -108,21 +108,31 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
           const consent = await checkCrmMlConsent(liveModels, scope, "knowledge-tracing");
           if (!consent.allowed) {
             liveModels.m2Tracker.recordDenied(consent.reason);
+          } else if (!grant.learnerId || !liveModels.m2HistoryAuthority) {
+            // The current inferred link or a consent receipt cannot prove an old
+            // quiz belongs to this run, nor validate its artifact item semantics.
+            liveModels.m2Tracker.recordIneligible("M2_RUN_OR_QUESTION_MAPPING_UNVERIFIED");
           } else {
-            const history = await loadLearnerQuizHistoryForM2(pool, state.account, course.id);
+            const authority = liveModels.m2HistoryAuthority;
+            const history = await loadLearnerQuizHistoryForM2(pool, {
+              accountId: state.account, courseId: course.id, ...scope, curriculum: course.version,
+            }, authority);
             const targetReview = guidance.review ?? (() => {
               const skillCounts = new Map<string, number>();
               for (const ev of history) skillCounts.set(ev.skill, (skillCounts.get(ev.skill) ?? 0) + 1);
               const bestSkill = [...skillCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
               if (!bestSkill) return undefined;
-              const lesson = course.lessons.find(l => l.skills?.includes(bestSkill)) ?? course.lessons[0];
+              const lesson = course.lessons.find(l => l.skills?.includes(bestSkill));
               return lesson ? { courseId: course.id, lessonId: lesson.id, skill: bestSkill, source: "rule" as const } : undefined;
             })();
-            if (!targetReview || history.length < 2) {
+            const targetQuestionIndex = targetReview ? authority.targetIndex(targetReview.skill) : undefined;
+            if (!targetReview || !isKnownM2Skill(targetReview.skill) || history.length < 2 || targetQuestionIndex === undefined ||
+                !Number.isInteger(targetQuestionIndex) || targetQuestionIndex < 0 || targetQuestionIndex > 3) {
               liveModels.m2Tracker.recordIneligible("INSUFFICIENT_QUIZ_HISTORY");
             } else {
               const result = liveModels.m2Score({
                 targetSkill: targetReview.skill,
+                targetQuestionIndex,
                 at: new Date().toISOString(),
                 history,
               });

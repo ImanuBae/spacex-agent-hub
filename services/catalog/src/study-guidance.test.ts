@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Pool } from "pg";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { compileSyntheticKnowledgeTracing, compileSyntheticPaceScorer, compileSyntheticDurationSecondsArtifact,
-  loadJsonArtifact, type ModelName } from "@spacex/ml-runtime";
+  loadJsonArtifact, createModelRuntimeTracker, type ModelName } from "@spacex/ml-runtime";
 import type { StudyDay, StudyView } from "@spacex/contracts";
 import { POST } from "../../../apps/admin-portal/app/api/student-library/route";
 import { authenticatedFetch, gatewayFetch } from "../../../apps/admin-portal/lib/server-session";
@@ -14,6 +14,7 @@ import { createApp } from "./app.js";
 import { registerLearningRoutes } from "./learning.js";
 import { localTime, shift } from "./study-schedule.js";
 import type { StudyModels } from "./study-guidance.js";
+import type { LiveCatalogModels } from "./live-ml.js";
 
 vi.mock("../../../apps/admin-portal/lib/server-session", () => ({
   authenticatedFetch: vi.fn(), gatewayFetch: vi.fn(),
@@ -78,7 +79,7 @@ function scenario() {
     items: [{ ...grant, curriculum: 3, id: randomUUID(), lessonId, done: i > 0, kind: "new" }],
   }));
   return { role: "student", active: true, account, enrolled: true, erased: false, days, dataset: "synthetic",
-    version: 2, paused: false, reminder: "20:00" as string|null, choice: "", video: 180, review: rule as {source:string; version:number; kind:string; review?:typeof rule.review; limit?:number}, calls: [] as string[] };
+    version: 2, learnerId: undefined as string | undefined, paused: false, reminder: "20:00" as string|null, choice: "", video: 180, review: rule as {source:string; version:number; kind:string; review?:typeof rule.review; limit?:number}, calls: [] as string[] };
 }
 
 let s: ReturnType<typeof scenario>;
@@ -86,7 +87,7 @@ let close: () => Promise<void>;
 
 // Exercise the real Portal handler, loopback HTTP, Catalog auth, lock, advance, suggestion,
 // reminder and schedule. Only the identity/gateway responses and the SQL client are doubles.
-async function start(model?: StudyModels) {
+async function start(model?: StudyModels, liveModels?: LiveCatalogModels) {
   const query = async (sql: string, args: unknown[] = []) => {
     s.calls.push(sql);
     const rows = (...values: unknown[]) => ({ rows: structuredClone(values), rowCount: values.length });
@@ -113,11 +114,16 @@ async function start(model?: StudyModels) {
     throw Error("Unexpected SQL");
   };
   const pool = { connect: async () => ({query,release(){}}) } as unknown as Pool;
-  const app = createApp("catalog", app => registerLearningRoutes(app,pool,secret,model));
+  const app = createApp("catalog", app => {
+    registerLearningRoutes(app,pool,secret,model,liveModels);
+    if (liveModels) app.post("/internal/crm/ml-consents/check", (_req,res) => res.json({data:{allowed:true}}));
+  });
   const server = app.listen(0,"127.0.0.1");
   await new Promise<void>(resolve => server.once("listening",resolve));
   close = () => new Promise(resolve => server.close(()=>resolve()));
-  vi.stubEnv("CATALOG_URL","http://127.0.0.1:"+(server.address() as AddressInfo).port);
+  const url = "http://127.0.0.1:"+(server.address() as AddressInfo).port;
+  vi.stubEnv("CATALOG_URL",url);
+  if (liveModels) liveModels.crmUrl=url;
 }
 
 beforeEach(() => {
@@ -128,7 +134,7 @@ beforeEach(() => {
     if (path === "/api/v1/auth/me") return Response.json({data:{id:s.account,role:s.role,active:s.active}});
     if (path === "/api/v1/auth/learner") return new Response(null,{status:404});
     if (path === "/api/v1/student/enrollments") return Response.json({data:s.enrolled ? [{
-      id:enrollmentId, branchId, currentEntitlement:{packageId,classId,state:"ACTIVE"}, snapshot:{},
+      id:enrollmentId, branchId, learnerId:s.learnerId, currentEntitlement:{packageId,classId,state:"ACTIVE"}, snapshot:{},
     }] : []});
     throw Error("Unexpected endpoint");
   });
@@ -231,4 +237,18 @@ it("keeps decisions with the student and does not relabel admin or stale suggest
   s.review = {...rule,review:{...rule.review,courseId:randomUUID()}};
   expect((await view()).guidance?.review).toBeUndefined();
   expect(s.calls.some(sql=>/UPDATE study_suggestions SET status=\$3|INSERT INTO study_reviews/.test(sql))).toBe(false);
+});
+
+it("real Portal-to-Catalog HTTP M2 request preserves rule grade view even when CRM allows but run authority is absent", async () => {
+  s.learnerId = randomUUID();
+  const m2Tracker=createModelRuntimeTracker("knowledge-tracing","on");
+  vi.spyOn(m2Tracker,"canRunLive").mockReturnValue(true);
+  const m2Score=vi.fn(()=>({mastery:.7,ability:0,observations:2}));
+  const m3aTracker=createModelRuntimeTracker("duration-estimator","off"),m3bTracker=createModelRuntimeTracker("pace-reminder-bandit","off"),m4Tracker=createModelRuntimeTracker("course-ranker","off");
+  const liveModels:LiveCatalogModels={m2Tracker,m2Score,m3aTracker,m3bTracker,m4Tracker,mlConsentSecret:"synthetic",statusSnapshots:()=>[]};
+  await start(undefined,liveModels);
+  expect((await view()).guidance).toEqual(base);
+  expect(m2Score).not.toHaveBeenCalled();
+  expect(m2Tracker.snapshot()).toMatchObject({lastFallbackReason:"M2_RUN_OR_QUESTION_MAPPING_UNVERIFIED"});
+  expect(s.calls.some(sql=>sql.includes("m2Evidence"))).toBe(false);
 });

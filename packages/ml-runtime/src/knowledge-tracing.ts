@@ -169,16 +169,10 @@ export function compileKnowledgeTracingRaschV2(weights: unknown) {
     bySkill.set(item.skill, list);
   });
 
-  // Map arbitrary domain skills cleanly into one of the trained Rasch v2 skill buckets.
-  const bucketForSkill = (rawSkill: string) => {
-    const s = rawSkill.toLowerCase();
-    if (s.includes("csv") || s.includes("file") || s.includes("data") || s.includes("pandas")) return "python.csv";
-    if (s.includes("cond") || s.includes("if") || s.includes("branch") || s.includes("loop") || s.includes("logic")) return "python.condition";
-    if (s.includes("list") || s.includes("index") || s.includes("array") || s.includes("string")) return "python.list.index";
-    // Deterministic hash bucket so unknown skills still receive calibrated Rasch priors.
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return RASCH_V2_SKILLS[h % RASCH_V2_SKILLS.length];
+  // No approximate or hash buckets: an unfamiliar skill cannot use a synthetic prior.
+  const bucketForSkill = (skill: string) => {
+    if (!bySkill.has(skill)) throw new Error("Unmapped M2 skill");
+    return skill;
   };
 
   const interceptFor = (bucket: string, questionIndex = 0) => {
@@ -217,13 +211,9 @@ export function compileKnowledgeTracingRaschV2(weights: unknown) {
     for (let i = 0; i < events.length;) {
       const time = events[i].time;
       let j = i;
-      const seen = new Set<string>();
       while (j < events.length && events[j].time === time) {
         const ev = events[j++];
         const isTarget = ev.bucket === targetBucket;
-        // Multiple attempts on the same bucket in the same second stay bounded without throwing.
-        if (seen.has(ev.bucket)) continue;
-        seen.add(ev.bucket);
         observations.push({
           bias: bias(ev.intercept, time),
           answer: Number(ev.correct),

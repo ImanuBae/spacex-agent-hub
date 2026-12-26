@@ -89,16 +89,18 @@ function makeLiveModels(overrides: Partial<LiveCatalogModels> = {}): LiveCatalog
 }
 
 const fakePool = {
-  query: vi.fn(async (sql: string) => {
+  query: vi.fn(async (sql: string, args: unknown[] = []) => {
     if (sql.includes("FROM study_events")) {
       return {
         rows: [
           {
             received_at: new Date("2026-12-24T10:00:00.000Z"),
             payload: {
+              quizId:"python-practice",version:1,renderRevision:"a".repeat(64),attempt:randomUUID(),
+              m2Evidence:{scope:JSON.parse(String(args[2])),receipt:"fixture-only"},
               questions: [
-                { skill: "python.condition", correct: true },
-                { skill: "python.condition", correct: false },
+                { id:"q1",skill: "python.condition", correct: true },
+                { id:"q2",skill: "python.condition", correct: false },
               ],
             },
           },
@@ -114,6 +116,11 @@ describe("Live ML per-model auto-fallback isolation", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { allowed: true } })));
     const models = makeLiveModels({
       m2Score: () => { throw new Error("boom"); },
+      m2HistoryAuthority:{
+        resolve:async scope=>({...scope,edition:1}),
+        verify:async grade=>grade.m2Evidence.receipt==="fixture-only" ? [0,1] : undefined,
+        targetIndex:()=>0,
+      },
     });
     const guidance = await studyGuidance(makeState(), undefined, "due", undefined, models, fakePool);
     expect(guidance?.review).toBeUndefined();
