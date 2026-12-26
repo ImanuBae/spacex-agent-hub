@@ -91,7 +91,7 @@ export function LessonBlocksReader({
                 onStale={session.onStale} onDenied={session.onDenied} />
             )}
             {mounted && section === "practice" && practice && session?.actions?.practice && release && (
-              <PracticePanel block={practice} scope={{ ...release, selection: session.selection }}
+              <PracticePanel view={view} block={practice} scope={{ ...release, selection: session.selection }}
                 accountId={session.accountId} active={active && shown} parentValidUntil={new Date(session.until).toISOString()}
                 onStale={session.onStale} onDenied={session.onDenied} onDirty={session.onDirty} />
             )}

@@ -86,7 +86,7 @@ export function createAuthoritativeBaseResolver(): AuthoritativeBaseResolver {
       if (isValidUuid(scope.lessonKey)) return await resolveManagedBase(client, scope);
       const matches = studentLessons(scope.courseCode)?.lessons.filter(item => item.id === scope.lessonKey);
       if (matches?.length !== 1) throw new BaseAuthorityError('MALFORMED_SOURCE', 'Invalid legacy manifest');
-      return createLessonBase(scope.courseCode, matches[0], { source: 'legacy' });
+      return createLessonBase(scope.courseCode, matches[0], { source: 'legacy' }, process.env.LESSON_SQL_VIDEO_ENABLED === 'true');
     } catch (error) {
       if (error instanceof BaseAuthorityError) throw error;
       throw new BaseAuthorityError('CONTRACT_VIOLATION', 'Invalid published lesson');

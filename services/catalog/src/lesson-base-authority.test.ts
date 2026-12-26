@@ -189,3 +189,19 @@ describe('createReleaseTargetAuthorizer', () => {
     expect(manualPolicy).not.toHaveBeenCalled();
   });
 });
+
+it('gates only legacy SQL select, binding author and reader to the new fingerprint', async()=>{
+  const local={...scope,courseCode:'DEMO-SQL',lessonKey:'select'};
+  const lesson=studentLessons(local.courseCode)!.lessons.find(x=>x.id==='select')!;
+  const {client,query}=mockClient();
+  try{
+    for(const flag of [undefined,'1','true','false']){
+      vi.stubEnv('LESSON_SQL_VIDEO_ENABLED',flag);
+      const resolved=await resolve(client,local);
+      expect(resolved).toEqual(createLessonBase(local.courseCode,lesson,{source:'legacy'},flag==='true'));
+      const other=await resolve(client,{...local,lessonKey:'join'});
+      expect(other!.baseSnapshot.blocks.some(b=>b.kind==='video')).toBe(false);
+    }
+    expect(query).not.toHaveBeenCalled();
+  }finally{vi.unstubAllEnvs();}
+});

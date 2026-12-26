@@ -1,6 +1,6 @@
 // Node-only subpath. Do not re-export through the browser-facing index.
 import { createHash } from 'node:crypto';
-import { authorLessonViewV1Schema, LEGACY_BASE_REF_VERSION } from './lesson-blocks.js';
+import { authorLessonViewV1Schema, LEGACY_BASE_REF_VERSION, SQL_VIDEO_ASSET, SQL_VIDEO_PATH } from './lesson-blocks.js';
 import { lessonContent, type Lesson } from './lesson-source.js';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -65,11 +65,16 @@ export function computeCanonicalFingerprint(canonicalSource: Record<string, unkn
 
 /** Only pass a published server lesson. This digest conveys no access rights. */
 export function createLessonBase(courseCode: string, lesson: Lesson,
-  publication: { source: 'legacy' } | { source: 'catalog'; publishedVersion: number }) {
+  publication: { source: 'legacy' } | { source: 'catalog'; publishedVersion: number }, sqlVideo = false) {
   const version = publication.source === 'legacy'
     ? { source: 'legacy' as const, version: LEGACY_BASE_REF_VERSION }
     : { source: 'catalog' as const, publishedVersion: publication.publishedVersion };
-  const content = lessonContent(courseCode, lesson, version.source);
+  // Leave the original manifest (including the unauthenticated fallback) untouched.
+  const local = sqlVideo === true && version.source === 'legacy' && courseCode === 'DEMO-SQL' && lesson.id === 'select';
+  if (local && lesson.video) throw new Error("Conflicting SQL video");
+  const selected = local ? { ...lesson, video: { title: "Chọn, lọc và sắp xếp dữ liệu SQL",
+    source: SQL_VIDEO_PATH, protectedAsset: SQL_VIDEO_ASSET } } : lesson;
+  const content = lessonContent(courseCode, selected, version.source);
   const contentFingerprint = computeCanonicalFingerprint({ ...version, ...content });
   const baseSnapshot = authorLessonViewV1Schema.parse({ ...content, baseRef: { ...version, contentFingerprint } });
   return { baseRef: baseSnapshot.baseRef, baseSnapshot };

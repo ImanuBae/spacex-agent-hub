@@ -174,6 +174,20 @@ it("drops wrong scope/attempt, question ids, mismatched score or leaked secrets 
     mockSuccess(data); const result = await action("quiz", quizBody); expect(result.status).toBe(503); expect(await result.text()).not.toContain(choiceId);
   }
 });
+it("intersects owner approval with the Portal checker flag and rejects request overrides", async()=>{
+  vi.stubEnv("LESSON_PRACTICE_CONFIG_ENABLED","true");
+  const checker={template:"list-sum-average",baseFingerprint:base.baseRef.contentFingerprint};
+  for(const enabled of [undefined,"true"]){
+    vi.stubEnv("LESSON_PRACTICE_CHECKER_ENABLED",enabled);
+    mockSuccess({...practice(), checker});
+    const data=(await (await action("practice",configBody)).json()).data;
+    expect(data.checker).toEqual(enabled ? checker : undefined);
+    expect(data.starter).toBe("print(1)");
+  }
+  expect((await action("practice",{...configBody,checker})).status).toBe(400);
+  mockSuccess({...practice(),checker:{...checker,template:"filter-sort-demo"}});
+  expect((await action("practice",configBody)).status).toBe(503);
+});
 it("drops mismatched practice release/selection/block, unsupported versions, expired/wide grants or hidden fields", async () => {
   vi.stubEnv("LESSON_PRACTICE_CONFIG_ENABLED", "true");
   for (const data of [{ ...practice(), releaseId: quizId }, { ...practice(), blockId: quizId }, { ...practice(), selection: manual },

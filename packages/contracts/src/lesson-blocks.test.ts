@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createLessonBase } from "./lesson-base.server.js";
+import { studentLessons } from "./lesson-source.js";
 import {
+  SQL_VIDEO_ASSET, SQL_VIDEO_PATH,
   MAX_AUTHOR_BLOCKS_TOTAL_BYTES,
   MAX_PRACTICE_STARTER_BYTES,
   authorLessonViewV1Schema,
@@ -714,4 +717,32 @@ describe("lesson-blocks contracts", () => {
     }
   });
 
+});
+
+it("permits only the exact protected SQL video and keeps legacy, HTTPS media and embeds distinct", () => {
+  const lesson=studentLessons("DEMO-SQL")!.lessons.find(item=>item.id==="select")!;
+  const old=createLessonBase("DEMO-SQL",lesson,{source:"legacy"});
+  const enabled=createLessonBase("DEMO-SQL",lesson,{source:"legacy"},true);
+  expect(old.baseRef).not.toEqual(enabled.baseRef);
+  expect(createLessonBase("DEMO-SQL",lesson,{source:"legacy"},false)).toEqual(old);
+  expect(old.baseSnapshot.blocks.map(b=>b.kind)).toEqual(["text"]);
+  expect(lesson.video).toBeUndefined();
+  const block=enabled.baseSnapshot.blocks.find(b=>b.kind==="video")!;
+  expect(block.protectedAsset).toEqual(SQL_VIDEO_ASSET);
+  const student=toStudentLessonView(enabled.baseSnapshot);
+  const projected=student.blocks.find(b=>b.kind==="video")!;
+  expect(projected.source).toBe(SQL_VIDEO_PATH);
+  expect(projected).not.toHaveProperty("mediaId");
+  expect(projected).not.toHaveProperty("embed");
+  for (const patch of [
+    {source:"https://example.test/sql.mp4"}, {source:SQL_VIDEO_PATH+"?key=other"},
+    {embed:"https://video.cs50.io/abc"}, {mediaId:MANAGED_LESSON_UUID}, {protectedAsset:undefined},
+    {id:MANAGED_LESSON_UUID}, {durationSeconds:39},
+    ...[{size:1},{version:2},{sha256:VALID_SHA256},{key:"other"},{file:"alternate.mp4"}].map(change=>({protectedAsset:{...SQL_VIDEO_ASSET,...change}}))
+  ]) {
+    expect(authorLessonViewV1Schema.safeParse({...enabled.baseSnapshot,blocks:[{...block,...patch}]}).success).toBe(false);
+    expect(studentLessonViewV1Schema.safeParse({...student,blocks:[{...projected,...patch}]}).success).toBe(false);
+  }
+  expect(studentLessonViewV1Schema.safeParse({...student,lessonId:"join"}).success).toBe(false);
+  expect(studentLessonViewV1Schema.safeParse({...makeManagedAuthorFixture(),blocks:[projected]}).success).toBe(false);
 });

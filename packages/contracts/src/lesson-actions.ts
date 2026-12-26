@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { APPROVED_PRACTICE_DATASETS_BY_ENGINE, APPROVED_PRACTICE_DATASET_IDS,
-  MAX_PRACTICE_STARTER_BYTES, isValidUuid, lessonCourseCodeSchema, lessonIdSchema,
+  MAX_PRACTICE_STARTER_BYTES, contentFingerprintSchema, isValidUuid, lessonCourseCodeSchema, lessonIdSchema,
   practiceEngineSchema, practiceEngineVersionSchema, practicePublicChecksSchema, utf8ByteLength } from "./lesson-blocks.js";
 
 // Browser-safe action DTOs. Selection identifies a source to reverify; it is not authority.
@@ -41,12 +41,28 @@ export const lessonPracticeRequestSchema = lessonReleaseScopeSchema.extend({
 export const lessonPracticeEnginePins = {
   "monty-python": "1.7.0", "sqlite-wasm": "3.55.0-build1",
 } as const;
+
+// Only a verified Catalog action can attach this capability. No starter or dataset is executable.
+export const practiceChecker = z.strictObject({
+  template: z.enum(["list-sum-average", "filter-sort-demo"]),
+  baseFingerprint: contentFingerprintSchema,
+});
+export function matchesPracticeTemplate(template: z.infer<typeof practiceChecker>["template"],
+  value: {courseCode: string; lessonId: string; engine: string; engineVersion: string; datasetId?: string}) {
+  if (value.datasetId !== undefined) return false;
+  return template === "list-sum-average"
+    ? value.courseCode === "DEMO-PYTHON" && value.lessonId === "lists" &&
+      value.engine === "monty-python" && value.engineVersion === lessonPracticeEnginePins["monty-python"]
+    : template === "filter-sort-demo" && value.courseCode === "DEMO-SQL" && value.lessonId === "select" &&
+      value.engine === "sqlite-wasm" && value.engineVersion === lessonPracticeEnginePins["sqlite-wasm"];
+}
 export const lessonPracticeConfigSchema = lessonPracticeRequestSchema.extend({
   schemaVersion: z.literal(1), engine: practiceEngineSchema, engineVersion: practiceEngineVersionSchema,
   starter: z.string().refine(value => value.trim().length > 0 && utf8ByteLength(value) <= MAX_PRACTICE_STARTER_BYTES),
   datasetId: z.enum(APPROVED_PRACTICE_DATASET_IDS).optional(),
-  publicChecks: practicePublicChecksSchema, validUntil: z.iso.datetime(),
+  publicChecks: practicePublicChecksSchema, validUntil: z.iso.datetime(), checker: practiceChecker.optional(),
 }).refine(value => value.engineVersion === lessonPracticeEnginePins[value.engine] &&
+  (!value.checker || matchesPracticeTemplate(value.checker.template, value)) &&
   (value.datasetId === undefined || (APPROVED_PRACTICE_DATASETS_BY_ENGINE[value.engine] as readonly string[]).includes(value.datasetId)));
 export const lessonPracticeEnvelope = z.strictObject({ data: lessonPracticeConfigSchema });
 export type LessonPracticeRequest = z.infer<typeof lessonPracticeRequestSchema>;

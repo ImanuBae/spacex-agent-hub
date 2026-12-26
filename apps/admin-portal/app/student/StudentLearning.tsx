@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import { pythonCourseCode, pythonLegacyLessons, type LearningChange, type LearningProgress } from "@spacex/contracts/dist/learning.js";
-import { isValidUuid } from "@spacex/contracts/dist/lesson-blocks.js";
+import { isValidUuid, SQL_VIDEO_PATH } from "@spacex/contracts/dist/lesson-blocks.js";
 import { availableSections, lessonFromView, selectionKey, type ReaderSection } from "../../lib/lesson-blocks-reader";
 import { LessonBlocksReader } from "./LessonBlocksReader";
 import { useLessonRead } from "./use-lesson-read";
@@ -268,7 +268,10 @@ function LessonReader({ course, entry, device, accountId, deny }: {
           {lesson.example && <pre tabIndex={0}><code>{lesson.example}</code></pre>}
           {lesson.practice && <><h3>Thực hành</h3><p>{lesson.practice}</p></>}
         </>}
-        {active && selectedTab === "video" && lesson.video && ("embed" in lesson.video ? <div className="sp-lesson-video">
+        {active && selectedTab === "video" && lesson.video && ("protectedAsset" in lesson.video ?
+          state.kind === "ready" && state.sqlVideoBinding && <SqlLessonVideo title={lesson.video.title}
+            key={state.sqlVideoBinding} binding={state.sqlVideoBinding} selection={state.selection} onRetry={retry} />
+          : "embed" in lesson.video ? <div className="sp-lesson-video">
           <iframe src={lesson.video.embed} title={lesson.video.title} allowFullScreen
             allow="encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
           <a className="sp-text-link" href={lesson.video.source} target="_blank" rel="noreferrer">Xem tại CS50P · Video tiếng Anh ↗</a>
@@ -322,6 +325,17 @@ function LessonReader({ course, entry, device, accountId, deny }: {
     </div>
     </div>
   </>;
+}
+
+function SqlLessonVideo({ title, binding, selection, onRetry }: {
+  title: string; binding: string; selection: import("@spacex/contracts/dist/lesson-reader.js").LessonSelection; onRetry: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const query = new URLSearchParams({ ...selection, binding });
+  if (failed) return <p role="alert">Chưa tải được video. <button type="button" className="sp-button"
+    onClick={() => { setFailed(false); onRetry(); }}>Xác minh lại quyền học</button></p>;
+  return <video className="sp-native-video" controls playsInline preload="metadata" aria-label={title}
+    src={SQL_VIDEO_PATH + "?" + query} onError={() => setFailed(true)} />;
 }
 
 function LessonVideo({ media, seconds = 0, onSave }: {

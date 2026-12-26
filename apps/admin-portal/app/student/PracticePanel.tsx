@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useEffectEvent, useId, useReducer, useRef, useState } from "react";
-import { type StudentPracticeBlockV1 } from "@spacex/contracts/dist/lesson-blocks.js";
+import { PracticeChecker } from "./PracticeChecker";
+import { type StudentLessonViewV1, type StudentPracticeBlockV1 } from "@spacex/contracts/dist/lesson-blocks.js";
 import {
   activeConfig,
   cleared,
@@ -13,6 +14,7 @@ import {
 
 type PracticeProps = {
   block: StudentPracticeBlockV1;
+  view: StudentLessonViewV1;
   scope: OwnerScope;
   accountId: string;
   parentValidUntil: string;
@@ -26,6 +28,7 @@ type PracticeProps = {
 // Revalidate on every parent renewal. Changing tabs alone must not discard a fresh draft.
 export function PracticePanel({
   block,
+  view,
   scope,
   accountId,
   parentValidUntil,
@@ -46,7 +49,7 @@ export function PracticePanel({
     setCopy("");
     dispatch({ type: "begin", request: ticket, now: Date.now() });
     const value = await loadOwnerPractice(request, block, parentValidUntil, signal, accountId);
-    if (signal.aborted || ticket !== seq.current) return;
+    if (signal.aborted || ticket !== seq.current || document.hidden || !active) return;
     dispatch({ type: "resolved", request: ticket, value, now: Date.now() });
     if (value.kind === "stale") onStale();
     if (value.kind === "denied") onDenied();
@@ -55,7 +58,7 @@ export function PracticePanel({
     if (!active) return;
     const ac = new AbortController();
     queueMicrotask(() => { if (!ac.signal.aborted) void verify(ac.signal); });
-    return () => ac.abort();
+    return () => { ac.abort(); dispatch({ type: "pause" }); };
   }, [active, parentValidUntil, retry]);
   const expires = s.result?.expiresAtMs;
   useEffect(() => {
@@ -156,6 +159,12 @@ export function PracticePanel({
             </button>
           </div>
           {copy && <p role="status">{copy}</p>}
+          {config.checker && s.result?.parentValidUntil === parentValidUntil && (
+            <PracticeChecker key={s.request} config={config} scope={{
+              view, accountId, boundAccountId: s.result.boundAccountId, parentValidUntil, active,
+              expected: { ...scope, blockId: block.id },
+            }} />
+          )}
           <h4>Ví dụ để tự đối chiếu</h4>
           <ol>
             {config.publicChecks.map((row, i) => (

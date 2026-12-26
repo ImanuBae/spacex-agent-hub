@@ -1,7 +1,9 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { studentLessonViewV1Schema } from "@spacex/contracts/dist/lesson-blocks.js";
+import { createLessonBase } from "@spacex/contracts/dist/lesson-base.server.js";
+import { studentLessons } from "@spacex/contracts/dist/lesson-source.js";
+import { studentLessonViewV1Schema, toStudentLessonView } from "@spacex/contracts/dist/lesson-blocks.js";
 import { LessonBlocksReader } from "../app/student/LessonBlocksReader";
 import { availableSections, buildLessonViewKey, lessonFromView, resolveReaderMode } from "./lesson-blocks-reader";
 
@@ -203,4 +205,16 @@ describe("Student lesson response and scope", () => {
     const empty = studentLessonViewV1Schema.parse({ ...raw, blocks: [] });
     expect(availableSections(lessonFromView(empty), empty, false)).toEqual(["resources", "notes"]);
   });
+});
+
+it("keeps a protected SQL video out of the managed checkpoint branch",()=>{
+  const lesson=studentLessons("DEMO-SQL")!.lessons.find(item=>item.id==="select")!;
+  const original=lessonFromView(toStudentLessonView(createLessonBase("DEMO-SQL",lesson,{source:"legacy"}).baseSnapshot));
+  expect(original.video).toBeUndefined();
+  const view=toStudentLessonView(createLessonBase("DEMO-SQL",lesson,{source:"legacy"},true).baseSnapshot);
+  const mapped=lessonFromView(view);
+  expect(mapped.video).toHaveProperty("protectedAsset");
+  expect(mapped.video).not.toHaveProperty("mediaId");
+  expect(mapped.video).not.toHaveProperty("embed");
+  expect(availableSections(mapped,view,false)).toContain("video");
 });

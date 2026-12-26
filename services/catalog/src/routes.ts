@@ -7,7 +7,7 @@ import { HttpError } from "./app.js";
 import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
-import { registerLessonStudentRead } from "./lesson-student-read.js";
+import { registerLessonStudentRead, practicePins } from "./lesson-student-read.js";
 import { registerLessonEditionAdminRoutes } from "./lesson-edition-admin-routes.js";
 import { classReleaseConfig } from "./lesson-class-release.js";
 import { parseAdminPilot } from "./lesson-admin-pilot.js";
@@ -58,6 +58,7 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
         enabled: process.env.LESSON_READ_ENABLED === "true",
         gradeEnabled: process.env.LESSON_GRADE_ENABLED === "true",
         practiceEnabled: process.env.LESSON_PRACTICE_CONFIG_ENABLED === "true",
+        checkerPins: practicePins(process.env),
         secret: [config.secret, classEligibilitySecret, process.env.CATALOG_LEARNING_SECRET].includes(lessonSecret)
             ? undefined : lessonSecret,
         identityUrl: config.identityUrl, enrollmentUrl, classUrl,

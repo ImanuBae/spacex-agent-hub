@@ -149,6 +149,14 @@ describe("manual RAM state", () => {
       result: null,
     });
   });
+  it("drops the illustration on pause but preserves the current local guide",async()=>{
+    const value=await load(fake({data:{...config,datasetId:undefined,checker:{template:"list-sum-average",baseFingerprint:"a".repeat(64)}}}));
+    const first=practiceReducer(cleared("loading",1),{type:"resolved",request:1,value,now});
+    expect(activeConfig(first,now)?.checker).toBeDefined();
+    const paused=practiceReducer({...first,draft:"local"},{type:"pause"});
+    expect(activeConfig(paused,now)?.checker).toBeUndefined();
+    expect(paused.draft).toBe("local");
+  });
   it("strict UTF8 cap", async () =>
     expect(practiceReducer(await ready(), { type: "edit", draft: "ế".repeat(16384), now }).draft).toBe(
       config.starter,

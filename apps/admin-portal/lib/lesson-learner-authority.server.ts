@@ -1,8 +1,13 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { contentFingerprintSchema } from "@spacex/contracts/dist/lesson-blocks.js";
+import { createLessonBase } from "@spacex/contracts/dist/lesson-base.server.js";
+import { studentLessons } from "@spacex/contracts/dist/lesson-source.js";
+import type { LessonSelection } from "@spacex/contracts/dist/lesson-reader.js";
 import { isDeepStrictEqual } from "node:util";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { lessonGradeEnvelope, lessonGradeRequestSchema, lessonIdempotencyKeySchema,
-  lessonPracticeEnvelope, lessonPracticeRequestSchema, type LessonGradeRequest, type LessonPracticeRequest } from "@spacex/contracts/dist/lesson-actions.js";
+  lessonPracticeEnvelope, lessonPracticeRequestSchema, lessonSelectionSchema, type LessonGradeRequest, type LessonPracticeRequest } from "@spacex/contracts/dist/lesson-actions.js";
 import {
   lessonReadInput, lessonReadPath, lessonGradePath, lessonPracticePath, proofLifetimeMs, studentReadEnvelope,
 } from "@spacex/contracts/dist/lesson-read.server.js";
@@ -53,6 +58,10 @@ async function dispatch(request: Request, kind: Kind) {
   if (!process.env.PORTAL_ORIGIN || !checkOrigin(request)) return denied();
   const parsed = await parseRequest(request, kind).catch(() => undefined);
   if (!parsed) return invalid();
+  return verifiedAction(parsed, request.headers.get("x-lesson-account"), grade, practice);
+}
+
+async function verifiedAction(parsed: RequestInput, expected: string | null, grade: boolean, practice: boolean) {
   const body = parsed.body;
   try {
     const secret = process.env.LESSON_READ_SECRET, url = process.env.CATALOG_URL;
@@ -65,8 +74,7 @@ async function dispatch(request: Request, kind: Kind) {
     const me = account.safeParse((await session.json()).data);
     // An old tab may outlive a session change. This header can only deny a
     // mismatch. The authenticated session still supplies the actual account.
-    const expected = request.headers.get("x-lesson-account");
-    if (!me.success || ((kind !== "read" || expected !== null) && me.data.id !== expected)) return denied();
+    if (!me.success || ((parsed.kind !== "read" || expected !== null) && me.data.id !== expected)) return denied();
     // Read the HttpOnly cookie after authenticatedFetch has handled rotation.
     const token = (await cookies()).get("hub_access")?.value;
     if (!token) return denied();
@@ -100,6 +108,7 @@ async function dispatch(request: Request, kind: Kind) {
       if (!validExpiry(data.validUntil) || data.courseCode !== input.courseCode || data.lessonId !== input.lessonId ||
           data.releaseId !== input.releaseId || data.revision !== input.revision || data.blockId !== input.blockId ||
           !isDeepStrictEqual(data.selection, input.selection)) return unavailable();
+      if (process.env.LESSON_PRACTICE_CHECKER_ENABLED !== "true") delete data.checker;
       return Response.json(result, { headers: { "cache-control": "no-store" } });
     }
     const result = studentReadEnvelope.parse(raw), { data } = result;
@@ -108,6 +117,22 @@ async function dispatch(request: Request, kind: Kind) {
     } else if (!validExpiry(data.validUntil) || data.lesson.courseCode !== body.courseCode ||
         data.lesson.lessonId !== body.lessonId || (data.selection.scope === "manual" && !manual) ||
         (body.selection && !isDeepStrictEqual(data.selection, body.selection))) return unavailable();
+    if (data.kind === "lesson") {
+      // A binding only detects a changed view. Every range request still needs a fresh owner read.
+      if (data.sqlVideoBinding !== undefined) return unavailable();
+      if (data.lesson.blocks.some(b => b.kind === "video" && b.protectedAsset)) {
+        const lesson = studentLessons("DEMO-SQL")?.lessons.find(item => item.id === "select");
+        if (!lesson || data.lesson.courseCode !== "DEMO-SQL" || data.lesson.lessonId !== "select" || process.env.LESSON_SQL_VIDEO_ENABLED !== "true") return unavailable();
+        const base = createLessonBase("DEMO-SQL", lesson, { source: "legacy" }, true);
+        if (!isDeepStrictEqual(base.baseRef, data.lesson.baseRef)) return unavailable();
+        data.sqlVideoBinding = createHmac("sha256", secret).update(JSON.stringify([
+          "SpaceX protected SQL video binding v1", me.data.id, data.selection.scope,
+          data.selection.scope === "enrollment" ? data.selection.enrollmentId : null,
+          data.lesson.courseCode, data.lesson.lessonId, base.baseRef.source, base.baseRef.contentFingerprint,
+          data.lesson.releaseId ?? null, data.lesson.revision ?? null,
+        ])).digest("hex");
+      }
+    }
     // The UI can only advertise features enabled on both servers.
     if (data.kind === "lesson" && data.actions) {
       data.actions.grade &&= grade;
@@ -116,6 +141,24 @@ async function dispatch(request: Request, kind: Kind) {
     return Response.json(result, { headers: { "cache-control": "no-store" } });
   } catch { return unavailable(); }
 }
+// Native media requests do not carry the custom account header. Compare the old view
+// against the session and current Catalog view without synthesizing a POST Origin.
+export async function sqlVideoOwner(selection: LessonSelection, binding: string) {
+  if (process.env.LESSON_READ_ENABLED !== "true" || process.env.LESSON_SQL_VIDEO_ENABLED !== "true")
+    return { status: 404 } as const;
+  const choice = lessonSelectionSchema.safeParse(selection), proof = contentFingerprintSchema.safeParse(binding);
+  if (!choice.success || !proof.success) return { status: 400 };
+  const response = await verifiedAction({
+    kind: "read", body: {courseCode: "DEMO-SQL", lessonId: "select", selection: choice.data}
+  }, null, false, false);
+  if (!response.ok) return { status: response.status };
+  const { data } = studentReadEnvelope.parse(await response.json());
+  if (data.kind !== "lesson" || !data.sqlVideoBinding || !isDeepStrictEqual(data.selection, choice.data) ||
+      !timingSafeEqual(Buffer.from(data.sqlVideoBinding, "hex"), Buffer.from(proof.data, "hex"))) return { status: 409 };
+  if (!validExpiry(data.validUntil)) return { status: 403 };
+  return { status: 200, until: Date.parse(data.validUntil) };
+}
+
 export function readStudentLesson(request: Request) { return dispatch(request, "read"); }
 export function gradeStudentLesson(request: Request) { return dispatch(request, "grade"); }
 export function readPracticeConfig(request: Request) { return dispatch(request, "practice"); }

@@ -13,7 +13,40 @@ import { denied, lockVerifiedOffer, unavailable, verifyLessonOwner, type LessonP
 
 import { gradeLesson, lessonChanged as conflict, practiceConfig } from "./lesson-student-actions.js";
 
+import { practiceChecker, matchesPracticeTemplate, type LessonPracticeRequest } from "@spacex/contracts/dist/lesson-actions.js";
+
 const resolveBase = createAuthoritativeBaseResolver();
+const pin = lessonPracticeRequestSchema.extend({
+  accountId: z.uuid().toLowerCase(), ...practiceChecker.shape,
+  engine: z.enum(["monty-python", "sqlite-wasm"]), engineVersion: z.string(),
+}).refine(value => matchesPracticeTemplate(value.template, value));
+type Pins = readonly z.infer<typeof pin>[];
+
+export function practicePins(env: Record<string, string | undefined>): Pins {
+  const raw = env.LESSON_PRACTICE_CHECKER_PINS;
+  if (env.LESSON_PRACTICE_CHECKER_ENABLED !== "true" || !raw || raw.length > 65536) return [];
+  try {
+    return z.array(pin).min(1).max(100).parse(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+// Called inside the locked projection, after the owner, edition and original base were verified.
+// Pinning this illustration can never grant access to the underlying manual exercise.
+function approvedPractice(author: AuthorLessonViewV1, request: LessonPracticeRequest, until: number,
+  accountId: string, pins: Pins) {
+  const config = practiceConfig(author, request, until);
+  if (!pins.length || config.datasetId !== undefined || author.baseRef.source !== "legacy") return config;
+  const { engine, engineVersion } = config;
+  const baseFingerprint = author.baseRef.contentFingerprint;
+  const exact = { ...request, accountId, baseFingerprint, engine, engineVersion };
+  const approved = pins.filter(({ template, ...scope }) =>
+    matchesPracticeTemplate(template, config) && isDeepStrictEqual(scope, exact));
+  if (approved.length !== 1) return config;
+  return { ...config, checker: { template: approved[0]!.template, baseFingerprint } };
+}
+
 
 const ownerFields = { accountId: z.uuid().toLowerCase(), manualCourseCode: z.string().optional() };
 const gradeOwnerInput = lessonGradeRequestSchema.extend(ownerFields);
@@ -121,7 +154,7 @@ async function deliver<T>(pool: Pool, proof: LessonProof, key: string, project: 
 }
 
 export function registerLessonStudentRead(app: Express, pool: Pool,
-  config: OwnerConfig & { enabled: boolean; secret?: string; gradeEnabled?: boolean; practiceEnabled?: boolean }) {
+  config: OwnerConfig & { enabled: boolean; secret?: string; gradeEnabled?: boolean; practiceEnabled?: boolean; checkerPins?: Pins }) {
   if (!config.enabled) return;
   function guard(req: Request, path: string) {
     const { secret } = config;
@@ -192,7 +225,7 @@ export function registerLessonStudentRead(app: Express, pool: Pool,
       const access = await verifyLessonOwner(pool, config, token, owner.data);
       if (access.kind !== "ready" || !isDeepStrictEqual(access.proof.selection, action.selection)) throw denied();
       const { result, until } = await deliver(pool, access.proof, action.lessonId,
-        (author, expiry) => practiceConfig(author, action, expiry), action);
+        (author, expiry) => approvedPractice(author, action, expiry, accountId, config.checkerPins ?? []), action);
       if (Date.now() >= until) throw denied();
       res.json(lessonPracticeEnvelope.parse({ data: result }));
     } catch (error) { if (error instanceof HttpError) throw error; throw unavailable(); }

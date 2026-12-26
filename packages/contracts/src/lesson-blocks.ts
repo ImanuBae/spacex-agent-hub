@@ -257,12 +257,23 @@ const textBlockBaseShape = {
   instruction: z.string().trim().min(1).max(MAX_TEXT_INSTRUCTION_CHARS).optional(),
 };
 
+export const SQL_VIDEO_PATH = "/api/student-library/lesson/sql-video" as const;
+export const SQL_VIDEO_ASSET = Object.freeze({
+  key: "sql-select-vi", version: 1, size: 491910,
+  sha256: "278eed8b1cdfa49b4808ecc9bbd57c2c5a93aba922037ba315cd927f1a68db70",
+} as const);
+const protectedAsset = z.strictObject({
+  key: z.literal(SQL_VIDEO_ASSET.key), version: z.literal(SQL_VIDEO_ASSET.version),
+  size: z.literal(SQL_VIDEO_ASSET.size), sha256: z.literal(SQL_VIDEO_ASSET.sha256),
+});
+
 const videoBlockBaseShape = {
   schemaVersion: z.literal(LESSON_BLOCK_SCHEMA_VERSION),
   id: blockIdSchema,
   kind: z.literal("video"),
   title: z.string().trim().min(1).max(200),
-  source: httpsUrlSchema,
+  source: z.union([httpsUrlSchema, z.literal(SQL_VIDEO_PATH)]),
+  protectedAsset: protectedAsset.optional(),
   mediaId: mediaIdSchema.optional(),
   embed: approvedVideoEmbedUrlSchema.optional(),
   durationSeconds: z.number().int().min(1).max(86_400).optional(),
@@ -271,6 +282,10 @@ const videoBlockBaseShape = {
 
 function refineVideoBlock(
   block: {
+    id: string;
+    source: string;
+    protectedAsset?: typeof SQL_VIDEO_ASSET;
+    durationSeconds?: number;
     mediaId?: string | undefined;
     embed?: string | undefined;
     captions?: readonly { lang: string }[] | undefined;
@@ -279,11 +294,16 @@ function refineVideoBlock(
 ): void {
   const hasMediaId = block.mediaId !== undefined;
   const hasEmbed = block.embed !== undefined;
-  if (hasMediaId === hasEmbed) {
+  const local = block.protectedAsset !== undefined;
+  if (local !== (block.source === SQL_VIDEO_PATH) ||
+      (local && (block.id !== "legacy:DEMO-SQL:select:video" || block.durationSeconds !== undefined || block.captions !== undefined))) {
+    ctx.addIssue({ code: "custom", path: ["source"], message: "Invalid protected SQL video" });
+  }
+  if (Number(hasMediaId) + Number(hasEmbed) + Number(local) !== 1) {
     ctx.addIssue({
       code: "custom",
       path: hasMediaId ? ["embed"] : ["mediaId"],
-      message: "Video block must specify exactly one of mediaId or embed",
+      message: "Video block must specify exactly one of mediaId, embed or protectedAsset",
     });
   }
   if (block.captions !== undefined) {
@@ -736,6 +756,10 @@ function refineLessonViewScopeAndInvariants(
     }
     previousOrder = order;
 
+    if (block.kind === "video" && block.protectedAsset &&
+        (view.baseRef.source !== "legacy" || view.courseCode !== "DEMO-SQL" || view.lessonId !== "select")) {
+      ctx.addIssue({ code: "custom", path, message: "Protected video outside approved legacy lesson" });
+    }
     if (block.kind === "video" && block.mediaId) registerId(block.mediaId, [...path, "mediaId"]);
     if (block.kind === "text" || block.kind === "video") {
       const media = block.kind === "video" && block.mediaId ? ":" + block.mediaId : "";
@@ -869,6 +893,7 @@ function projectStudentLessonBlockExplicit(
         title: block.title,
         source: block.source,
       };
+      if (block.protectedAsset) out.protectedAsset = { ...block.protectedAsset };
       if (block.mediaId !== undefined) {
         out.mediaId = block.mediaId;
       }

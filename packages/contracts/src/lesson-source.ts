@@ -1,6 +1,6 @@
 import { pythonLessonTitles, type CurriculumModule } from "./learning.js";
 import {
-  LESSON_BLOCK_SCHEMA_VERSION,
+  LESSON_BLOCK_SCHEMA_VERSION, SQL_VIDEO_ASSET, SQL_VIDEO_PATH,
   LESSON_VIEW_SCHEMA_VERSION,
   authorLessonViewV1Schema,
   buildLegacyBlockId,
@@ -21,7 +21,7 @@ import {
 export type Lesson = {
   id: string; title: string; body: string;
   practice: string; module?: string; resources?: { id?: string; title: string; href: string }[];
-  video?: { title: string; source: string } & ({ embed: string } | { mediaId: string; durationSeconds?: number });
+  video?: { title: string; source: string } & ({ embed: string } | { mediaId: string; durationSeconds?: number } | { protectedAsset: typeof SQL_VIDEO_ASSET });
   example?: string; download?: { name: string; content: string };
 };
 export type LessonCourse = { lessons: Lesson[] };
@@ -124,6 +124,13 @@ function buildSourceVideoBlock(
   lessonId: string,
   video: NonNullable<Lesson["video"]>,
 ): AuthorVideoBlockV1 {
+  if ("protectedAsset" in video) {
+    if (source !== "legacy" || courseCode !== "DEMO-SQL" || lessonId !== "select" || video.source !== SQL_VIDEO_PATH ||
+        "mediaId" in video || "embed" in video) throw new Error("Invalid protected video source");
+    return { schemaVersion: LESSON_BLOCK_SCHEMA_VERSION, kind: "video", published: true,
+      id: sourceBlockId(source, courseCode, lessonId, "video"), source: SQL_VIDEO_PATH,
+      title: video.title, protectedAsset: video.protectedAsset };
+  }
   if (("mediaId" in video) === ("embed" in video)) {
     throw new Error("Lesson video requires exactly one of mediaId or embed");
   }

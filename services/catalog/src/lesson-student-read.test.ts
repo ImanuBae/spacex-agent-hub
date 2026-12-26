@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLessonBase } from "@spacex/contracts/dist/lesson-base.server.js";
 import { studentLessons } from "@spacex/contracts/dist/lesson-source.js";
 import { createApp } from "./app.js";
-import { registerLessonStudentRead } from "./lesson-student-read.js";
+import { registerLessonStudentRead, practicePins } from "./lesson-student-read.js";
 import { lessonReadPath, lessonGradePath, lessonPracticePath } from "@spacex/contracts/dist/lesson-read.server.js";
 
 const accountId = randomUUID(), learnerId = randomUUID(), branchId = randomUUID(), classId = randomUUID();
@@ -40,7 +40,7 @@ interface Options {
   enabled?: boolean; credential?: string; input?: unknown; who?: unknown; identity?: unknown;
   membershipStatus?: number; list?: unknown[]; detail?: unknown; last?: unknown;
   offers?: unknown[]; seats?: unknown[]; releases?: unknown[]; expireOnCommit?: boolean; grants?: string;
-  path?: string; gradeEnabled?: boolean; practiceEnabled?: boolean; attempt?: string; historicalEnd?: Date;
+  checkerPins?: ReturnType<typeof practicePins>; path?: string; gradeEnabled?: boolean; practiceEnabled?: boolean; attempt?: string; historicalEnd?: Date;
 }
 async function read(opts: Options = {}) {
   const calls: string[] = [];
@@ -83,7 +83,7 @@ async function read(opts: Options = {}) {
     throw new Error("unexpected owner");
   }));
   const app = createApp("student-read", app => registerLessonStudentRead(app, pool, {
-    enabled: opts.enabled ?? true, gradeEnabled: opts.gradeEnabled, practiceEnabled: opts.practiceEnabled,
+    enabled: opts.enabled ?? true, gradeEnabled: opts.gradeEnabled, practiceEnabled: opts.practiceEnabled, checkerPins: opts.checkerPins,
     secret, seatSecret, identityUrl: "https://iam.test",
     enrollmentUrl: "https://enrollment.test", classUrl: "https://classes.test",
     manualGrants: opts.grants ?? JSON.stringify({ [accountId]: [courseCode] }),
@@ -221,6 +221,32 @@ const practiceBody = { ...body, selection, releaseId: release.id, revision: rele
 const attempt = randomUUID();
 const grade = (opts: Options = {}) => read({ path: lessonGradePath, gradeEnabled: true, input: gradeBody, attempt, releases: [actionRelease], ...opts });
 const practice = (opts: Options = {}) => read({ path: lessonPracticePath, practiceEnabled: true, input: practiceBody, releases: [actionRelease], ...opts });
+const checkerPin = { ...practiceBody, template:"list-sum-average", baseFingerprint:base.baseRef.contentFingerprint,
+  engine:practiceBlock.engine, engineVersion:practiceBlock.engineVersion };
+const checkerEnv = (pins: unknown) => practicePins({LESSON_PRACTICE_CHECKER_ENABLED:"true", LESSON_PRACTICE_CHECKER_PINS:JSON.stringify(pins)});
+const noDataset = [{ ...actionRelease, blocks:[{ ...practiceBlock, datasetId:undefined }] }];
+it("only adds an exact configured illustration under a current owner and release", async () => {
+  const checkerPins=checkerEnv([checkerPin]);
+  const approved = await practice({checkerPins, releases:noDataset});
+  expect(approved.json.data.checker).toEqual({template:checkerPin.template, baseFingerprint:checkerPin.baseFingerprint});
+  expect((await practice({checkerPins})).json.data.checker).toBeUndefined();
+  expect((await practice({checkerPins,releases:noDataset,seats:[]})).status).toBe(403);
+  expect((await practice({checkerPins,releases:noDataset,expireOnCommit:true})).status).toBe(403);
+  expect((await practice({checkerPins,releases:[]})).status).toBe(409);
+  expect((await practice({checkerPins,input:{...practiceBody,checker:approved.json.data.checker}})).status).toBe(400);
+});
+it("rejects malformed, duplicate, missing and nonmatching pins without disabling the manual guide",async()=>{
+  expect(practicePins({LESSON_PRACTICE_CHECKER_PINS:JSON.stringify([checkerPin])})).toEqual([]);
+  expect(practicePins({LESSON_PRACTICE_CHECKER_ENABLED:"true",LESSON_PRACTICE_CHECKER_PINS:"malformed"})).toEqual([]);
+  for(const patch of [{accountId:randomUUID()},{selection:{scope:"manual"}},{releaseId:randomUUID()},
+    {releaseId:"bb9d439"},{blockId:randomUUID()},{revision:5},{courseCode:"DEMO-SQL"},{lessonId:"join"},
+    {template:"filter-sort-demo"},{engineVersion:"9.0"},{baseFingerprint:"a".repeat(64)}, {accountId:undefined},{}]){
+    const checkerPins=checkerEnv(Object.keys(patch).length?[{...checkerPin,...patch}]:[checkerPin,checkerPin]);
+    const result=await practice({checkerPins,releases:noDataset});
+    expect(result.json.data.starter).toEqual(practiceBlock.starter);
+    expect(result.json.data.checker).toBeUndefined();
+  }
+});
 
 describe("lesson quiz and manual config actions", () => {
   it("defaults each action off and remains off when read disabled", async () => {

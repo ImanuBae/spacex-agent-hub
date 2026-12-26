@@ -12,7 +12,7 @@ export const MAX_DRAFT_BYTES = 16_384;
 const bytes = (s: string) => new TextEncoder().encode(s).byteLength;
 type Fetcher = typeof fetch;
 export type OwnerPracticeResult =
-  | { kind: "ready"; config: LessonPracticeConfig; expiresAtMs: number }
+  | { kind: "ready"; config: LessonPracticeConfig; expiresAtMs: number; boundAccountId: string; parentValidUntil: string }
   | { kind: "denied" | "stale" | "unavailable" | "expired" | "cancelled" };
 export type OwnerScope = Omit<LessonPracticeRequest, "blockId">;
 export function preparePracticeRequest(
@@ -93,7 +93,7 @@ export async function loadOwnerPractice(
       d.engineVersion !== parsedBlock.data.engineVersion
     )
       return { kind: "stale" };
-    return { kind: "ready", config: d, expiresAtMs: Math.min(parent, server) };
+    return { kind: "ready", config: d, boundAccountId: accountId, parentValidUntil, expiresAtMs: Math.min(parent, server) };
   } catch {
     return signal.aborted ? { kind: "cancelled" } : { kind: "unavailable" };
   }
@@ -111,6 +111,7 @@ export const cleared = (kind: PracticeState["kind"] = "idle", request = 0): Prac
   request,
 });
 export type Action =
+  | { type: "pause" }
   | { type: "begin"; request: number; now: number }
   | { type: "resolved"; request: number; value: OwnerPracticeResult; now: number }
   | { type: "edit"; draft: string; now: number }
@@ -121,6 +122,9 @@ export function activeConfig(s: PracticeState, now = Date.now()) {
 }
 export function practiceReducer(s: PracticeState, a: Action): PracticeState {
   switch (a.type) {
+    case "pause":
+      if (!s.result?.config.checker) return s;
+      return { ...s, result: { ...s.result, config: { ...s.result.config, checker: undefined } } };
     case "begin":
       return activeConfig(s, a.now) ? { ...s, request: a.request } : cleared("loading", a.request);
     case "resolved": {

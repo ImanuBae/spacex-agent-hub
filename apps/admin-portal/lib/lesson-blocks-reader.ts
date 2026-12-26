@@ -30,6 +30,7 @@ export type ReaderState =
       scopeKey: string;
       selection: LessonSelection;
       actions?: LessonActions;
+      sqlVideoBinding?: string;
       until: number;
       active: boolean;
     };
@@ -100,6 +101,7 @@ export function resolveReaderMode(
     until,
     selection: data.selection,
     actions: data.actions,
+    ...(data.sqlVideoBinding && { sqlVideoBinding: data.sqlVideoBinding }),
     active: true,
   };
 }
@@ -121,7 +123,7 @@ export function lessonFromView(view: StudentLessonViewV1): Lesson {
     video: video && {
       title: video.title,
       source: video.source,
-      ...(video.embed
+      ...(video.protectedAsset ? { protectedAsset: video.protectedAsset } : video.embed
         ? { embed: video.embed }
         : { mediaId: video.mediaId!, durationSeconds: video.durationSeconds }),
     },

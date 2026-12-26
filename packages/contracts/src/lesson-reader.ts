@@ -20,6 +20,7 @@ export const studentReadEnvelope = z.strictObject({
     z.strictObject({
       kind: z.literal("lesson"), selection, lesson: studentLessonViewV1Schema, validUntil: z.iso.datetime(),
       actions: lessonActions.optional(),
+      sqlVideoBinding: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     }),
   ]),
 });
