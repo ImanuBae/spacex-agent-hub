@@ -77,7 +77,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
                 FROM unnest($5::text[]) AS term
             ) hits
         ), scored AS (
-            SELECT *, CASE WHEN cardinality($5::text[])>0 AND ${expand ? "(all_hits>=ceil(cardinality($5::text[])*0.65) OR title_hits>0 OR goal_hits>0)" : "all_hits>=ceil(cardinality($5::text[])*0.65)"}
+            SELECT *, CASE WHEN cardinality($5::text[])>0 AND ${expand ? "(all_hits>=2 AND (title_hits>0 OR goal_hits>0))" : "all_hits>=ceil(cardinality($5::text[])*0.65)"}
                 THEN all_hits+title_hits*5+goal_hits*4+description_hits*2
                     + CASE WHEN strpos(' '||goal_key||' ',' '||$6||' ')>0 THEN 8 ELSE 0 END
                     + CASE WHEN strpos(' '||title_key||' ',' '||$6||' ')>0 THEN 12 ELSE 0 END
@@ -118,25 +118,31 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
 
     async function evaluate(selected: Awaited<ReturnType<typeof ranked>>, ranker?: OfferRanker) {
         if (!scoring || !selected.privateFields || !ranker) return selected.offers;
+        const baseline = selected.offers;
         try {
-            // A shadow-only second pass can measure missed matches without changing the public SQL result.
-            const baseline = selected.offers;
-            if (ranker.mode === "shadow" && ranker.catalogOverlap && terms.length >= 2 && baseline.length < 3 &&
-                !selected.privateFields.some(row => row.exact_title || row.exact_label || row.exact_meta || row.exact_field)) {
+            // Only fill an empty search. The second pass must pass all Class and scorer checks.
+            const expand = ranker.catalogOverlap && terms.length >= 2 && !baseline.length;
+            if (expand) {
+                // Query expansion has not passed relevance acceptance on the live catalog.
+                // Keep the rule result for ON; shadow may still collect aggregate comparisons.
+                if (ranker.mode === "on") {
+                    ranker.tracker?.recordFallback("EXPANSION_RELEVANCE_UNVERIFIED");
+                    return baseline;
+                }
                 selected = await ranked(undefined, true);
-                if (!selected.privateFields) return selected.offers;
-                ranker = { ...ranker, originalOrder: baseline.map(o => o.packageId) };
+                if (!selected.privateFields) return baseline;
+                ranker = { ...ranker, originalOrder: [] };
             }
             if (!validateSlateForRanking(selected.offers, selected.privateFields, input, ranker)) {
                 ranker.tracker?.recordIneligible("SLATE_INVALID");
-                return selected.offers;
+                return baseline;
             }
             const lookup = ranker.verifyClassEligibility ?? (classUrl ? createClassEligibilityLookup(classUrl, {secret:classEligibilitySecret}) : undefined);
             if (lookup) {
                 const facts = await lookup(input, selected.offers, selected.privateFields);
                 if (!facts || facts.size !== selected.offers.length) {
                     ranker.tracker?.recordFallback("ELIGIBILITY_WITNESS_UNAVAILABLE_OR_STALE");
-                    return selected.offers;
+                    return baseline;
                 }
                 const isFresh = (fact: ReturnType<typeof facts.get>) => {
                     const now = Date.now();
@@ -146,7 +152,7 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
                 };
                 if (!selected.offers.every(o => isFresh(facts.get(o.packageId)))) {
                     ranker.tracker?.recordFallback("ELIGIBILITY_WITNESS_UNAVAILABLE_OR_STALE");
-                    return selected.offers;
+                    return baseline;
                 }
                 const extraCheck = ranker.eligibility;
                 const effectiveRanker: OfferRanker = {
@@ -168,14 +174,17 @@ export async function searchPublicOffers(pool: Pool, input: PublicOfferSearch, e
                 const ranked = rerank(selected.offers, selected.privateFields, input, effectiveRanker);
                 if (!selected.offers.every(o => isFresh(facts.get(o.packageId)))) {
                     ranker.tracker?.recordFallback("ELIGIBILITY_WITNESS_UNAVAILABLE_OR_STALE");
-                    return selected.offers;
+                    return baseline;
                 }
-                return ranked;
+                // rerank returns its input by reference on every fallback.
+                if (ranked === selected.offers) return baseline;
+                return expand ? ranked.slice(0, 3) : ranked;
             }
+
             return rerank(selected.offers, selected.privateFields, input, ranker);
         } catch {
             ranker.tracker?.recordError("RANKER_LOOKUP_EXCEPTION");
-            return selected.offers;
+            return baseline;
         }
     }
 

@@ -8,9 +8,23 @@ import {
   createModelRuntimeTracker,
   loadVerifiedProductionArtifact,
   type ModelLiveStatusSnapshot,
+  type ModelManifest,
   type ModelRuntimeTracker,
 } from "@spacex/ml-runtime";
 import type { OfferRanker } from "./offer-ranker.js";
+
+const pilotWeights = {
+  m2: "8953d9cb0814fdbc5df6d0cc1d52ee54cc8d2a7b8c117a729224277c1750b668",
+  m3a: "cdb9d0fab97a06865631912e166801902be0cf80d8a2ed89d9be9b3dc3198d34",
+  m3b: "636ef8627d258f3f3612e31f98dbd54fa88edb64e6dee2520f430fd63d6ca0fb",
+  m4: "df8b5427761153df1930f553185e7c68705aa3944efbd8f5c34cfdebd53b7dca",
+};
+
+function checkPilot(key: keyof typeof pilotWeights, manifest: ModelManifest, tracker: ModelRuntimeTracker) {
+  if (tracker.snapshot().configuredMode === "shadow") return;
+  if (manifest.dataset !== "synthetic" || manifest.version !== key + "-pilot-20261227-v1" ||
+      manifest.sha256 !== pilotWeights[key]) throw new Error("Unapproved " + key + " release");
+}
 
 export type LiveCatalogModels = {
   m2Tracker: ModelRuntimeTracker;
@@ -42,8 +56,10 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
         { modelName: "knowledge-tracing" },
         (weights, manifest) => {
           if (manifest.featureSchemaVersion === "m2-rasch-dev-exploration-v2") return compileKnowledgeTracingRaschV2(weights);
-          if (manifest.featureSchemaVersion === "m2-skill-pfa-v1" && manifest.dataset === "synthetic" &&
-              m2Tracker.snapshot().configuredMode === "shadow") return compileSkillPfa(weights);
+          if (manifest.featureSchemaVersion === "m2-skill-pfa-v1" && manifest.dataset === "synthetic") {
+            checkPilot("m2", manifest, m2Tracker);
+            return compileSkillPfa(weights);
+          }
           throw new Error("Incompatible M2 schema or mode");
         },
       );
@@ -64,8 +80,7 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
         { modelName: "duration-estimator", featureSchemaVersion: "m3a-offline-duration-v1" },
         weights => compileSyntheticDurationSecondsArtifact(weights),
       );
-      if (loaded.version.includes("-shadow-") && m3aTracker.snapshot().configuredMode !== "shadow")
-        throw new Error("Shadow-only artifact");
+      if (/-shadow-|-pilot-/.test(loaded.version)) checkPilot("m3a", loaded.artifact.manifest, m3aTracker);
       m3aScore = loaded.artifact.weights;
       m3aTracker.setArtifactLoaded(loaded);
     } catch (err) {
@@ -83,8 +98,7 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
         { modelName: "pace-reminder-bandit", featureSchemaVersion: "m3b-offline-logistic-v1" },
         weights => compileSyntheticPaceScorer(weights),
       );
-      if (loaded.version.includes("-shadow-") && m3bTracker.snapshot().configuredMode !== "shadow")
-        throw new Error("Shadow-only artifact");
+      if (/-shadow-|-pilot-/.test(loaded.version)) checkPilot("m3b", loaded.artifact.manifest, m3bTracker);
       m3bScore = loaded.artifact.weights;
       m3bTracker.setArtifactLoaded(loaded);
     } catch (err) {
@@ -103,7 +117,7 @@ export async function loadLiveCatalogModels(env: NodeJS.ProcessEnv = process.env
         (weights, manifest) => {
           const overlap = manifest.featureSchemaVersion === "catalog-overlap-v2";
           if (!overlap && manifest.featureSchemaVersion !== "dev-catalog-lexical-v1") throw new Error("Invalid M4 schema");
-          if (overlap && m4Tracker.snapshot().configuredMode !== "shadow") throw new Error("M4 requires shadow mode");
+          if (overlap) checkPilot("m4", manifest, m4Tracker);
           return compileSyntheticScalarTreeArtifact(weights, "lambdarank", overlap);
         },
       );
@@ -198,17 +212,26 @@ export async function loadLearnerQuizHistoryForM2(
   pool: Pool,
   accountId: string,
   courseId: string,
+  scope: { enrollmentId: string; classId: string; branchId: string; curriculum: number },
 ): Promise<{ skill: string; correct: boolean; at: string }[]> {
-  const { rows } = await pool.query<{ payload: { version?: number; renderRevision?: string; questions?: { skill?: string; correct?: boolean }[] }; received_at: Date }>(`
+  // Old quiz receipts do not attest an enrollment/edition. Never score them as a new run.
+  if (!scope.enrollmentId || !scope.classId || !scope.branchId || !Number.isSafeInteger(scope.curriculum) || scope.curriculum < 1) return [];
+  const { rows } = await pool.query<{ payload: { enrollmentId?: string; classId?: string; branchId?: string; curriculum?: number; version?: number; renderRevision?: string; questions?: { skill?: string; correct?: boolean }[] }; received_at: Date }>(`
     SELECT payload, received_at
     FROM study_events
     WHERE account_id = $1 AND course_id = $2 AND kind = 'quiz'
+      AND payload->>'enrollmentId' = $3 AND payload->>'classId' = $4
+      AND payload->>'branchId' = $5 AND payload->>'curriculum' = $6::text
+      AND payload->>'renderRevision' ~ '^[0-9a-f]{64}$'
     ORDER BY received_at DESC, seq DESC
     LIMIT 64
-  `, [accountId, courseId]);
+  `, [accountId, courseId, scope.enrollmentId, scope.classId, scope.branchId, scope.curriculum]);
   const events: { skill: string; correct: boolean; at: string }[] = [];
-  const latest = rows[0]?.payload;
-  for (const row of rows.slice().reverse()) {
+  const scoped = rows.filter(({payload}) => payload?.enrollmentId === scope.enrollmentId &&
+    payload.classId === scope.classId && payload.branchId === scope.branchId && payload.curriculum === scope.curriculum &&
+    Number.isSafeInteger(payload.version) && (payload.version ?? 0) > 0 && /^[0-9a-f]{64}$/.test(payload.renderRevision ?? ""));
+  const latest = scoped[0]?.payload;
+  for (const row of scoped.slice().reverse()) {
     if (row.payload?.version !== latest?.version || row.payload?.renderRevision !== latest?.renderRevision) continue;
     const baseMs = row.received_at instanceof Date ? row.received_at.getTime() : Date.parse(String(row.received_at));
     if (!Number.isFinite(baseMs)) continue;

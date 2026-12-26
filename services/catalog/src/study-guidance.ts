@@ -3,7 +3,7 @@ import type { StudyGuidance, StudyItem, StudySuggestion, StudyView } from "@spac
 import { isVerifiedArtifact, parseModelMode, runModel, type JsonArtifact, type ModelMode, type ModelName,
   type compileSyntheticKnowledgeTracing, type compileSyntheticPaceScorer, type compileSyntheticDurationSecondsArtifact } from "@spacex/ml-runtime";
 import type { State } from "./study-days.js";
-import { currentStudyReview } from "./study-rules.js";
+import { currentStudyReview, mappedStudyReviewLesson } from "./study-rules.js";
 import { shift, valid } from "./study-schedule.js";
 import { checkCrmMlConsent, completionHour, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
 
@@ -109,17 +109,17 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
           if (!consent.allowed) {
             liveModels.m2Tracker.recordDenied(consent.reason);
           } else {
-            const history = await loadLearnerQuizHistoryForM2(pool, state.account, course.id);
+            const history = await loadLearnerQuizHistoryForM2(pool, state.account, course.id, { enrollmentId: scope.enrollmentId, classId: scope.classId, branchId: scope.branchId, curriculum: course.version });
             const targetReview = guidance.review ?? (() => {
               const skillCounts = new Map<string, number>();
               for (const ev of history) skillCounts.set(ev.skill, (skillCounts.get(ev.skill) ?? 0) + 1);
-              const bestSkill = [...skillCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-              if (!bestSkill) return undefined;
-              const lesson = course.lessons.find(l => l.skills?.includes(bestSkill));
-              return lesson ? { courseId: course.id, lessonId: lesson.id, skill: bestSkill, source: "rule" as const } : undefined;
+              for (const [skill] of [...skillCounts].sort((a, b) => b[1] - a[1])) {
+                const lesson = mappedStudyReviewLesson(course, skill);
+                if (lesson) return { courseId: course.id, lessonId: lesson.id, skill, source: "rule" as const };
+              }
             })();
             if (!targetReview || history.length < 2 || !history.some(ev => ev.skill === targetReview.skill)) {
-              liveModels.m2Tracker.recordIneligible("INSUFFICIENT_QUIZ_HISTORY");
+              liveModels.m2Tracker.recordIneligible(history.length ? "INSUFFICIENT_QUIZ_HISTORY" : "MISSING_SCOPED_QUIZ_HISTORY");
             } else {
               const result = liveModels.m2Score({
                 targetSkill: targetReview.skill,
@@ -152,7 +152,7 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
             liveModels.m3aTracker.recordDenied(consent.reason);
           } else if (!remaining.length || remaining.length > 30) {
             liveModels.m3aTracker.recordIneligible("NO_REMAINING_LESSONS_IN_RANGE");
-          } else if (course.lessonMeta && remaining.some(i => !course.lessonMeta!.has(i.lessonId))) {
+          } else if (!course.lessonMeta || remaining.some(i => !course.lessonMeta!.has(i.lessonId))) {
             liveModels.m3aTracker.recordIneligible("UNPUBLISHED_OR_MISSING_LESSON_METADATA");
           } else {
             let totalSeconds = 0;
@@ -238,9 +238,12 @@ export async function studyGuidance(state: State, proposal: StudySuggestion | un
                 const elapsed = performance.now() - start;
                 if (elapsed < 80) {
                   if (liveModels.m3bTracker.canRunLive()) {
-                    if (chosen && chosen !== active) guidance.suggestedReminder = String(chosen).padStart(2, "0") + ":00";
-                    if (chosen && delta) guidance.pace.source = "model";
-                    liveModels.m3bTracker.recordApplied(elapsed);
+                    if (chosen && chosen !== active) {
+                      guidance.suggestedReminder = String(chosen).padStart(2, "0") + ":00";
+                      liveModels.m3bTracker.recordApplied(elapsed);
+                    } else {
+                      liveModels.m3bTracker.recordFallback("KEEP_CURRENT_REMINDER", elapsed);
+                    }
                   } else {
                     liveModels.m3bTracker.recordShadow(elapsed, chosen !== undefined && chosen !== active);
                   }

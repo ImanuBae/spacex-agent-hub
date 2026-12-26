@@ -9,6 +9,15 @@ import {missingGoal} from "./advisor-nlu.js";
 import {createLocalAdvisor} from "./local-advisor.js";
 const path=process.env.M1_SYNTHETIC_ARTIFACT_DIR;
 const candidate=process.env.ML_QUALITY_ARTIFACT_DIR;
+const pilot=process.env.ML_PILOT_ARTIFACT_DIR;
+it.skipIf(!pilot)("uses the promoted CRF for one missing topic and rejects ambiguous goals",async()=>{
+ const tracker=createModelRuntimeTracker("nlu","on");
+ const model=await createLiveAdvisorNlu({ML_ARTIFACT_DIR_M1:join(pilot!,"m1")},tracker);
+ expect(missingGoal(model,"Bắt đầu từ số không thì nên học Python theo lộ trình nào?","roadmap")).toBe("python");
+ expect(missingGoal(model,"Tôi muốn học Excel để lập báo cáo","search")).toBeUndefined();
+ expect(missingGoal(model,"Không cần gọi lại cho tôi","search")).toBeUndefined();
+ expect(tracker.snapshot()).toMatchObject({effectiveStatus:"on",modelApplied:1,errors:0});
+});
 it.skipIf(!candidate)("rejects negated callbacks in the shadow CRF and cannot activate it via beta",async()=>{
  const env={ML_ARTIFACT_DIR_M1:join(candidate!,"m1"),WEB_CHAT_PUBLIC_NLU_BETA:"true"};
  const tracker=createModelRuntimeTracker("nlu","shadow");

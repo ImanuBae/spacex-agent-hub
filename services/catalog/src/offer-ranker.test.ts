@@ -20,7 +20,7 @@ const stage: OfferRanker = { dataset: "synthetic", mode: "on", eligibility: scop
 beforeEach(() => { vi.spyOn(performance, "now").mockReturnValue(0); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
-it("runs expanded retrieval only in shadow, keeping an empty SQL response unchanged", async () => {
+it("runs expanded retrieval in shadow, keeping an empty SQL response unchanged", async () => {
     const rows = offers.map((o, i) => ({ ...o, priceVnd: String(o.priceVnd), ...fields[i] }));
     const query = vi.fn().mockResolvedValueOnce({rows:[]}).mockResolvedValueOnce({rows});
     const score = vi.fn(stage.score);
@@ -29,9 +29,36 @@ it("runs expanded retrieval only in shadow, keeping an empty SQL response unchan
     expect(query).toHaveBeenCalledTimes(1);
     await new Promise<void>(resolve => setImmediate(resolve));
     expect(query).toHaveBeenCalledTimes(2);
-    expect(query.mock.calls[1][0]).toContain("OR title_hits>0 OR goal_hits>0");
+    expect(query.mock.calls[1][0]).toContain("all_hits>=2 AND (title_hits>0 OR goal_hits>0)");
     expect(score).toHaveBeenCalledTimes(2);
     expect(result).toEqual([]);
+});
+
+it("keeps an empty SQL response when pilot expansion relevance is unverified", async () => {
+    const extra = {...offers[1], courseId:randomUUID(), packageId:randomUUID(), priceVnd:1000000};
+    const rows = [...offers,extra].map(o => ({...fields[1],...o}));
+    const verified = new Map(rows.map(o => [o.packageId, {
+        ...facts, branchId, courseId:o.courseId, packageId:o.packageId, verifiedAtMs:Date.now()-50, validUntilMs:Date.now()+10000,
+    }]));
+    const search = (patch:Partial<OfferRanker> = {}) => {
+        const query = vi.fn().mockResolvedValueOnce({rows:[]}).mockResolvedValueOnce({rows});
+        return searchPublicOffers({query} as unknown as Pool, {...input,query:"lap trinh python"}, undefined,
+            {...stage,allowProduction:true,catalogOverlap:true,verifyClassEligibility:async()=>verified,...patch});
+    };
+    expect(await search()).toEqual([]);
+    expect(await search({verifyClassEligibility:undefined})).toEqual([]);
+    expect(await search({verifyClassEligibility:async()=>undefined})).toEqual([]);
+    expect(await search({score:()=>NaN})).toEqual([]);
+    verified.get(extra.packageId)!.available=false;
+    expect(await search()).toEqual([]);
+});
+
+it("keeps SQL leader and stronger lexical groups; pilot only changes ties", () => {
+    const pilot = {...stage, allowProduction:true, catalogOverlap:true};
+    const evidence = fields.map((f,i) => ({...f, exact_title:false, exact_title_length:0, keyword_score:i===0? "20":"18"}));
+    expect(rerank(offers,evidence,input,pilot)).toEqual([offers[0],offers[2],offers[1]]);
+    const unequal = evidence.map((f,i)=>({...f,keyword_score:String(20-i)}));
+    expect(rerank(offers,unequal,input,pilot)).toBe(offers);
 });
 
 it("ranks the eligible SQL tail only, preserving exact titles and hiding private fields", async () => {

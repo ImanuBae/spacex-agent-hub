@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createModelRuntimeTracker } from "@spacex/ml-runtime";
 import { studyGuidance } from "./study-guidance.js";
 import type { State } from "./study-days.js";
-import { completionHour, loadLearnerQuizHistoryForM2, type LiveCatalogModels } from "./live-ml.js";
+import { completionHour, loadLearnerQuizHistoryForM2, loadLiveCatalogModels, type LiveCatalogModels } from "./live-ml.js";
 import { rerank, type OfferRanker } from "./offer-ranker.js";
 
 afterEach(() => {
@@ -47,8 +47,11 @@ function makeState(): State {
         name: "Python Cơ bản",
         version: 1,
         grant: { courseId, learnerId, enrollmentId, classId, branchId },
-        lessons: [{ id: lessonId, title: "Biến và kiểu dữ liệu", done: false, skills: ["python.condition"] }],
-        videoSeconds: new Map([[lessonId, 600]]),
+        lessons: [
+          { id: randomUUID(), title: "Rẽ nhánh", done: true, skills: ["python.condition"] },
+          { id: lessonId, title: "Biến và kiểu dữ liệu", done: false, skills: ["python.condition"] },
+        ],
+        videoSeconds: new Map([[lessonId, 600]]), lessonMeta:new Map([[lessonId,{words:71,links:3,difficulty:1}]]),
       },
     ],
     days: [
@@ -89,13 +92,15 @@ function makeLiveModels(overrides: Partial<LiveCatalogModels> = {}): LiveCatalog
 }
 
 const fakePool = {
-  query: vi.fn(async (sql: string) => {
+  query: vi.fn(async (sql: string, args: unknown[] = []) => {
     if (sql.includes("FROM study_events")) {
       return {
         rows: [
           {
             received_at: new Date("2026-12-24T10:00:00.000Z"),
             payload: {
+              enrollmentId: args[2], classId: args[3], branchId: args[4], curriculum: args[5],
+              version: 1, renderRevision: "a".repeat(64),
               questions: [
                 { skill: "python.condition", correct: true },
                 { skill: "python.condition", correct: false },
@@ -110,6 +115,32 @@ const fakePool = {
 } as unknown as Pool;
 
 describe("Live ML per-model auto-fallback isolation", () => {
+  const pilot = process.env.ML_PILOT_ARTIFACT_DIR;
+  const shadow = process.env.ML_QUALITY_ARTIFACT_DIR;
+  it.skipIf(!pilot || !shadow)("loads the promoted weights only and returns guidance for the completed lesson", async () => {
+    const load = (root: string) => loadLiveCatalogModels({
+      ML_ARTIFACT_DIR_M2: root + "/m2", ML_ARTIFACT_DIR_M3A: root + "/m3a",
+      ML_ARTIFACT_DIR_M3B: root + "/m3b", ML_ARTIFACT_DIR_M4: root + "/m4",
+      ML_MODE_KNOWLEDGE_TRACING: "on", ML_MODE_DURATION_ESTIMATOR: "on",
+      ML_MODE_PACE_REMINDER_BANDIT: "on", ML_MODE_OFFER_RANKER: "on",
+      CRM_URL: "http://crm.local", ML_CONSENT_SECRET: "fixture",
+    });
+    const blocked = await load(shadow!);
+    expect(blocked.statusSnapshots().every(s => !s.artifactLoaded)).toBe(true);
+    const models = await load(pilot!);
+    expect(models.statusSnapshots().every(s => s.effectiveStatus === "on")).toBe(true);
+    const state = makeState();
+    const course = state.courses[0];
+    course.lessonMeta = new Map([[course.lessons[1].id, { words: 71, links: 3, difficulty: 1 }]]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { allowed: true } })));
+    const result = await studyGuidance(state, undefined, "due", undefined, models, fakePool);
+    expect(result?.review).toMatchObject({source:"model", lessonId: course.lessons[0].id});
+    expect(result?.workload.estimatedMinutes).toBeGreaterThan(0);
+    expect(result?.suggestedReminder).toBeUndefined();
+    course.lessons[0].done = false;
+    expect((await studyGuidance(state, undefined, "due", undefined, models, fakePool))?.review).toBeUndefined();
+  });
+
   it("isolates M2 inference failure so M3a remains ON and computes estimatedMinutes", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { allowed: true } })));
     const models = makeLiveModels({
@@ -137,7 +168,7 @@ describe("Live ML per-model auto-fallback isolation", () => {
   it("scores three shadow models only after consent and never mutates guidance", async () => {
     const state = makeState();
     const course = state.courses[0];
-    course.lessonMeta = new Map([[course.lessons[0].id, { words: 71, links: 3, difficulty: 1 }]]);
+    course.lessonMeta = new Map([[course.lessons[1].id, { words: 71, links: 3, difficulty: 1 }]]);
     const current = state.days[0];
     state.days = [20,21,22,23,24].map(day => ({
       ...current, closed: true, day: "2026-12-" + day,
@@ -182,18 +213,43 @@ describe("Live ML per-model auto-fallback isolation", () => {
   });
 
   it("keeps the latest 64 answers in time order within the most recent quiz revision", async () => {
-    const rows = Array.from({length: 4}, (_,i) => ({
+    const scope = { enrollmentId: "current", classId: "class", branchId: "branch", curriculum: 2 };
+    const rows = Array.from({length: 5}, (_,i) => ({
       received_at: new Date(Date.UTC(2026, 0, 5-i)),
-      payload: { version: 2, renderRevision: i === 1 ? "old" : "new",
+      payload: { ...scope, enrollmentId: i === 3 ? "old-run" : scope.enrollmentId,
+        version: 2, renderRevision: (i === 1 ? "b" : "a").repeat(64),
         questions: Array.from({length: 32}, () => ({ skill: "skill"+i, correct: true })) },
     }));
     const query = vi.fn(async () => ({ rows }));
-    const result = await loadLearnerQuizHistoryForM2({ query } as unknown as Pool, "account", "course");
-    expect(query).toHaveBeenCalledWith(expect.stringContaining("ORDER BY received_at DESC, seq DESC"), ["account", "course"]);
+    const result = await loadLearnerQuizHistoryForM2({ query } as unknown as Pool, "account", "course", scope);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("ORDER BY received_at DESC, seq DESC"), ["account", "course", "current", "class", "branch", 2]);
     expect(result).toHaveLength(64);
     expect(result[0].skill).toBe("skill2");
     expect(result[63].skill).toBe("skill0");
     expect(result[63].at).toEqual(rows[0].received_at.toISOString());
+  });
+
+  it("does not apply M2 to a legacy or foreign enrollment receipt", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({data: {allowed: true}})));
+    const score = vi.fn(() => ({mastery: .6, ability: .2, observations: 2}));
+    const models = makeLiveModels({m2Score: score});
+    const pool = {query: async () => ({rows: [{received_at: new Date(),payload: {
+      version: 1, renderRevision: "a".repeat(64), questions:[{skill:"python.condition",correct:false},{skill:"python.condition",correct:false}]
+    }}]})} as unknown as Pool;
+    const result = await studyGuidance(makeState(), undefined, "due", undefined, models, pool);
+    expect(score).not.toHaveBeenCalled();
+    expect(result?.review).toBeUndefined();
+    expect(models.m2Tracker.snapshot()).toMatchObject({modelApplied:0,lastFallbackReason:"MISSING_SCOPED_QUIZ_HISTORY"});
+    expect(result?.workload.estimatedMinutes).toBe(15);
+  });
+
+  it("does not estimate duration without published lesson metadata", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({data:{allowed:true}})));
+    const state = makeState(); state.courses[0].lessonMeta = undefined;
+    const models = makeLiveModels();
+    const result = await studyGuidance(state, undefined, "due", undefined, models, fakePool);
+    expect(result?.workload.estimatedMinutes).toBeUndefined();
+    expect(models.m3aTracker.snapshot()).toMatchObject({modelApplied:0,lastFallbackReason:"UNPUBLISHED_OR_MISSING_LESSON_METADATA"});
   });
 
   it("allows M4 production ranker to rerank tail and fall back on exception", () => {

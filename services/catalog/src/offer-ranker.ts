@@ -143,7 +143,7 @@ export function rerank<T extends RankerCandidate>(
         // SQL priority rows have already been validated. Leave that prefix untouched.
         const maxMs = ranker.allowProduction ? 15 : 5;
         const query = ranker.catalogOverlap ? words(input.query) : undefined;
-        const tail: { offer: T; score: number }[] = [];
+        const tail: { offer: T; score: number; index: number; lexical: number; hits: number }[] = [];
         for (const [i, offer] of offers.entries()) {
             const { keyword_score, title_hits, branch_ids } = fields[i];
             if (protectedRow(fields[i])) {
@@ -173,7 +173,7 @@ export function rerank<T extends RankerCandidate>(
             }
             // Preserve the SQL leader on small margins. Coefficients selected on the development queries.
             const prior = query ? .25 * lexical + (i === 0 ? 2 : 0) : 0;
-            tail.push({ offer, score: score + prior });
+            tail.push({ offer, score: score + prior, index: i, lexical, hits });
         }
         const elapsed = performance.now() - start;
         if (elapsed >= maxMs) {
@@ -185,7 +185,21 @@ export function rerank<T extends RankerCandidate>(
             return offers;
         }
         const offset = offers.length - tail.length;
-        tail.sort((a, b) => b.score - a.score);
+        if (ranker.allowProduction && ranker.catalogOverlap && ranker.mode === "on") {
+            // Pilot: preserve the rule leader and only break contiguous equal lexical/title ties.
+            for (let i = 0; i < tail.length;) {
+                let j = i + 1;
+                if (tail[i].index !== 0) {
+                    while (j < tail.length && tail[j].lexical === tail[i].lexical && tail[j].hits === tail[i].hits) j++;
+                    tail.splice(i, j - i, ...tail.slice(i, j).sort((a, b) => b.score - a.score));
+                }
+                i = j;
+            }
+            if (tail.every(({offer}, i) => offer === offers[offset+i])) {
+                ranker.tracker?.recordFallback("RULE_ORDER_RETAINED", elapsed);
+                return offers;
+            }
+        } else tail.sort((a, b) => b.score - a.score);
         if (ranker.mode !== "on") {
             const before = ranker.originalOrder ?? offers.map(o => o.packageId);
             ranker.tracker?.recordShadow?.(elapsed, before.length !== offers.length ||

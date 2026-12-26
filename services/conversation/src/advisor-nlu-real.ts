@@ -51,9 +51,13 @@ export async function createLiveAdvisorNlu(
     const loaded = await loadVerifiedProductionArtifact(
       artifactDir,
       { modelName: "nlu", maxBytes: NLU_V03_MAX_BYTES },
-      (weights, manifest) => mode === "shadow" && manifest.featureSchemaVersion === NLU_V04_SCHEMA
-        ? compileNluV04Scorer(manifest, weights)
-        : compileNluV03Scorer(manifest, weights),
+      (weights, manifest) => {
+        if (manifest.featureSchemaVersion !== NLU_V04_SCHEMA) return compileNluV03Scorer(manifest, weights);
+        if (mode === "on" && (manifest.version !== "m1-pilot-20261227-v1" ||
+            manifest.sha256 !== "e9ed98bc1714920de01dd2d2093bc7dd26c1fa1d836192f75938ebed878b4655"))
+          throw new Error("Unapproved M1 release");
+        return compileNluV04Scorer(manifest, weights);
+      },
     );
     tracker.setArtifactLoaded({
       version: loaded.version,
