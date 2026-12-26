@@ -1,13 +1,12 @@
 // Response DTO only. Owner queries and authorization stay in lesson-read.server.
 import { z } from "zod";
+import { lessonSelectionSchema as selection } from "./lesson-actions.js";
 import { studentLessonViewV1Schema } from "./lesson-blocks.js";
 
 export const proofLifetimeMs = 60_000;
 export const enrollmentListCap = 100;
-export const selection = z.discriminatedUnion("scope", [
-  z.strictObject({ scope: z.literal("manual") }),
-  z.strictObject({ scope: z.literal("enrollment"), enrollmentId: z.uuid().toLowerCase() }),
-]);
+const lessonActions = z.strictObject({ grade: z.boolean(), practice: z.boolean() });
+export type LessonActions = z.infer<typeof lessonActions>;
 export type LessonSelection = z.infer<typeof selection>;
 
 export const studentReadEnvelope = z.strictObject({
@@ -20,6 +19,7 @@ export const studentReadEnvelope = z.strictObject({
     }),
     z.strictObject({
       kind: z.literal("lesson"), selection, lesson: studentLessonViewV1Schema, validUntil: z.iso.datetime(),
+      actions: lessonActions.optional(),
     }),
   ]),
 });

@@ -55,6 +55,8 @@ export function registerCatalogRoutes(app: Express, config: AuthConfig = authCon
     const lessonSecret = process.env.LESSON_READ_SECRET;
     registerLessonStudentRead(app, pool, {
         enabled: process.env.LESSON_READ_ENABLED === "true",
+        gradeEnabled: process.env.LESSON_GRADE_ENABLED === "true",
+        practiceEnabled: process.env.LESSON_PRACTICE_CONFIG_ENABLED === "true",
         secret: [config.secret, classEligibilitySecret, process.env.CATALOG_LEARNING_SECRET].includes(lessonSecret)
             ? undefined : lessonSecret,
         identityUrl: config.identityUrl, enrollmentUrl, classUrl,

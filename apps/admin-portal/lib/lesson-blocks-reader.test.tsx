@@ -99,6 +99,18 @@ describe("Student lesson response and scope", () => {
     expect(lesson.resources?.[0].title).toBe("Tài liệu Python");
     expect(lesson.video).toHaveProperty("mediaId", id(13));
   });
+  it("requires a release, the corresponding block and explicit server capabilities", () => {
+    const view = makeView(), lesson = lessonFromView(view);
+    const actions = { grade: true, practice: false };
+    const read = resolveReaderMode(200, {data: {...success().data, actions}}, target, now);
+    expect(read.kind === "ready" && read.actions).toEqual(actions);
+    expect(availableSections(lesson, view, false, actions)).toContain("questions");
+    expect(availableSections(lesson, view, false, actions)).not.toContain("practice");
+    expect(availableSections(lesson, view, false, {grade:false,practice:true})).toContain("practice");
+    expect(availableSections(lesson, {...view, releaseId:undefined, revision:undefined}, false, actions)).not.toContain("questions");
+    expect(availableSections(lesson, {...view, blocks:[]}, false, actions)).not.toContain("questions");
+    expect(resolveReaderMode(200, {data: {...success().data, actions:{...actions,runner:true}}}, target, now).kind).toBe("error");
+  });
   it("keys exact content fingerprint, version, account/entitlement scope, release and revision", () => {
     const view = makeView(),
       key = buildLessonViewKey(view, scope);

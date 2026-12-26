@@ -107,7 +107,10 @@ function LessonReader({ course, entry, device, accountId, deny }: {
   const saving = useRef(false);
   const [pending, setPending] = useState(false);
   const lesson = view ? lessonFromView(view) : entry;
-  const sections = lesson ? availableSections(lesson, view, !!course.quiz?.length) : [];
+  const draftDirty = useRef(false);
+  const onDirty = useCallback((dirty: boolean) => { draftDirty.current = dirty; }, []);
+  const actions = state.kind === "ready" ? state.actions : undefined;
+  const sections = lesson ? availableSections(lesson, view, !!course.quiz?.length, actions) : [];
   const selectedTab = tab?.scope === scope && sections.includes(tab.section) ? tab.section : sections[0];
   const base = `/student/hoc-lieu/${course.courseCode}`;
   const done = course.lessons.filter(item => record?.lessons[item.id]?.completed).length;
@@ -233,7 +236,13 @@ function LessonReader({ course, entry, device, accountId, deny }: {
   function save(id: string, patch?: Parameters<typeof device.save>[2]) {
     setStatus(device.save(course.courseCode, id, patch) ? "" : "Không thể lưu trên trình duyệt này.");
   }
-  function go() { setTab(undefined); }
+  function canLeave() {
+    return !draftDirty.current || window.confirm("Bản nháp thực hành sẽ mất khi rời bài. Bạn muốn tiếp tục?");
+  }
+  function go(event: { preventDefault: () => void }) {
+    if (!canLeave()) { event.preventDefault(); return; }
+    setTab(undefined);
+  }
   function download() {
     if (!lesson?.download) return;
     const url = URL.createObjectURL(new Blob([lesson.download.content], { type: "text/csv;charset=utf-8" }));
@@ -249,8 +258,10 @@ function LessonReader({ course, entry, device, accountId, deny }: {
       <section className="sp-panel sp-lesson-content sp-lbr-root" aria-label={lesson.title} data-study-lesson={course.courseCode + "/" + lesson.id}>
         <p className="sp-muted">{lesson.module ?? "Bài đọc & thực hành"} · Bài {index + 1} / {course.lessons.length}</p>
         <h2>{lesson.title}</h2>
-        {canChange && <button type="button" className="sp-button" onClick={() => request()}>Đổi quyền học</button>}
+        {canChange && <button type="button" className="sp-button" onClick={() => { if (canLeave()) request(); }}>Đổi quyền học</button>}
         <LessonBlocksReader key={scope} view={view} sections={sections} selected={selectedTab}
+          session={state.kind === "ready" ? { accountId, actions, selection: state.selection, until: state.until,
+            onStale: retry, onDenied: deny, onDirty } : undefined}
           active={active} onSelect={section => setTab({ scope, section })}>
         {selectedTab === "text" && <>
           <p className="sp-lesson-text">{lesson.body}</p>
@@ -287,8 +298,8 @@ function LessonReader({ course, entry, device, accountId, deny }: {
           </button>
         </div>
         <div className="sp-lesson-footer">
-          {index > 0 && <Link className="sp-text-link" href={`${base}/${course.lessons[index - 1].id}`} onClick={go}>← Bài trước</Link>}
-          {index + 1 < course.lessons.length && <Link className="sp-text-link" href={`${base}/${course.lessons[index + 1].id}`} onClick={go}>Bài tiếp theo →</Link>}
+          {index > 0 && <Link className="sp-text-link" href={`${base}/${course.lessons[index - 1].id}`} onNavigate={go}>← Bài trước</Link>}
+          {index + 1 < course.lessons.length && <Link className="sp-text-link" href={`${base}/${course.lessons[index + 1].id}`} onNavigate={go}>Bài tiếp theo →</Link>}
         </div>
       </section>
       <aside className="sp-study-aside">
@@ -299,7 +310,7 @@ function LessonReader({ course, entry, device, accountId, deny }: {
         <progress value={done} max={course.lessons.length} aria-label="Tiến độ tự học" />
         <ol className="sp-lesson-list">
           {course.lessons.map((item, position) => <li key={item.id}>
-            <Link href={`${base}/${item.id}`} aria-current={item.id === lesson.id ? "page" : undefined} onClick={go}>
+            <Link href={`${base}/${item.id}`} aria-current={item.id === lesson.id ? "page" : undefined} onNavigate={go}>
               <span>{record?.lessons[item.id]?.completed ? <HubIcon name="check" size={16} /> : position + 1}</span>{item.title}
               {record?.lessons[item.id]?.completed && <span className="sr-only"> · Đã học xong</span>}
               {deviceRecord?.lessons[item.id]?.bookmarked && <HubIcon name="bookmark" size={16} />}

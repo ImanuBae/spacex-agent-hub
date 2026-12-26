@@ -2,10 +2,13 @@
 import { z } from "zod";
 import { isValidUuid, lessonCourseCodeSchema, lessonIdSchema } from "./lesson-blocks.js";
 
-import { selection, enrollmentListCap } from "./lesson-reader.js";
+import { lessonSelectionSchema as selection } from "./lesson-actions.js";
+import { enrollmentListCap } from "./lesson-reader.js";
 export { enrollmentListCap, proofLifetimeMs, studentReadEnvelope, type LessonSelection } from "./lesson-reader.js";
 
 export const lessonReadPath = "/internal/lessons/student-read";
+export const lessonGradePath = "/internal/lessons/student-grade";
+export const lessonPracticePath = "/internal/lessons/student-practice";
 export const lessonSeatPath = "/internal/classes/lesson-seat-authority";
 
 const id = z.uuid().toLowerCase();

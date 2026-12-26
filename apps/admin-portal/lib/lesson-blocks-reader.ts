@@ -2,17 +2,20 @@ import { isValidUuid, type StudentLessonViewV1 } from "@spacex/contracts/dist/le
 import {
   proofLifetimeMs,
   studentReadEnvelope,
+  type LessonActions,
   type LessonSelection,
   type StudentReadResult,
 } from "@spacex/contracts/dist/lesson-reader.js";
 import type { Lesson } from "./student-lessons";
 
-export type ReaderSection = "text" | "video" | "simulation" | "flashcards" | "resources" | "quiz" | "notes";
+export type ReaderSection = "text" | "video" | "simulation" | "flashcards" | "questions" | "practice" | "resources" | "quiz" | "notes";
 export const sectionLabel: Record<ReaderSection, string> = {
   text: "Bài giảng",
   video: "Video",
   simulation: "Mô phỏng",
   flashcards: "Thẻ ghi nhớ",
+  questions: "Câu hỏi",
+  practice: "Thực hành",
   resources: "Tài nguyên",
   quiz: "Quiz tự luyện",
   notes: "Ghi chú",
@@ -26,6 +29,7 @@ export type ReaderState =
       view: StudentLessonViewV1;
       scopeKey: string;
       selection: LessonSelection;
+      actions?: LessonActions;
       until: number;
       active: boolean;
     };
@@ -95,6 +99,7 @@ export function resolveReaderMode(
     scopeKey: buildLessonViewKey(data.lesson, key),
     until,
     selection: data.selection,
+    actions: data.actions,
     active: true,
   };
 }
@@ -123,12 +128,15 @@ export function lessonFromView(view: StudentLessonViewV1): Lesson {
   };
 }
 
-export function availableSections(lesson: Lesson, view: StudentLessonViewV1 | undefined, quiz: boolean) {
+export function availableSections(lesson: Lesson, view: StudentLessonViewV1 | undefined, quiz: boolean, actions?: LessonActions) {
   const sections: ReaderSection[] = [];
   if (!view || lesson.body) sections.push("text");
   if (lesson.video) sections.push("video");
   for (const block of view?.blocks ?? []) {
     if (block.kind === "simulation" || block.kind === "flashcards") sections.push(block.kind);
+    if (!view?.releaseId || !view.revision) continue;
+    if (block.kind === "questions" && actions?.grade) sections.push(block.kind);
+    if (block.kind === "practice" && actions?.practice) sections.push(block.kind);
   }
   sections.push("resources");
   if (quiz) sections.push("quiz");

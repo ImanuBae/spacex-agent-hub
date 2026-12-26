@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState } from 'react';
 import { APPROVED_SQL_DATASETS, APPROVED_SQL_DATASET_IDS, APPROVED_PRACTICE_DATASETS_BY_ENGINE, PRACTICE_ENGINES, type AuthorLessonViewV1, type LessonBaseRef } from '@spacex/contracts/dist/lesson-blocks.js';
-import { addBlock, extensionKinds, replaceBlock, actionGates, preview, type Block, type Draft, type Availability, type Persisted, type Kind } from './lessonEditionHelpers.js';
+import { addBlock, extensionKinds, replaceBlock, actionGates, preview, type Block, type Draft, type Availability, type Persisted, type Kind } from './lessonEditionHelpers';
 const labels:Record<Kind,string>={simulation:'Mô phỏng',questions:'Câu hỏi',flashcards:'Thẻ ghi nhớ',practice:'Thực hành'};
 function Field({label,children}:{label:string;children:React.ReactNode}){return <label className="ops-field">{label}{children}</label>;}
 function Text({label,value,set,area=false}:{label:string;value:string;set:(v:string)=>void;area?:boolean}){return <Field label={label}>{area?<textarea value={value} onChange={e=>set(e.target.value)}/>:<input value={value} onChange={e=>set(e.target.value)}/>}</Field>;}

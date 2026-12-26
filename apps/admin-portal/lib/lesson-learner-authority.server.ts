@@ -1,15 +1,21 @@
 import { isDeepStrictEqual } from "node:util";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { lessonGradeEnvelope, lessonGradeRequestSchema, lessonIdempotencyKeySchema,
+  lessonPracticeEnvelope, lessonPracticeRequestSchema, type LessonGradeRequest, type LessonPracticeRequest } from "@spacex/contracts/dist/lesson-actions.js";
 import {
-  lessonReadInput, lessonReadPath, proofLifetimeMs, studentReadEnvelope,
+  lessonReadInput, lessonReadPath, lessonGradePath, lessonPracticePath, proofLifetimeMs, studentReadEnvelope,
 } from "@spacex/contracts/dist/lesson-read.server.js";
 import { apiError, authenticatedFetch, checkOrigin } from "./server-session";
 import { grantedCourseCodes } from "./student-course-grants";
 
 const denied = () => apiError(403, "LESSON_DENIED", "Bạn chưa có quyền truy cập bài học.");
 const unavailable = () => apiError(503, "LESSON_UNAVAILABLE", "Chưa tải được bài học. Vui lòng thử lại.");
+const invalid = () => apiError(400, "INVALID_INPUT", "Yêu cầu không hợp lệ.");
 const account = z.object({ id: z.uuid(), role: z.literal("student"), active: z.literal(true) });
+type Kind = "read" | "grade" | "practice";
+type RequestInput = { kind: "read"; body: z.infer<typeof lessonReadInput> } |
+  { kind: "grade"; body: LessonGradeRequest; key: string } | { kind: "practice"; body: LessonPracticeRequest };
 
 async function parseBody(request: Request) {
   if (!request.body || new URL(request.url).search ||
@@ -20,25 +26,36 @@ async function parseBody(request: Request) {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (length + value.length > bytes.length) {
-      await reader.cancel();
-      return;
-    }
-    bytes.set(value, length);
-    length += value.length;
+    if (length + value.length > bytes.length) { await reader.cancel(); return; }
+    bytes.set(value, length); length += value.length;
   }
-  return lessonReadInput.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length))));
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length))) as unknown;
+}
+async function parseRequest(request: Request, kind: Kind): Promise<RequestInput> {
+  const raw = await parseBody(request);
+  switch (kind) {
+    case "read": return { kind, body: lessonReadInput.parse(raw) };
+    case "grade": return { kind, body: lessonGradeRequestSchema.parse(raw), key: lessonIdempotencyKeySchema.parse(request.headers.get("idempotency-key")) };
+    case "practice": return { kind, body: lessonPracticeRequestSchema.parse(raw) };
+  }
+}
+function validExpiry(value: string) {
+  const now = Date.now(), until = Date.parse(value);
+  return until > now && until <= now + proofLifetimeMs;
 }
 
-// A separate read-only route. No mutation of library, progress, consent or grants.
-export async function readStudentLesson(request: Request) {
-  if (process.env.LESSON_READ_ENABLED !== "true") return apiError(404, "LESSON_READ_DISABLED", "Không tìm thấy bài học.");
+// Read-only actions. Each request rechecks the session and owner.
+async function dispatch(request: Request, kind: Kind) {
+  const grade = process.env.LESSON_GRADE_ENABLED === "true";
+  const practice = process.env.LESSON_PRACTICE_CONFIG_ENABLED === "true";
+  if (process.env.LESSON_READ_ENABLED !== "true" || (kind === "grade" && !grade) || (kind === "practice" && !practice))
+    return apiError(404, kind === "read" ? "LESSON_READ_DISABLED" : "NOT_FOUND", "Không tìm thấy bài học.");
   if (!process.env.PORTAL_ORIGIN || !checkOrigin(request)) return denied();
-  const body = await parseBody(request).catch(() => undefined);
-  if (!body) return apiError(400, "INVALID_INPUT", "Yêu cầu không hợp lệ.");
+  const parsed = await parseRequest(request, kind).catch(() => undefined);
+  if (!parsed) return invalid();
+  const body = parsed.body;
   try {
-    const secret = process.env.LESSON_READ_SECRET;
-    const url = process.env.CATALOG_URL;
+    const secret = process.env.LESSON_READ_SECRET, url = process.env.CATALOG_URL;
     if (!url || new URL(url).origin !== url.replace(/\/$/, "") || !secret || secret !== secret.trim() ||
         Buffer.byteLength(secret) < 32 || secret === process.env.CATALOG_LEARNING_SECRET) return unavailable();
     const session = await authenticatedFetch("/api/v1/auth/me");
@@ -49,34 +66,56 @@ export async function readStudentLesson(request: Request) {
     // An old tab may outlive a session change. This header can only deny a
     // mismatch. The authenticated session still supplies the actual account.
     const expected = request.headers.get("x-lesson-account");
-    if (!me.success || (expected !== null && me.data.id !== expected)) return denied();
+    if (!me.success || ((kind !== "read" || expected !== null) && me.data.id !== expected)) return denied();
     // Read the HttpOnly cookie after authenticatedFetch has handled rotation.
     const token = (await cookies()).get("hub_access")?.value;
     if (!token) return denied();
     const manual = body.selection?.scope !== "enrollment" &&
       grantedCourseCodes(me.data, process.env.STUDENT_COURSE_GRANTS ?? "{}").includes(body.courseCode);
     if (body.selection?.scope === "manual" && !manual) return denied();
-    const response = await fetch(new URL(lessonReadPath, url), {
+    const path = parsed.kind === "read" ? lessonReadPath : parsed.kind === "grade" ? lessonGradePath : lessonPracticePath;
+    const response = await fetch(new URL(path, url), {
       method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000),
-      headers: { "content-type": "application/json", "x-lesson-read-secret": secret, authorization: "Bearer " + token },
+      headers: { "content-type": "application/json", "x-lesson-read-secret": secret, authorization: "Bearer " + token,
+        ...(parsed.kind === "grade" ? { "idempotency-key": parsed.key } : {}) },
       body: JSON.stringify({ ...body, accountId: me.data.id, ...(manual ? { manualCourseCode: body.courseCode } : {}) }),
     });
     if (response.status === 403) return denied();
     if (response.status === 401) return apiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập học viên.");
     if (response.status === 404) return apiError(404, "NOT_FOUND", "Không tìm thấy bài học.");
     if (response.status === 409) return apiError(409, "LESSON_CHANGED", "Bài học đã thay đổi. Vui lòng tải lại.");
+    if (response.status === 400 && parsed.kind !== "read") return invalid();
     if (response.status !== 200) return unavailable();
-    const result = studentReadEnvelope.parse(await response.json());
-    const { data } = result;
+    const raw: unknown = await response.json();
+    if (parsed.kind === "grade") {
+      const result = lessonGradeEnvelope.parse(raw), { data } = result, input = parsed.body;
+      const expectedScope = { courseCode: input.courseCode, lessonId: input.lessonId,
+        releaseId: input.releaseId, revision: input.revision, quizId: input.quizId };
+      if (data.attemptId !== parsed.key || !isDeepStrictEqual(data.scope, expectedScope) || data.total !== input.answers.length ||
+          data.feedback.some(item => !input.answers.some(answer => answer.questionId === item.questionId))) return unavailable();
+      return Response.json(result, { headers: { "cache-control": "no-store" } });
+    }
+    if (parsed.kind === "practice") {
+      const result = lessonPracticeEnvelope.parse(raw), { data } = result, input = parsed.body;
+      if (!validExpiry(data.validUntil) || data.courseCode !== input.courseCode || data.lessonId !== input.lessonId ||
+          data.releaseId !== input.releaseId || data.revision !== input.revision || data.blockId !== input.blockId ||
+          !isDeepStrictEqual(data.selection, input.selection)) return unavailable();
+      return Response.json(result, { headers: { "cache-control": "no-store" } });
+    }
+    const result = studentReadEnvelope.parse(raw), { data } = result;
     if (data.kind === "choose") {
       if (body.selection || (!manual && data.choices.some(item => item.scope === "manual"))) return unavailable();
-    } else {
-      const now = Date.now();
-      const until = Date.parse(data.validUntil);
-      if (until <= now || until > now + proofLifetimeMs || data.lesson.courseCode !== body.courseCode ||
-          data.lesson.lessonId !== body.lessonId || (data.selection.scope === "manual" && !manual) ||
-          (body.selection && !isDeepStrictEqual(data.selection, body.selection))) return unavailable();
+    } else if (!validExpiry(data.validUntil) || data.lesson.courseCode !== body.courseCode ||
+        data.lesson.lessonId !== body.lessonId || (data.selection.scope === "manual" && !manual) ||
+        (body.selection && !isDeepStrictEqual(data.selection, body.selection))) return unavailable();
+    // The UI can only advertise features enabled on both servers.
+    if (data.kind === "lesson" && data.actions) {
+      data.actions.grade &&= grade;
+      data.actions.practice &&= practice;
     }
     return Response.json(result, { headers: { "cache-control": "no-store" } });
   } catch { return unavailable(); }
 }
+export function readStudentLesson(request: Request) { return dispatch(request, "read"); }
+export function gradeStudentLesson(request: Request) { return dispatch(request, "grade"); }
+export function readPracticeConfig(request: Request) { return dispatch(request, "practice"); }
