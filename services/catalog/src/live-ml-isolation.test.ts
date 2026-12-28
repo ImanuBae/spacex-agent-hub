@@ -271,6 +271,7 @@ describe("Live ML per-model auto-fallback isolation", () => {
   });
 
   it("allows M4 production ranker to rerank tail and fall back on exception", () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
     vi.stubEnv("NODE_ENV", "production");
     const branchId = randomUUID();
     const m4Tracker = createModelRuntimeTracker("course-ranker", "on");

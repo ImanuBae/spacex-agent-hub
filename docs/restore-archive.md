@@ -7,7 +7,7 @@ Bản lưu gồm ba phần được kiểm tra riêng: source và artifact ML tr
 ~~~powershell
 git clone https://github.com/ImanuBae/spacex-agent-hub.git
 cd spacex-agent-hub
-git checkout archive-20261228
+git checkout archive-20261228-final
 npm ci
 python ml/verify_artifacts.py
 npm run check
