@@ -7,6 +7,10 @@ import { HttpError } from "./app.js";
 import { db, pool } from "./db/client.js";
 import { coursePackages, courses } from "./db/schema.js";
 import { registerLearningRoutes } from "./learning.js";
+import { registerLessonStudentRead, practicePins } from "./lesson-student-read.js";
+import { registerLessonEditionAdminRoutes } from "./lesson-edition-admin-routes.js";
+import { classReleaseConfig } from "./lesson-class-release.js";
+import { parseAdminPilot } from "./lesson-admin-pilot.js";
 import { effectiveOffer, publicOfferColumns } from "./public-offers.js";
 import type { OfferRanker } from "./offer-ranker.js";
 import { searchPublicOffers } from "./offer-search.js";
@@ -49,6 +53,20 @@ function throwPackageError(error: unknown): never {
 
 
 export function registerCatalogRoutes(app: Express, config: AuthConfig = authConfig(), enrollmentUrl = process.env.ENROLLMENT_URL, embeddingOrigin?: string, ranker?: OfferRanker, classUrl?: string, classEligibilitySecret?: string, liveModels?: LiveCatalogModels) {
+    const lessonSecret = process.env.LESSON_READ_SECRET;
+    registerLessonStudentRead(app, pool, {
+        enabled: process.env.LESSON_READ_ENABLED === "true",
+        gradeEnabled: process.env.LESSON_GRADE_ENABLED === "true",
+        practiceEnabled: process.env.LESSON_PRACTICE_CONFIG_ENABLED === "true",
+        checkerPins: practicePins(process.env),
+        secret: [config.secret, classEligibilitySecret, process.env.CATALOG_LEARNING_SECRET].includes(lessonSecret)
+            ? undefined : lessonSecret,
+        identityUrl: config.identityUrl, enrollmentUrl, classUrl,
+        seatSecret: process.env.LESSON_SEAT_SECRET, manualGrants: process.env.STUDENT_COURSE_GRANTS,
+    });
+    const adminPilot = parseAdminPilot(process.env);
+    if (adminPilot) registerLessonEditionAdminRoutes(app, { enabled: true, auth: config, pool, portalOrigin: process.env.PORTAL_ORIGIN, pilot: adminPilot,
+        classRelease: classReleaseConfig(process.env, adminPilot.codes, classUrl, [config.secret, classEligibilitySecret]) });
     registerInterest(app, pool);
     registerStudyInsights(app, pool);
     registerCourseReviews(app, pool);

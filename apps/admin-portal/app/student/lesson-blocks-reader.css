@@ -1,0 +1,44 @@
+.sp-lesson-content.sp-lbr-root { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.sp-lesson-content .sp-lbr-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; max-width: 100%; overflow: visible; }
+.sp-lesson-content .sp-lbr-button { min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.sp-lesson-content .sp-lbr-panel { min-width: 0; max-width: 100%; }
+.sp-lesson-content .sp-lbr-panel[hidden] { display: none; }
+.sp-lesson-content .sp-lbr-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sp-lesson-content .sp-lbr-pre { max-width: 100%; overflow-x: auto; white-space: pre; box-sizing: border-box; }
+.sp-lesson-content .sp-lbr-link { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+
+.sp-lesson-content .sp-p5a { min-width: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--hub-ink, #f3f6ff); }
+.sp-lesson-content .sp-p5a[hidden] { display: none; }
+.sp-lesson-content .sp-p5a-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.sp-lesson-content .sp-p5a :is(button,input,select) { min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal; }
+.sp-lesson-content .sp-p5a-form { display: grid; min-width: 0; gap: .4rem; margin-block: .75rem; }
+.sp-lesson-content .sp-p5a-form :is(input,select) { width: 100%; padding: .5rem; color: var(--hub-ink,#f3f6ff); background: var(--hub-control,#080f21); border: 1px solid var(--hub-line-strong,#587099); border-radius: .4rem; }
+.sp-lesson-content .sp-p5a-card { background: var(--hub-panel-raised,#101830); border: 1px solid var(--hub-line,#344664); padding: 1rem; border-radius: .75rem; }
+.sp-lesson-content .sp-p5a-cell { padding: .5rem .75rem; background: var(--hub-control,#080f21); border: 1px solid var(--hub-line,#344664); border-radius: .4rem; }
+.sp-lesson-content .sp-p5a-cell[data-current=true] { border: 2px solid var(--hub-warning,#f2ce87); font-weight: 700; }
+.sp-lesson-content .sp-p5a-table-scroll { max-width: 100%; overflow-x: auto; }
+.sp-lesson-content .sp-p5a-table-scroll table { min-width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sp-lesson-content .sp-p5a-table-scroll :is(td,th) { padding: .55rem; text-align: left; border-bottom: 1px solid var(--hub-line,#344664); }
+.sp-lesson-content .sp-p5a-table-scroll tr[aria-current=step] { background: var(--hub-panel-raised,#101830); border-inline-start: 2px solid var(--hub-warning,#f2ce87); }
+.sp-lesson-content .sp-lbr-nav .sp-button:focus-visible,
+.sp-lesson-content .sp-p5a :focus-visible {
+  outline: 2px solid var(--hub-accent);
+  outline-offset: 3px;
+}
+.sp-lesson-content .sp-p5a-form :is(input, select) { box-sizing: border-box; }
+.sp-lesson-content .sp-p5a-card p { margin-block: .75rem; white-space: pre-wrap; }
+.sp-lesson-content .sp-p5a-table-scroll caption { text-align: left; padding-block: .5rem; }
+.sp-lbr-choices { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1rem; }
+.sp-lbr-choices .sp-button { min-height: 44px; max-width: 100%; white-space: normal; }
+.sp-lesson-content .sp-lesson-questions fieldset { min-inline-size: 0; margin: 1rem 0; }
+.sp-lesson-content .sp-lesson-questions legend { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sp-lesson-content .sp-lesson-questions label { display: flex; gap: .65rem; align-items: center; min-height: 44px; }
+.sp-lesson-content .sp-lesson-questions input { flex-shrink: 0; accent-color: var(--hub-accent); }
+.sp-lesson-content :is(.sp-lesson-practice,.sp-lesson-questions) button { min-height: 44px; white-space: normal; }
+.sp-lesson-content :is(.sp-lesson-practice,.sp-lesson-questions) :focus-visible { outline: 2px solid var(--hub-accent); outline-offset: 3px; }
+.sp-lesson-content .sp-lesson-practice :is(p,code) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sp-lesson-content .sp-lesson-practice textarea {
+  display: block; box-sizing: border-box; width: 100%; min-width: 0; resize: vertical; padding: .75rem;
+  margin-top: .5rem; border: 1px solid var(--hub-line-strong); border-radius: .6rem;
+  background: var(--hub-control); color: var(--hub-ink); font: 1rem/1.5 monospace;
+}

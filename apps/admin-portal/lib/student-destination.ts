@@ -1,3 +1,5 @@
+import { isAllowedLegacyLessonSlug, isValidUuid } from "@spacex/contracts/dist/lesson-blocks.js";
+
 const library = "/student/hoc-lieu";
 
 export function studentCoursePath(code: string) {
@@ -9,12 +11,11 @@ export function studentDestination(path: string | null) {
   if (path === library) return path;
   if (!path?.startsWith(library + "/") || /[?#]/.test(path)) return "/student";
   const [course, lesson, ...rest] = path.slice(library.length + 1).split("/");
-  if (!course || rest.length || (lesson !== undefined && !/^(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|lists|loops|csv)$/i.test(lesson))) {
-    return "/student";
-  }
+  if (!course || rest.length) return "/student";
   try {
     const code = decodeURIComponent(course);
-    if (code.length > 50 || code === "." || code === ".." || /[/\\\u0000-\u001f\u007f]/.test(code)) return "/student";
+    if (code.length > 50 || code === "." || code === ".." || /[/\\%?#\u0000-\u001f\u007f]/.test(code)) return "/student";
+    if (lesson !== undefined && !isValidUuid(lesson) && !isAllowedLegacyLessonSlug(code, lesson)) return "/student";
     return studentCoursePath(code) + (lesson ? "/" + lesson : "");
   } catch {
     return "/student";

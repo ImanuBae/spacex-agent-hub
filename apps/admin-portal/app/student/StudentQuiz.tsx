@@ -5,8 +5,8 @@ import { useRef, useState, type FormEvent } from "react";
 export type QuizQuestion = { prompt: string; choices: string[] };
 type Result = { score: number; feedback: { correct: boolean; explanation: string }[] };
 
-export default function StudentQuiz({ course, questions, revision, onExam }: {
-  course: string; questions: QuizQuestion[]; revision?: string; onExam?: (score: number) => void;
+export default function StudentQuiz({ course, questions, revision, onExam, onDenied }: {
+  course: string; questions: QuizQuestion[]; revision?: string; onExam?: (score: number) => void; onDenied?: () => void;
 }) {
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map(() => null));
   const [result, setResult] = useState<Result>();
@@ -27,6 +27,7 @@ export default function StudentQuiz({ course, questions, revision, onExam }: {
         body: JSON.stringify(answers),
       });
       if (response.status === 401) window.dispatchEvent(new Event("hub:unauthorized"));
+      if (response.status === 403) { onDenied?.(); setError("Bạn không còn quyền truy cập quiz này."); return; }
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Chấm quiz chưa thành công.");
       setResult(body.data);

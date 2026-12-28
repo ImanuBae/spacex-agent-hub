@@ -29,6 +29,8 @@ const server = createClassApp(pool, authConfig(), {
     : 1200,
   enrollmentSecret: process.env.ENROLLMENT_SERVICE_SECRET,
   classEligibilitySecret: process.env.CLASS_ELIGIBILITY_SECRET,
+  classRunAuthoritySecret: process.env.CLASS_RUN_AUTHORITY_SECRET,
+  lessonSeatSecret: process.env.LESSON_SEAT_SECRET,
   enrollmentUrl: process.env.ENROLLMENT_URL,
   paymentUrl: process.env.PAYMENT_URL,
   notificationUrl: process.env.NOTIFICATION_URL,
