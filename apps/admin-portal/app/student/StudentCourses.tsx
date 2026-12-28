@@ -18,7 +18,6 @@ import { useLibrary, useOffers, useSchedules, useStudentClock, useStudentResourc
 import "../khoa-hoc/courses.css";
 
 const pageSize = 9;
-const grantState = "Được cấp quyền học liệu";
 const categories = [
   { label: "Tin học văn phòng", match: /word|excel|powerpoint|mos|ic3|văn phòng/i },
   { label: "Lập trình & dữ liệu", match: /python|sql|power bi/i },
@@ -28,24 +27,24 @@ const categories = [
 const courseCategory = (name: string) => categories.find(category => category.match.test(name))?.label ?? "Khác";
 
 function CourseCard({ row, offer, state, study }: {
-  row: Enrollment; offer?: PublicOffer; state: string; study?: { code: string; done: number; total: number };
+  row?: Enrollment; offer?: Pick<PublicOffer, "courseName" | "courseCode" | "ratingAverage" | "ratingCount">;
+  state: string; study?: { code: string; done: number; total: number };
 }) {
-  const title = offer?.courseName ?? row.snapshot.className ?? row.snapshot.packageName ?? registrationCode(row.id);
-  const href = "/student/khoa-hoc/" + row.id;
-  const payment = row.status === "HELD";
-  const action = payment ? { label: "Thanh toán", href: "/student/thanh-toan/" + row.id }
+  const title = offer?.courseName ?? row?.snapshot.className ?? row?.snapshot.packageName ?? (row ? registrationCode(row.id) : "");
+  const href = row ? "/student/khoa-hoc/" + row.id : "/student/hoc-lieu/" + study?.code;
+  const action = row?.status === "HELD" ? { label: "Thanh toán", href: "/student/thanh-toan/" + row.id }
     : study ? { label: "Tiếp tục học", href: "/student/hoc-lieu/" + study.code } : { label: "Xem khóa học", href };
   return <article className="sp-course-card">
     <Link className="sp-card-cover" aria-label={title} href={href}><CourseCover code={offer?.courseCode ?? ""} /></Link>
     <div className="sp-card-info">
       <div className="sp-card-badges">
-        <span className="sp-status" data-state={row.currentEntitlement.state}>{state}</span>
+        <span className="sp-status" data-state={row?.currentEntitlement.state ?? "ACTIVE"}>{state}</span>
         {offer && <CourseRatingBadge average={offer.ratingAverage} count={offer.ratingCount} compact />}
       </div>
       <h2><Link href={href}>{title}</Link></h2>
-      <p>{courseCategory(title)} · {registrationCode(row.id)}</p>
-      <p>{row.currentEntitlement.remainingSessions} buổi còn lại{row.currentEntitlement.expiresAt && ` · Đến ${dateTime(row.currentEntitlement.expiresAt)}`}</p>
-      {study && <p>{study.done}/{study.total} bài tự học đã đánh dấu trên thiết bị</p>}
+      <p>{courseCategory(title)}{row && ` · ${registrationCode(row.id)}`}</p>
+      {row && <p>{row.currentEntitlement.remainingSessions} buổi còn lại{row.currentEntitlement.expiresAt && ` · Đến ${dateTime(row.currentEntitlement.expiresAt)}`}</p>}
+      {study && <p>{study.done}/{study.total} bài tự học đã hoàn thành</p>}
       <Link className="sp-button" href={action.href}>
         {action.label} <HubIcon name="arrow" size={16} />
       </Link>
@@ -68,26 +67,30 @@ export default function StudentCourses() {
   const [page, setPage] = useState(1);
   const now = useStudentClock();
   const normalized = (value: string) => value.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
-  const courses = (enrollments.data ?? []).map(row => {
+  const enrolled = (enrollments.data ?? []).map(row => {
     const offer = offerFor(row, offers.data ?? []);
     const title = offer?.courseName ?? row.snapshot.className ?? row.snapshot.packageName ?? registrationCode(row.id);
     const material = library.data?.find(item => item.courseCode === offer?.courseCode && item.lessonIds.length);
+    const record = material?.progress?.version ? material.progress : device.data[material?.courseCode ?? ""];
     const study = material && {
       code: material.courseCode,
       total: material.lessonIds.length,
-      done: material.lessonIds.filter(id => device.data[material.courseCode]?.lessons[id]?.completed).length,
+      done: material.lessonIds.filter(id => record?.lessons[id]?.completed).length,
     };
     return { row, offer, title, study, status: courseStatus(row, schedules?.find(item => item.enrollmentId === row.id), now) };
   });
-  const filtered = courses.filter(course => (!category || courseCategory(course.title) === category) && (!state || course.status === state) &&
-    normalized(course.title + " " + registrationCode(course.row.id)).includes(normalized(query.trim())));
   const directGrants = library.data?.filter(item => item.lessonIds.length &&
-    !courses.some(course => course.offer?.courseCode === item.courseCode && course.row.currentEntitlement.state === "ACTIVE")) ?? [];
-  const matchingGrants = directGrants.filter(course => (!category || courseCategory(course.courseName) === category) &&
-    (!state || state === grantState) && normalized(course.courseName).includes(normalized(query.trim())));
-  const statusOptions = new Set([...courses.map(course => course.status), ...(directGrants.length ? [grantState] : [])]);
+    !enrolled.some(course => course.offer?.courseCode === item.courseCode && course.row.currentEntitlement.state === "ACTIVE")) ?? [];
+  const courses = [...enrolled, ...directGrants.map(course => {
+    const record = course.progress?.version ? course.progress : device.data[course.courseCode];
+    return { row: undefined, offer: course, title: course.courseName, status: "Đang học",
+      study: { code: course.courseCode, total: course.lessonIds.length,
+        done: course.lessonIds.filter(id => record?.lessons[id]?.completed).length } };
+  })];
+  const filtered = courses.filter(course => (!category || courseCategory(course.title) === category) && (!state || course.status === state) &&
+    normalized(course.title + " " + (course.row ? registrationCode(course.row.id) : "")).includes(normalized(query.trim())));
+  const statusOptions = new Set(courses.map(course => course.status));
   if (sort === "name") filtered.sort((a, b) => a.title.localeCompare(b.title, "vi"));
-  if (sort === "name") matchingGrants.sort((a, b) => a.courseName.localeCompare(b.courseName, "vi"));
   if (sort === "old") filtered.reverse();
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -110,11 +113,11 @@ export default function StudentCourses() {
     </div>
     <ResourceState error={enrollments.error} retry={enrollments.reload} loading={!enrollments.data} />
     <ResourceState error={offers.error} retry={offers.reload} />
-    {enrollments.data && library.data && !filtered.length && !matchingGrants.length && <StudentEmpty icon="courses" title={courses.length || directGrants.length ? "Không tìm thấy khóa học phù hợp" : "Bạn chưa có khóa học nào"}>
-      {courses.length === 0 && directGrants.length === 0 && <Link className="sp-text-link" href="/khoa-hoc">Xem danh mục <HubIcon name="arrow" size={15} /></Link>}
+    {enrollments.data && library.data && !filtered.length && <StudentEmpty icon="courses" title={courses.length ? "Không tìm thấy khóa học phù hợp" : "Bạn chưa có khóa học nào"}>
+      {courses.length === 0 && <Link className="sp-text-link" href="/khoa-hoc">Xem danh mục <HubIcon name="arrow" size={15} /></Link>}
     </StudentEmpty>}
     <div className="sp-course-grid" data-view={list ? "list" : "grid"}>
-      {filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(({ row, offer, status, study }) => <CourseCard key={row.id} row={row} offer={offer} state={status} study={study} />)}
+      {filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(({ row, offer, status, study }) => <CourseCard key={row?.id ?? offer?.courseCode} row={row} offer={offer} state={status} study={study} />)}
     </div>
     {totalPages > 1 && <nav className="sp-pagination" aria-label="Phân trang khóa học">
       <button className="sp-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trang trước</button>
@@ -122,15 +125,6 @@ export default function StudentCourses() {
       <button className="sp-button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>Trang sau</button>
     </nav>}
     <ResourceState error={library.error} retry={library.reload} loading={!enrollments.data?.length && !library.data} label="Đang kiểm tra quyền học liệu…" />
-    {matchingGrants.length > 0 && <StudentPanel className="sp-stack-panel" title="Khóa học được cấp quyền">
-      {matchingGrants.map(course => <Link key={course.courseCode} className="sp-course-row" href={`/student/hoc-lieu/${course.courseCode}`}>
-        <CourseCover code={course.courseCode} />
-        <span><strong>{course.courseName}</strong>
-          <small>{course.lessonIds.length} bài tự học{course.practiceSessions?.length ? ` · ${course.practiceSessions.length} buổi trải nghiệm` : ""}</small></span>
-        <CourseRatingBadge average={course.ratingAverage} count={course.ratingCount} compact />
-        <span className="sp-text-link">Mở học liệu <HubIcon name="arrow" size={15} /></span>
-      </Link>)}
-    </StudentPanel>}
   </>;
 }
 
