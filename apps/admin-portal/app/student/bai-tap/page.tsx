@@ -1,5 +1,5 @@
-import StudentUnavailable from "../StudentUnavailable";
+import StudentPractice from "../StudentPractice";
 
 export default function Page() {
-  return <StudentUnavailable section="assignments" />;
+  return <StudentPractice section="assignments" />;
 }

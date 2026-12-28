@@ -1,0 +1,24 @@
+.sp-practice-entry { border-top: 1px solid var(--hub-line); }
+.sp-practice-entry summary { cursor: pointer; padding: 15px 0; font-weight: 600; line-height: 1.5; }
+.sp-practice-entry summary::marker { color: var(--hub-accent); }
+.sp-practice-entry summary span { margin-left: 12px; font-size: .9em; font-weight: 400; color: var(--hub-muted); }
+.sp-practice-entry[open] summary { color: var(--hub-accent); }
+.sp-practice-entry form { padding-bottom: 18px; }
+.sp-practice-entry .sp-exercise { display: grid; gap: 12px; max-width: 72ch; }
+.sp-exercise .sp-actions { align-items: flex-end; gap: 12px; }
+.sp-exercise input { width: 9em; max-width: 100%; padding: 8px 12px; }
+.sp-leaderboard { max-width: 680px; border-top: 1px solid var(--hub-line); padding-top: 16px; scroll-margin-top: 84px; }
+.sp-leaderboard p, .sp-leaderboard small { display: block; margin-top: 8px; color: var(--hub-muted); }
+.sp-leaderboard table { width: 100%; border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+.sp-leaderboard :is(th, td) { text-align: left; border-bottom: 1px solid var(--hub-line); padding: 10px 6px; }
+.sp-leaderboard tr > :last-child { text-align: right; }
+.sp-leaderboard tr[data-me="true"] { color: var(--hub-accent); font-weight: 700; }
+@media (max-width: 1120px) {
+  .sp-lesson-content:has(.sp-practice-entry):last-child { margin-bottom: 136px; }
+  .sp-leaderboard table { width: calc(100% - 36px); }
+}
+@media (max-width: 680px) {
+  .sp-practice-entry summary span { display: block; margin-left: 18px; }
+  .sp-practice-entry .sp-practice-quiz { grid-template-columns: minmax(0, 1fr); }
+  .sp-practice-entry .sp-practice-quiz label { min-height: 44px; }
+}

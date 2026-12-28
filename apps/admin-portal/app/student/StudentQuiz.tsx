@@ -5,7 +5,9 @@ import { useRef, useState, type FormEvent } from "react";
 export type QuizQuestion = { prompt: string; choices: string[] };
 type Result = { score: number; feedback: { correct: boolean; explanation: string }[] };
 
-export default function StudentQuiz({ course, questions, revision }: { course: string; questions: QuizQuestion[]; revision?: string }) {
+export default function StudentQuiz({ course, questions, revision, onExam }: {
+  course: string; questions: QuizQuestion[]; revision?: string; onExam?: (score: number) => void;
+}) {
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map(() => null));
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState("");
@@ -18,7 +20,7 @@ export default function StudentQuiz({ course, questions, revision }: { course: s
     setError("");
     try {
       attempt.current ??= crypto.randomUUID();
-      const response = await fetch("/api/student-library?course=" + encodeURIComponent(course), {
+      const response = await fetch("/api/student-library?course=" + encodeURIComponent(course) + (onExam ? "&exam" : ""), {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": attempt.current,
             ...(revision !== undefined ? { "x-quiz-revision": revision } : {}) },
@@ -28,6 +30,7 @@ export default function StudentQuiz({ course, questions, revision }: { course: s
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Chấm quiz chưa thành công.");
       setResult(body.data);
+      onExam?.(body.data.score);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Chấm quiz chưa thành công.");
     } finally {
@@ -36,8 +39,8 @@ export default function StudentQuiz({ course, questions, revision }: { course: s
   }
 
   return <form className="sp-practice-quiz" aria-busy={busy} onSubmit={submit}>
-    <h3>Quiz tự luyện {questions.length} câu</h3>
-    <p className="sp-muted">Kết quả hiện sau khi nộp để bạn ôn lại. Bạn có thể làm lại.</p>
+    <h3>{onExam ? "Thi thử" : "Quiz tự luyện"} {questions.length} câu</h3>
+    <p className="sp-muted">Bạn có thể xem lời giải sau khi nộp và làm lại. Điểm tự luyện không tính vào kết quả học chính thức.</p>
     {questions.map((question, index) => <fieldset key={question.prompt} disabled={busy || Boolean(result)}>
       <legend>{index + 1}. {question.prompt}</legend>
       {question.choices.map((choice, option) => <label key={choice}>
@@ -54,7 +57,7 @@ export default function StudentQuiz({ course, questions, revision }: { course: s
       <strong role="status">Đúng {result.score}/{questions.length} câu</strong>
       <button type="button" className="sp-button" onClick={() => { attempt.current = null; setResult(undefined); setAnswers(questions.map(() => null)); }}>Làm lại</button>
     </div> : <button type="submit" className="sp-button sp-primary" disabled={busy || answers.includes(null)}>
-      {busy ? "Đang chấm…" : "Nộp quiz tự luyện"}
+      {busy ? "Đang chấm…" : onExam ? "Nộp bài thi thử" : "Nộp quiz tự luyện"}
     </button>}
   </form>;
 }

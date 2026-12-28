@@ -4,6 +4,7 @@ import { z } from "zod";
 import { LearningUpdate, StudyActivity, StudyCommand, type StudyGrant, hasManagedLearning, isOpenCourse, type LearningProgress, type PublicOffer, type PublishedLearning } from "@spacex/contracts";
 import { apiError, authenticatedFetch, checkOrigin, gatewayFetch } from "../../../lib/server-session";
 import { grantedCourseCodes, practiceSessions } from "../../../lib/student-course-grants";
+import { practiceDemo } from "../../../lib/practice-demo";
 import { quizVersion, studentLessons, studentQuiz, type Lesson } from "../../../lib/student-lessons";
 import type { Enrollment, LibraryCourse, StudentAccount } from "../../../lib/student-portal";
 
@@ -26,6 +27,9 @@ const committedQuizGrade = z.strictObject({
   questions: z.array(z.strictObject({ id: z.string().max(60), skill: z.string().max(80).optional(), correct: z.boolean() })).min(1).max(100),
   score: z.int().nonnegative(), total: z.int().positive(),
 });
+function renderQuiz(code: string, bank: ReturnType<typeof studentQuiz>) {
+  return { quiz: bank.map(({ prompt, choices }) => ({ prompt, choices })), quizRevision: quizRenderRevision(code, bank) };
+}
 function result(data: unknown) {
   return NextResponse.json({ data }, { headers: { "cache-control": "no-store" } });
 }
@@ -157,14 +161,19 @@ export async function GET(request: Request) {
       const content = await reading(course, account.id);
       const lesson = new URL(request.url).searchParams.get("lesson");
       if (lesson !== null && !content.lessons.some(item => item.id === lesson)) return lessonNotFound();
-      const bank = studentQuiz(requested);
-      const quiz = bank.map(({ prompt, choices }) => ({ prompt, choices }));
+      const bank = practiceDemo(account.id, requested)?.quiz ?? studentQuiz(requested);
       return result({ ...course, ...content, lessonIds: content.lessons.map(lesson => lesson.id),
-        ...(quiz.length ? { quiz, quizRevision: quizRenderRevision(requested, bank) } : {}) });
+        ...(bank.length ? renderQuiz(requested, bank) : {}) });
     }
     return result(await Promise.all([...courses.values()].map(async course => {
       const { lessons, progress } = await reading(course, account.id);
-      return { ...course, progress, lessonIds: lessons.map(lesson => lesson.id) };
+      const demo = practiceDemo(account.id, course.courseCode);
+      const practice = demo && {
+        task: { title: demo.task.title, prompt: demo.task.prompt },
+        ...renderQuiz(course.courseCode, demo.quiz),
+        ...(demo.exam && { exam: renderQuiz(course.courseCode, demo.exam) }),
+      };
+      return { ...course, progress, lessonIds: lessons.map(lesson => lesson.id), practice };
     })));
   } catch { return unavailable(); }
 }
@@ -223,7 +232,14 @@ export async function POST(request: Request) {
       const response = await catalog(path + "/activity", "POST", JSON.stringify(input.data));
       return response.ok ? new Response(null, { status: 204 }) : unavailable();
     }
-    const quiz = studentQuiz(requested);
+    const demo = practiceDemo(access.account.id, requested);
+    if (params.has("task")) {
+      if (!demo) return notGranted();
+      const answer: unknown = await request.json().catch(() => null);
+      if (!Number.isSafeInteger(answer)) return apiError(400, "INVALID_ANSWER", "Nhập kết quả bằng số nguyên.");
+      return result({ correct: answer === demo.task.answer, explanation: demo.task.explanation });
+    }
+    const quiz = params.has("exam") ? demo?.exam ?? [] : demo?.quiz ?? studentQuiz(requested);
     if (!quiz.length) return apiError(404, "QUIZ_NOT_FOUND", "Khóa học chưa có quiz tự luyện.");
     const renderRevision = request.headers.get("x-quiz-revision");
     if (renderRevision !== null && renderRevision !== quizRenderRevision(requested, quiz))
@@ -234,7 +250,8 @@ export async function POST(request: Request) {
       return apiError(400, "INVALID_ANSWERS", "Chọn một phương án cho mỗi câu.");
     }
     const feedback = quiz.map(({ answer, explanation }, index) => ({ correct: input[index] === answer, explanation }));
-    if (process.env.CATALOG_LEARNING_SECRET) {
+    // Demo scores must never enter the learner's quiz history or ML inputs.
+    if (!demo && process.env.CATALOG_LEARNING_SECRET) {
       const attempt = request.headers.get("idempotency-key") ?? crypto.randomUUID();
       const expectedGrade = {
         attempt, quizId: "python-practice", version: quizVersion,
