@@ -174,9 +174,12 @@ export default function DemoCatalog({ catalog, nextClasses, nextClassesByMode, c
                       </div>
                       {next?.startsAt && <p className="course-next">Khai giảng {dateTime(next.startsAt)} · Còn {next.availableSeats} chỗ</p>}
                       <FavoriteCourse courseId={offer.courseId} packageId={offer.packageId} />
-                      {mode !== "onsite" && nextClassesByMode[offer.packageId]?.online && <AddOnlinePackage packageId={offer.packageId} />}
+
                       <Link className="course-detail-link" href={`/khoa-hoc/${offer.packageId}?from=${query ? "search" : "catalog"}`}>Xem chi tiết<span className="sr-only"> {offer.packageName}</span><span aria-hidden="true">↗</span></Link>
-                      {next && <Link className="btn btn-primary" href={`/khoa-hoc/${offer.packageId}${mode === "onsite" ? "?mode=onsite" : ""}#course-registration`} scroll={false}>Đăng ký học<span className="sr-only"> {offer.packageName}</span></Link>}
+                      {(next || (mode !== "onsite" && nextClassesByMode[offer.packageId]?.online)) && <div className="course-card-actions">
+                        {mode !== "onsite" && nextClassesByMode[offer.packageId]?.online && <AddOnlinePackage packageId={offer.packageId} compact />}
+                        {next && <Link className="btn btn-primary" href={`/khoa-hoc/${offer.packageId}${mode === "onsite" ? "?mode=onsite" : ""}#course-registration`} scroll={false}>Đăng ký học<span className="sr-only"> {offer.packageName}</span></Link>}
+                      </div>}
                     </div>
                   </article>
                 </li>

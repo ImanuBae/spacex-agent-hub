@@ -291,6 +291,26 @@
   gap: 10px;
   font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
 }
+.chat-messenger-launcher {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(96, 165, 250, 0.52);
+  border-radius: 50%;
+  background: #0879f9;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+.chat-messenger-launcher:hover {
+  border-color: #facc15;
+  transform: translateY(-1px);
+}
+.chat-messenger-launcher:focus-visible {
+  outline: 2px solid #facc15;
+  outline-offset: 3px;
+}
 .chat-zalo-launcher {
   display: grid;
   place-items: center;

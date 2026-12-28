@@ -154,6 +154,54 @@ describe("student library access", () => {
     expect((await (await GET(request())).json()).data[0].practiceSessions).toBeUndefined();
   });
 
+  it("isolates demo questions, grades and exam from other learners and the live grade history", async () => {
+    const codes = ["OER-DATA-CS50SQL", "OER-DATA-EXCEL", "OER-DATA-POWERBI", "OER-CODE-CS50P", "OER-DATA-PANDAS"];
+    vi.stubEnv("STUDENT_COURSE_GRANTS", JSON.stringify({ "student-one": codes, "student-two": codes }));
+    vi.stubEnv("STUDENT_PRACTICE_ACCOUNT_ID", student.id);
+    vi.stubEnv("CATALOG_LEARNING_SECRET", "synthetic-study-key");
+    const calls = vi.fn(async (url: string) => {
+      if (url.endsWith("/quiz")) throw new Error("Unexpected grade write");
+      return Response.json({ data: { modules: [], progress: { lessons: {}, version: 0 } } });
+    });
+    vi.stubGlobal("fetch", calls);
+    vi.mocked(gatewayFetch).mockImplementation(async () => Response.json({ data: codes.map(courseCode => ({
+      courseCode, courseId: courseCode, packageId: courseCode, sellable: true,
+    })) }));
+    const submit = (code: string, action: string, answers: unknown, revision?: string) =>
+      POST(new Request("https://portal.test/api/student-library?course=" + code + action, {
+        method: "POST", headers: { origin: "https://portal.test", ...(revision && { "x-quiz-revision": revision }) },
+        body: JSON.stringify(answers),
+      }));
+    session();
+    const { data } = await (await GET(request())).json();
+    expect(data).toHaveLength(5);
+    expect(JSON.stringify(data)).not.toMatch(/"answer"|"explanation"/);
+    const solutions = [[1, 2, 0], [1, 2, 0], [1, 0, 2], [1, 2, 0], [0, 1, 2]];
+    for (const [i, code] of codes.entries()) {
+      expect(data[i].practice.quiz).toHaveLength(3);
+      const result = await submit(code, "", solutions[i], data[i].practice.quizRevision);
+      expect((await result.json()).data.score).toBe(3);
+      const task = await submit(code, "&task", [350, 360, 400, 380, 3][i]);
+      expect((await task.json()).data.correct).toBe(true);
+    }
+    const exam = data[0].practice.exam;
+    const answers = [1, 2, 0, 1, 2, 0, 2, 1, 0, 2];
+    expect(exam.quiz).toHaveLength(10);
+    expect((await (await submit(codes[0], "&exam", answers, exam.quizRevision)).json()).data.score).toBe(10);
+    expect((await submit(codes[0], "&exam", answers, data[0].practice.quizRevision)).status).toBe(409);
+    expect((await submit(codes[1], "&exam", answers)).status).toBe(404);
+    expect((await submit(codes[0], "&task", null)).status).toBe(400);
+    expect(calls.mock.calls.some(([url]) => url.endsWith("/quiz"))).toBe(false);
+    session({ ...student, id: "student-two" });
+    expect((await (await GET(request())).json()).data[0].practice).toBeUndefined();
+    expect((await (await GET(request("?course=" + codes[0]))).json()).data.quiz).toBeUndefined();
+    expect((await submit(codes[0], "&exam", answers)).status).toBe(404);
+    expect((await submit(codes[0], "&task", 350)).status).toBe(403);
+    session();
+    vi.stubEnv("STUDENT_COURSE_GRANTS", "{}");
+    expect((await submit(codes[0], "&task", 350)).status).toBe(403);
+  });
+
   it("grades valid practice submissions after checking origin and course access", async () => {
     vi.stubEnv("STUDENT_COURSE_GRANTS", JSON.stringify({ "student-one": ["DEMO-PYTHON"] }));
     vi.mocked(gatewayFetch).mockImplementation(async () => Response.json({ data: [
