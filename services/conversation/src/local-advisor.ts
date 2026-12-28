@@ -85,6 +85,34 @@ const say = (text: string) => ({ text, sources: [] });
 const contains = (s: string, term: string) =>
   (" " + fold(s).replace(/[^\p{L}\p{N}+#]+/gu, " ") + " ").includes(" " + term + " ");
 
+function selfStudy(p: ReturnType<typeof profile>, study: NonNullable<typeof p.study>) {
+  const { label, intensive, purpose, continuing } = study;
+  const intro = continuing ? "Gợi ý tự học “" + label + "”." :
+    "Mình chưa tìm thấy khóa “" + label + "”" + (study.level ? " ở mức " + study.level.toLowerCase() : "") +
+      " phù hợp với các điều kiện hiện tại.";
+  const window = p.deadlineLabel ? "Trong " + p.deadlineLabel : intensive ? "Để học cấp tốc" : "Khi tự học";
+  const task = purpose ? "chọn một bài tập nhỏ phục vụ mục tiêu “" + purpose + "”" : "chọn một việc cụ thể để thực hành";
+  const start = p.known.size
+    ? "Hãy làm thử bằng kỹ năng bạn đã biết, rồi làm lại với " + label + " và so sánh kết quả."
+    : "Làm theo một ví dụ cơ bản, sau đó đổi một điều kiện và thử lại mà không xem hướng dẫn.";
+  const question = !purpose ? "Bạn muốn dùng kiến thức này để làm gì?"
+    : intensive && !p.weeks ? "Bạn có bao lâu để học?"
+    : !p.known.size && !p.level ? "Bạn đã có nền tảng gì liên quan?"
+    : !p.hours ? "Mỗi tuần bạn dành được mấy giờ để luyện tập?" : "";
+  const total = Math.round(p.hours * p.weeks * 10) / 10;
+  if (total >= 3) {
+    const review = Math.max(1, Math.floor(total / 4));
+    const practice = Math.round((total - review * 2) * 10) / 10;
+    return say([
+      intro, window + ", bạn có khoảng " + total + " giờ" + (purpose ? " cho mục tiêu “" + purpose + "”." : "."),
+      "Dành " + review + " giờ đầu " + (p.known.size ? "đối chiếu với cách bạn đã biết" : "làm theo một ví dụ mẫu") +
+        ", " + practice + " giờ tiếp theo tự làm một bài tương tự và " + review + " giờ cuối kiểm tra, sửa lỗi.",
+      question,
+    ].filter(Boolean).join(" "));
+  }
+  return say([intro, window + ", bạn có thể " + task + ".", start, question].filter(Boolean).join(" "));
+}
+
 export async function advise(
   turns: Turn[],
   branchId: string,
@@ -155,13 +183,15 @@ export async function advise(
         ? "Khi muốn thử sức, bạn có thể hỏi mình về một dự án nhỏ theo hướng vừa chọn."
         : "Bạn muốn bắt đầu từ một kỹ năng hay một công việc bạn đang quan tâm?",
     );
+  if (p.income && !p.goal)
+    return say("Mình có thể giúp bạn chọn kỹ năng để tăng cơ hội việc làm, nhưng không có khóa học nào bảo đảm làm giàu. Bạn đang học hoặc làm trong lĩnh vực gì?");
   if (!p.goal && (p.exploring || /chua biet bat dau|chuyen nganh|dinh huong|chua biet hoc/.test(q)))
     return say(
       "Mình có thể giúp bạn chọn bằng cách nhìn vào việc bạn thích làm. Bạn thích tìm câu trả lời từ số liệu, xây một ứng dụng hay giải quyết vấn đề kinh doanh?",
     );
   if (p.mode === "onsite" && /quan \d/.test(q)) return onsiteQuestion(q);
   const clarify =
-    model && !p.interest && !p.action && !p.stage && p.index < 0 && !p.refused.size && !p.plan && p.goal.length > 24;
+    model && !p.study && !p.interest && !p.action && !p.stage && p.index < 0 && !p.refused.size && !p.plan && p.goal.length > 24;
   if (clarify) {
     const hint = await interpret(model, latest, signal);
     if (hint && hint.intent !== "clarify" && !p.known.has(fold(hint.topic))) {
@@ -301,6 +331,13 @@ export async function advise(
       )];
       if (technology && !groups[0].some(o => teaches(o, technology)))
         return say(specialty.work + "\n\nMình chưa xác minh được khóa theo công nghệ bạn nêu. Bạn muốn xem phần nền tảng chung hay chọn công nghệ khác?");
+    }
+    // Keyword and vector search can return incidental matches, even for distinct skills like C and C++.
+    if (p.study && !specialty && !ref && topics.length === 1 && p.goal === topics[0]) {
+      const term = p.goal.replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
+      groups[0] = groups[0].filter(o => (!p.study?.level || levels[o.level ?? ""] === p.study.level) &&
+        [o.courseName, o.packageName, ...(o.learning?.skills ?? []), ...(o.learning?.aliases ?? []),
+          ...(o.learning?.tracks ?? []).map(t => t.name)].some(label => contains(label, term)));
     }
     let directions = groups.map((g, i) => resolveTrack(g, topics[i] ?? ""));
     const guides = groups.flatMap((g) => g.flatMap((o) => o.guides ?? []));
@@ -466,6 +503,13 @@ export async function advise(
     if (selected.length >= limit) break;
   }
   if (!selected.length) {
+    if (p.study && !notes.size && !ref && !p.refused.size && !p.alternatives && p.intent !== "compare" && !specialty) {
+      if (p.income && p.occupation && fold(p.occupation) === p.goal)
+        return say("Mình chưa tìm thấy khóa phù hợp với lĩnh vực " + p.occupation +
+          ". Hãy chọn một việc bạn thường làm, dùng dữ liệu giả để làm mẫu rồi ghi lại cách kiểm tra kết quả. Bạn đang dùng công cụ nào cho việc đó?");
+      return selfStudy(p, p.study);
+    }
+
     if (specialty && !notes.size && !budget && !p.language && !p.mode)
       return say(specialty.work + "\n\nMình chưa tìm được khóa phù hợp với điều kiện của bạn. Bạn muốn thử tự " + specialty.project + " không?");
     if (!notes.size && !budget && !p.plan && !p.refused.size && !p.mode && !ref && !p.alternatives && !p.guidance)
@@ -497,9 +541,13 @@ export async function advise(
           : "Đây là thứ tự mình đề xuất. Nếu bạn đã làm được phần này, mình có thể điều chỉnh chặng tiếp theo."),
     );
   }
-  if (guide && ((p.action === "fit" && !q.includes("lo trinh")) || p.action === "project"))
+  if (guide && ((p.action === "fit" && !p.study && !q.includes("lo trinh")) || p.action === "project"))
     return say(careerAnswer(guide, p, first));
   const lines: string[] = [];
+  if (guide && p.action === "fit" && p.study) lines.push(guide.work);
+  if (p.income)
+    lines.push("Bạn có thể dùng bài thực hành để làm một sản phẩm mẫu cho công việc" +
+      (p.occupation ? " " + p.occupation : "") + ". Thu nhập còn phụ thuộc vào nhu cầu của khách hàng và kết quả thực tế.");
   if (p.guidance === "income")
     lines.push(
       "Nếu bạn muốn sớm áp dụng kỹ năng để tạo thu nhập, có thể bắt đầu với các khóa kinh doanh dưới đây. Thu nhập thực tế phụ thuộc vào sản phẩm, khách hàng và cách bạn áp dụng.",
@@ -630,7 +678,7 @@ export async function advise(
     lines.push(
       [
         p.hours && p.hours + " giờ/tuần",
-        p.weeks && "mốc khoảng " + p.weeks + " tuần",
+        p.deadlineLabel && "mốc khoảng " + p.deadlineLabel,
         selected.every((o) => o.learning?.hours)
           ? duration + " giờ học dự kiến"
           : "Chưa đủ dữ liệu thời lượng để xác nhận tiến độ.",

@@ -208,7 +208,59 @@ export function social(q: string) {
   return "";
 }
 
+// Keep display text from the learner, but use folded labels for Catalog and comparisons.
+function phrase(text: string, key: string) {
+  const source = text.normalize("NFC").trim().replace(/\s+/g, " ");
+  const start = fold(source).lastIndexOf(key);
+  return start < 0 ? key : source.slice(start, start + key.length);
+}
+
+const safeLabel = (s: string) => /^[a-z0-9+#.][a-z0-9 +#.-]{0,79}$/.test(s) &&
+  /[a-z]/.test(s) && !/\d{5}|\.\.|www\./.test(s);
+
+const studyPrefix = /^(?:(?:(?:muon|can|dinh|dang) )?hoc |co day |(?:(?:muon |can )?tim |co )?(?:khoa|lop)(?: hoc)? (?:nao (?:day|ve) )?)/;
+const studyQualifier = /\s+(?:cap toc|(?:hoc )?gap|recommend|goi y|thi|co (?:khoa|cai|duoc)|phu hop|trong|ngan sach|duoi|toi da|khoang|online|offline|truc tuyen|truc tiep|nao|de|cho nguoi moi|tu dau|tu con so|voi|ben (?:ban|minh)|hoc phi|gia bao nhieu|bao nhieu|va lich|bang tieng|tu hoc|tu luyen|co ban|nang cao|\d+\s*(?:ngay|tuan|thang|gio|tieng|trieu|tr|k))\b/;
+
+// This grammar describes requests, not the set of subjects on offer.
+export function explicitStudyTopic(text: string): string | undefined {
+  const q = fold(text).replace(/\s+/g, " ");
+  const assertion = q.replace(/\b(?:co )?(?:khong|ko)(?: (?:a|ban|ad))?[?.!]*$/, "").trim();
+  if (/\b(?:khong|ko|chua|dung hoc|neu|gia su|hay|hoac|so sanh|thay vi|nhung (?!chi co))\b|["“”]/.test(assertion)) return;
+  const request = assertion
+    .replace(/^(?:tu van|goi y)(?: giup| cho)? /, "")
+    .replace(/^(?:ben (?:ban|minh)|ban|toi|minh|em|anh|chi|to) /, "");
+  const subject = request.replace(studyPrefix, "");
+  if (subject === request && !/^[a-z0-9+#. -]{1,60} cap toc[?.!]*$/.test(request)) return;
+  const [head, ...rest] = subject.split(/[,;?!]/);
+  // Leave a list of subjects to the existing multi-topic parser.
+  if (rest.some(s => s.trim() && !/\b(?:toi|em|minh|ban|co|can|biet|duoi|ngan sach|online|offline|trong|moi|tuan|thang|gio|hoc phi|goi y)\b/.test(s))) return;
+  const topic = head
+    .replace(/^ve /, /^vẽ /iu.test(phrase(text, head)) ? "ve " : "")
+    .split(studyQualifier, 1)[0]
+    .replace(/[?.!]+$/, "").trim();
+  if (!safeLabel(topic) || /\b(?:va|muon|lo trinh|nhu the nao|goi y)\b/.test(topic)) return;
+  if (/^(?:co|hoc|nay|do|dau tien|nao|gi|sau hon|them|phi|tiep|phu hop|cap toc|online|offline|duoi|cho|de|thu|tu|duoc|trong|chi|ngan sach|theo)$/.test(topic)) return;
+  // Distinguish Vietnamese subject words from particles erased by accent folding.
+  if (/^(?:mảng|mang|phí|nào|theo|có|được|từ|chỉ|trong|cho|để|ngân sách|dưới|tối đa|lộ trình|trước|bao nhiêu|gì|xong|tiếp|duoi|ngan sach|nao|phi) /iu.test(phrase(text, topic))) return;
+  return topic;
+}
+
+type Study = { label: string; intensive: boolean; continuing: boolean; purpose?: string; level?: string };
+
+function studyPurpose(text: string, topic: string) {
+  const q = fold(text).replace(/\s+/g, " ");
+  if (/\b(?:khong|ko|neu|gia su|hay|hoac)\b|["“”]/.test(q)) return;
+  const use = q.split(/\b(?:can|muon) (?:su )?dung /).at(1);
+  const purpose = use?.startsWith(topic + " ") ? use.slice(topic.length + 1).replace(/^de /, "") :
+    q.split(/\bde /).at(1) ?? /(?:^|[,;]\s*)(?:(?:em|toi|minh) )?(?:(?:muon|can) )?((?:viet|tao|xay|lam|di lam|xin viec|nhan du an|ung dung)\b.*)$/.exec(q)?.[1];
+  const value = purpose?.split(/[,;?!]|\s+(?:trong|voi|sau|khoang|duoi|ngan sach|\d+)\b/)[0].replace(/\.$/, "").trim();
+  if (value && safeLabel(value)) return phrase(text, value);
+}
+
 export function profile(turns: Turn[]) {
+  let study: Study | undefined;
+  let income = false;
+  let occupation = "";
   let action = "",
     goal = "",
     intent = "search",
@@ -217,6 +269,7 @@ export function profile(turns: Turn[]) {
     sessions = 0,
     perSession = 0,
     weeks = 0,
+    deadlineLabel = "",
     availability = "",
     branch = "",
     language = "",
@@ -242,6 +295,7 @@ export function profile(turns: Turn[]) {
     completed = new Set<string>(),
     missing = new Set<string>();
   for (const turn of turns) {
+    const priorStudy = study;
     if (turn.previous) previous = turn.previous;
     const rawPreference = preferenceEvidence(turn.text, goal);
     // Explicitly revoking the existing implicit direction cannot become a cleaned new goal.
@@ -329,6 +383,8 @@ export function profile(turns: Turn[]) {
         q,
       );
     const ordinal = /(?:khoa|chang|goi|lop|cai) (?:thu |so )?(dau tien|mot|hai|ba|[123]|do|nay)\b/.exec(q)?.[1];
+    const directStudyTopic = !context && !comparison && !ordinal && !q.includes("chuyen sang")
+      ? explicitStudyTopic(turn.text) : undefined;
     index = ordinal ? (ordinal === "hai" || ordinal === "2" ? 1 : ordinal === "ba" || ordinal === "3" ? 2 : 0) : -1;
     if (/hoc xong|hoan thanh/.test(q) && previous[index]?.code) {
       completed.add(previous[index].code!);
@@ -342,8 +398,9 @@ export function profile(turns: Turn[]) {
     }
     if (/nhe hon|rut gon|nhanh hon/.test(q)) light = true;
     if (/day du|chi tiet hon/.test(q)) light = false;
-    if (/mat goc|chua biet|tu (?:con )?so 0|nguoi moi|toan yeu|co ban/.test(q)) level = "Cơ bản";
-    if (/nang cao/.test(q)) level = "Nâng cao";
+    const currentLevel = /nang cao/.test(q) ? "Nâng cao"
+      : /mat goc|chua biet|tu (?:con )?so 0|nguoi moi|moi bat dau|toan yeu|co ban/.test(q) ? "Cơ bản" : "";
+    if (currentLevel) level = currentLevel;
     background = q.match(/sinh vien nam \d/)?.[0] ?? background;
     if (/bo (?:gioi han |dieu kien )?(?:ngan sach|hoc phi)|khong gioi han (?:tien|ngan sach)/.test(q))
       budget = each = undefined;
@@ -356,6 +413,8 @@ export function profile(turns: Turn[]) {
     let total: number | undefined, perCourse: number | undefined;
     let conflictingBudget = false;
     q = q.replace(money, (_, op: string, n: string, u: string, offset: number) => {
+      // A dimension inside a subject label is not a price in đồng.
+      if (u === "d" && !op && /^\d[dD]$/.test(_) && directStudyTopic?.includes(_)) return _;
       const amount =
         Math.round(
           Number(/^\d{1,3}([.,]\d{3})+$/.test(n) ? n.replace(/[.,]/g, "") : n.replace(",", ".")) *
@@ -408,8 +467,12 @@ export function profile(turns: Turn[]) {
       const daily = /\b(?:moi ngay|ngay hoc)\b|\/ngay\b/.test(q);
       hours = Math.round((Number(time[1].replace(",", ".")) * (daily ? 7 : 1) * 100) / unit) / 100;
     }
-    const deadline = /(\d+)\s*(thang|tuan)\b/.exec(q);
-    if (deadline) weeks = Number(deadline[1]) * (deadline[2] === "thang" ? 4 : 1);
+    const deadline = /\b([1-9]\d{0,2})\s*(thang|tuan|ngay)\b/.exec(q);
+    if (deadline) {
+      const [, count, unit] = deadline;
+      weeks = Number(count) * (unit === "thang" ? 4 : unit === "ngay" ? 1 / 7 : 1);
+      deadlineLabel = count + (unit === "thang" ? " tháng" : unit === "ngay" ? " ngày" : " tuần");
+    }
     const weekdays = [...q.matchAll(/\bthu (hai|ba|tu|nam|sau|[2-6])\b/g)];
     if (weekdays.length && /\branh\b/.test(q)) {
       const names: Record<string, string> = { tu: "tư", nam: "năm", sau: "sáu" };
@@ -423,7 +486,8 @@ export function profile(turns: Turn[]) {
     if (/cuoi tuan|thu 7|chu nhat/.test(q)) availability = /toi thu 7/.test(q) ? "tối cuối tuần" : "cuối tuần";
     if (/tp.?hcm|ho chi minh|sai gon/.test(q)) branch = "TP.HCM";
     if (/ha noi/.test(q)) branch = "Hà Nội";
-    if (/tieng (anh|viet)/.test(q)) language = /tieng anh/.test(q) ? "Tiếng Anh" : "Tiếng Việt";
+    if (/tieng (anh|viet)/.test(q) && !directStudyTopic?.startsWith("tieng "))
+      language = /tieng anh/.test(q) ? "Tiếng Anh" : "Tiếng Việt";
     if (/online|truc tuyen|offline|truc tiep|tu hoc/.test(q)) {
       self = /tu hoc/.test(q);
       for (const match of q.matchAll(/(khong (?:muon )?(?:hoc )?)?(offline|truc tiep|online|truc tuyen|tu hoc)/g)) {
@@ -492,7 +556,7 @@ export function profile(turns: Turn[]) {
       )
       .replace(/\s+va (?:xin |can )?(?:lo trinh|ke hoach)\b.*$/, "")
       .replace(/^bo qua [^,;?!]+[,;?!]\s*(?=.*\b(?:muon|hoc|tim|chuyen)\b)/, "")
-      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gio|tieng|h|phut|min|tuan|thang)\b(?:\s*\/\s*(?:tuan|ngay))?/g, " ")
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gio|tieng|h|phut|min|tuan|thang|ngay)\b(?:\s*\/\s*(?:tuan|ngay))?/g, " ")
       .replace(/\b(?:goi y |cho (?:em|toi|minh) )?(?:bai tap|tu luyen|thuc hanh them)(?: cho| ve)?\b/g, " ")
       .replace(
         /\b(?:uu tien|gioi han chi phi|thoi gian ranh|quy thoi gian|chi phi|moi khoa|tong cong|co the danh|danh duoc|danh ra|(?:giam|tang|ha)(?: con| xuong| len)?(?=\s*(?:$|[,;?!]))|ngan sach con)\b/g,
@@ -548,8 +612,40 @@ export function profile(turns: Turn[]) {
     const compound = /\S+ \S+ va \S+ \S+/.test(next);
     if (comparison || topics.length > 1 || /hoc ca /.test(q) || (!career && !roadmap && !compound))
       next = next.replace(/ (?:va|hay) /g, ",");
-    if (context) next = context[1];
     const quickIncome = /\b(?:(?:lam )?giau|kiem tien) (?:that )?nhanh\b/.exec(q);
+    const earningGoal = /\b(?:muon|can) (?:lam giau|giau|kiem (?:them )?tien|tang thu nhap)\b/.test(q) &&
+      !/\b(?:khong|ko|chua|neu|gia su|muon hoc)\b|["“”]/.test(fold(turn.text).replace(/\b(?:khong|ko)[?.!]*$/, "")) &&
+      !(quickIncome && /\b(?:khoa|hoc)\b/.test(q));
+    const job = /\b(?:toi|em|minh) (?:dang lam|lam|la) (?!giau\b)([^,;?!]+)/.exec(q)?.[1]
+      .split(/\s+(?:va|muon|can|thi|nhung)\b/)[0].trim();
+    // A short answer to the occupation or tool question may contain only the label.
+    const shortAnswer = income && !comparison && !ordinal && !directStudyTopic && next === q && safeLabel(next)
+      ? next : undefined;
+    const field = job || (!occupation ? shortAnswer : undefined);
+    const tool = earningGoal ? /\bbang ([^,;?!]+)/.exec(q)?.[1].trim()
+      : income && occupation ? /\b(?:su )?dung ([^,;?!]+)/.exec(q)?.[1].trim() ?? shortAnswer : undefined;
+    if (field && safeLabel(field)) occupation = phrase(turn.text, field);
+    const incomeTopic = tool && safeLabel(tool) ? tool : fold(occupation);
+    const purpose = studyPurpose(turn.text, directStudyTopic ?? goal);
+    if (directStudyTopic) {
+      next = directStudyTopic;
+      income = false;
+      if (/^(?:toi|minh|em) (?:dang )?hoc /.test(fold(turn.text))) background = directStudyTopic;
+    } else if (earningGoal || (income && !comparison && !/\b(?:hoc|khoa|chuyen sang|lo trinh|khong muon)\b/.test(q) &&
+        (field || tool || purpose || /\b(?:nhan du an|tu kinh doanh|di lam|lam them)\b/.test(q)))) {
+      income = true;
+      next = incomeTopic;
+      action = "";
+      if (!next) {
+        goal = "";
+        study = undefined;
+        continue;
+      }
+    } else if (study && !comparison && !ordinal && !/\b(?:muon hoc|chuyen sang|lo trinh|tim khoa)\b/.test(q) &&
+        (purpose || /^(?:roi|co|con|trong|chi co|nguoi moi|moi bat dau|co ban|nang cao)$/.test(next))) {
+      next = "";
+    }
+    if (context) next = context[1];
     if (
       /\blo trinh (?:cho )?(?:(?:cac|nhung) )?khoa hoc (?:hien co )?(?:o|tren|cua|tai) (?:web(?:site)?|trang web|ben ban|ban)\b/.test(q)
     ) {
@@ -578,7 +674,7 @@ export function profile(turns: Turn[]) {
       continue;
     }
     const explicitGoal =
-      guidance !== "" || /\b(?:muon (?:hoc|lam)|tro thanh|lo trinh|chuyen sang|doi sang|tim khoa)\b/.test(q);
+      !!directStudyTopic || earningGoal || guidance !== "" || /\b(?:muon (?:hoc|lam)|tro thanh|lo trinh|chuyen sang|doi sang|tim khoa)\b/.test(q);
     if (goal && /^(?:sau hon|chuyen sau hon)$/.test(next)) {
       next = "";
       level = "Nâng cao";
@@ -641,7 +737,19 @@ export function profile(turns: Turn[]) {
       if (goal !== next && !context) {
         stage = "";
         light = false;
+        if (study && directStudyTopic) {
+          // A deadline for one project does not automatically apply to a different subject.
+          if (!deadline) {
+            deadlineLabel = "";
+            weeks = 0;
+          }
+          level = currentLevel;
+        }
+        study = undefined;
+        if (next !== incomeTopic || guidance) income = false;
       }
+      if (!study && (directStudyTopic === next || income))
+        study = { label: next === fold(occupation) ? occupation : phrase(turn.text, next), intensive: false, continuing: false };
       if (action !== "chosen") compoundChoice = undefined;
       const renewedPreference: boolean = interestBlocked && rawPreference.preference && !rawPreference.unsafe;
       interest = !context && (!refused.size || renewedPreference) && (exploring || /\b(?:thich|dam me|hung thu)\b/.test(q)) && !explicitGoal;
@@ -651,9 +759,18 @@ export function profile(turns: Turn[]) {
       refused.delete(goal);
       plan = career || roadmap || !!context || action === "chosen";
     }
+    if (study && !comparison) {
+      study.continuing = study === priorStudy;
+      study.intensive ||= /\b(?:cap toc|gap)\b/.test(q);
+      if (/\b(?:co ban|nang cao)\b/.test(q)) study.level = level;
+      if (purpose) study.purpose = purpose;
+    }
     // A follow-up that combines prior skills and a study window asks for an actionable sequence.
     if (roadmap || career || (!next && goal && known.size && hours && !ordinal && !comparison)) plan = true;
-    if (/bo (?:gioi han )?thoi gian/.test(q)) weeks = hours = sessions = perSession = 0;
+    if (/bo (?:gioi han )?thoi gian/.test(q)) {
+      weeks = hours = sessions = perSession = 0;
+      deadlineLabel = "";
+    }
 
     if (next.includes(",") && !comparison) plan = true;
     intent = comparison
@@ -675,6 +792,9 @@ export function profile(turns: Turn[]) {
                     : "search";
   }
   return {
+    study,
+    income,
+    occupation,
     exploring,
     guidance,
     compoundChoice,
@@ -692,6 +812,7 @@ export function profile(turns: Turn[]) {
     background,
     hours,
     weeks,
+    deadlineLabel,
     availability,
     branch,
     language,

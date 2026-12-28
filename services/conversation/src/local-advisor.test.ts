@@ -69,7 +69,9 @@ it("uses the catalog lesson unit for open courseware and links it without a purc
   expect(result).toMatchObject({
     text: expect.stringContaining(`Đại số tuyến tính\nGói cơ bản · 12 bài · Học liệu mở · Hiện chưa mở đăng ký trên website\nLàm việc với ma trận.\nhttps://portal.example.test/khoa-hoc/${algebra.packageId}`),
   });
-  await expect(catalog("Có lớp học lái tàu biển không?")).resolves.toBeUndefined();
+  await expect(catalog("Có lớp học lái tàu biển không?")).resolves.toMatchObject({
+    sources: [], text: expect.stringMatching(/chưa tìm thấy khóa “lái tàu biển”/i),
+  });
 });
 
 it("answers a branch's offline-class question with a clear referral without inventing availability", async () => {
