@@ -1,0 +1,52 @@
+{
+  "schema": "ml-portable-off-local-diagnostic-v1",
+  "scope": "synthetic local sequential CPU only; no VPS claims",
+  "checks": 23,
+  "parity": {
+    "m3aVectorCount": 5,
+    "m3aPythonAndNativeMaxDiff": 0,
+    "m3bGroupCount": 3,
+    "m3bMaxDiff": 5.551115123125783e-17,
+    "m4VectorCount": 6,
+    "m4MaxDiff": 0
+  },
+  "latency": {
+    "m3a": {
+      "n": 300,
+      "p50Ms": 0.0036999999999807187,
+      "p95Ms": 0.004400000000032378,
+      "p99Ms": 0.012000000000000455,
+      "maxMs": 0.024599999999963984
+    },
+    "m3b": {
+      "n": 300,
+      "p50Ms": 0.0017000000000280124,
+      "p95Ms": 0.0033999999999991815,
+      "p99Ms": 0.011399999999980537,
+      "maxMs": 0.02559999999999718
+    },
+    "m4Pool60": {
+      "n": 300,
+      "p50Ms": 0.02030000000002019,
+      "p95Ms": 0.03710000000000946,
+      "p99Ms": 0.0625999999999749,
+      "maxMs": 0.49049999999999727
+    }
+  },
+  "resource": {
+    "rssBefore": 107593728,
+    "rssNow": 105807872,
+    "maxRssKiB": 108756,
+    "cpuUserUs": 31000,
+    "cpuSystemUs": 16000,
+    "elapsedMs": 32.48259999999999,
+    "heapLimitArgument": "--max-old-space-size=128",
+    "node": "v24.22.3"
+  },
+  "passed": true,
+  "releaseRuntimeWeights": 0,
+  "actualVpsLatencyVerified": false,
+  "actualModelQualityGate": false,
+  "actualAuthority": false,
+  "modelInvocationInRelease": false
+}

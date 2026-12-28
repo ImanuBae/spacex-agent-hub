@@ -1,0 +1,19 @@
+{
+  "modelName": "nlu",
+  "version": "m1-pilot-20261227-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "nlu-svm-crf-v4",
+  "runtime": "json-weights",
+  "trainedAt": "2026-12-26T16:45:05Z",
+  "sha256": "e9ed98bc1714920de01dd2d2093bc7dd26c1fa1d836192f75938ebed878b4655",
+  "metrics": {
+    "fit": 10627,
+    "simIntentMacroF1": 0.9267676767676768,
+    "simSlotF1": 0.75,
+    "simFalseHandoff": 0,
+    "simSample": 44
+  },
+  "thresholds": {
+    "minIntentConfidence": 0.95
+  }
+}

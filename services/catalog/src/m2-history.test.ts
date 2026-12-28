@@ -80,7 +80,7 @@ function learnerState(): State {
 function live(): LiveCatalogModels {
   const m2Tracker = createModelRuntimeTracker("knowledge-tracing","on");
   // Synthetic tracker spy only: no live artifact loading/permission.
-  vi.spyOn(m2Tracker,"canRunLive").mockReturnValue(true);
+  m2Tracker.setArtifactLoaded({version:"test",sha256:"a".repeat(64),dataset:"synthetic",schemaVersion:"v1"});
   const m2Score = vi.fn(() => ({mastery:.6,ability:0,observations:2}));
   const m3aTracker=createModelRuntimeTracker("duration-estimator","off"),m3bTracker=createModelRuntimeTracker("pace-reminder-bandit","off"),m4Tracker=createModelRuntimeTracker("course-ranker","off");
   return {m2Tracker,m2Score,m3aTracker,m3bTracker,m4Tracker,crmUrl:"https://consent.example.test",mlConsentSecret:"synthetic",statusSnapshots:()=>[]};
@@ -107,10 +107,19 @@ it("real studyGuidance accepts only test authority and current mapped skill; den
   const models=live(); models.m2HistoryAuthority=authority;
   const pool=poolWith([{payload:grade(),received_at:when(2)},{payload:grade(),received_at:when(1)}]);
   vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:{allowed:true}})));
-  const response=await studyGuidance(learnerState(),undefined,undefined,undefined,models,pool as Pool);
+  const state=learnerState(); state.courses[0].lessons[0].done=true;
+  const response=await studyGuidance(state,undefined,undefined,undefined,models,pool as Pool);
   expect(response?.review).toMatchObject({skill,source:"model"});
   expect(models.m2Score).toHaveBeenCalledOnce();
   expect(isKnownM2Skill("python.unknown")).toBe(false);
+});
+
+it("keeps the current plan when verified quiz history only maps to an unfinished lesson", async () => {
+  const models=live(); models.m2HistoryAuthority=authority;
+  const pool=poolWith([{payload:grade(),received_at:when(2)},{payload:grade(),received_at:when(1)}]);
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:{allowed:true}})));
+  await studyGuidance(learnerState(),undefined,undefined,undefined,models,pool as Pool);
+  expect(models.m2Score).not.toHaveBeenCalled();
 });
 
 // Optional real-PostgreSQL SQL semantics check: isolated PostgreSQL WASM engine,

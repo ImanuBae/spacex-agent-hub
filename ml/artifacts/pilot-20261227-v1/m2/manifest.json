@@ -1,0 +1,17 @@
+{
+  "modelName": "knowledge-tracing",
+  "version": "m2-pilot-20261227-v1",
+  "dataset": "synthetic",
+  "trainedAt": "2026-12-26T16:35:44Z",
+  "sha256": "8953d9cb0814fdbc5df6d0cc1d52ee54cc8d2a7b8c117a729224277c1750b668",
+  "featureSchemaVersion": "m2-skill-pfa-v1",
+  "runtime": "json-weights",
+  "metrics": {
+    "auc": 0.753764237558916,
+    "brier": 0.19770591932948203,
+    "meanBrier": 0.24384602419753082
+  },
+  "thresholds": {
+    "aucMin": 0.72
+  }
+}

@@ -93,6 +93,7 @@ function makeLiveModels(overrides: Partial<LiveCatalogModels> = {}): LiveCatalog
 
 const fakePool = {
   query: vi.fn(async (sql: string, args: unknown[] = []) => {
+    if (sql.includes("WITH completions")) return { rows: [{ hour: 20, days: 3 }] };
     if (sql.includes("FROM study_events")) {
       return {
         rows: [
@@ -177,9 +178,15 @@ describe("Live ML per-model auto-fallback isolation", () => {
     const current = state.days[0];
     state.days = [20,21,22,23,24].map(day => ({
       ...current, closed: true, day: "2026-12-" + day,
+      items: current.items.map(item => ({ ...item, id: randomUUID(), done: true })),
     })).concat(current);
     const expected = await studyGuidance(state, undefined, "due");
     const models = makeLiveModels();
+    models.m2HistoryAuthority = {
+      resolve: async request => ({ ...request, edition: 1 }),
+      verify: async grade => grade.m2Evidence.receipt === "fixture-only" ? grade.questions.map((_, i) => i) : undefined,
+      targetIndex: () => 0,
+    };
     for (const key of ["m2Tracker", "m3aTracker", "m3bTracker"] as const) {
       const tracker = createModelRuntimeTracker(models[key].snapshot().modelName, "shadow");
       tracker.setArtifactLoaded({ version: "shadow", sha256: "c".repeat(64), dataset: "synthetic", schemaVersion: "v1" });
@@ -218,19 +225,25 @@ describe("Live ML per-model auto-fallback isolation", () => {
   });
 
   it("keeps the latest 64 answers in time order within the most recent quiz revision", async () => {
-    const scope = { enrollmentId: "current", classId: "class", branchId: "branch", curriculum: 2 };
+    const scope = { accountId: randomUUID(), courseId: randomUUID(), personId: randomUUID(),
+      enrollmentId: randomUUID(), classId: randomUUID(), branchId: randomUUID(), edition: 1, curriculum: 2 };
     const rows = Array.from({length: 5}, (_,i) => ({
       received_at: new Date(Date.UTC(2026, 0, 5-i)),
-      payload: { ...scope, enrollmentId: i === 3 ? "old-run" : scope.enrollmentId,
+      payload: { quizId: "python-practice", attempt: randomUUID(),
+        m2Evidence: { scope: { ...scope, enrollmentId: i === 3 ? randomUUID() : scope.enrollmentId }, receipt: "fixture-only" },
         version: 2, renderRevision: (i === 1 ? "b" : "a").repeat(64),
-        questions: Array.from({length: 32}, () => ({ skill: "skill"+i, correct: true })) },
+        questions: Array.from({length: 32}, (_, q) => ({ id: "q"+q, skill: "python.condition", correct: true })) },
     }));
     const query = vi.fn(async () => ({ rows }));
-    const result = await loadLearnerQuizHistoryForM2({ query } as unknown as Pool, "account", "course", scope);
-    expect(query).toHaveBeenCalledWith(expect.stringContaining("ORDER BY received_at DESC, seq DESC"), ["account", "course", "current", "class", "branch", 2]);
+    const result = await loadLearnerQuizHistoryForM2({ query } as unknown as Pool, scope, {
+      resolve: async () => scope,
+      verify: async grade => grade.version === 2 && grade.renderRevision === "a".repeat(64) ? grade.questions.map((_, i) => i % 4) : undefined,
+      targetIndex: () => 0,
+    });
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("ORDER BY received_at DESC, seq DESC"), [scope.accountId, scope.courseId, JSON.stringify(scope)]);
     expect(result).toHaveLength(64);
-    expect(result[0].skill).toBe("skill2");
-    expect(result[63].skill).toBe("skill0");
+    expect(result[0].at).toEqual(rows[2].received_at.toISOString());
+    expect(result[63].skill).toBe("python.condition");
     expect(result[63].at).toEqual(rows[0].received_at.toISOString());
   });
 
@@ -244,7 +257,7 @@ describe("Live ML per-model auto-fallback isolation", () => {
     const result = await studyGuidance(makeState(), undefined, "due", undefined, models, pool);
     expect(score).not.toHaveBeenCalled();
     expect(result?.review).toBeUndefined();
-    expect(models.m2Tracker.snapshot()).toMatchObject({modelApplied:0,lastFallbackReason:"MISSING_SCOPED_QUIZ_HISTORY"});
+    expect(models.m2Tracker.snapshot()).toMatchObject({modelApplied:0,lastFallbackReason:"M2_RUN_OR_QUESTION_MAPPING_UNVERIFIED"});
     expect(result?.workload.estimatedMinutes).toBe(15);
   });
 

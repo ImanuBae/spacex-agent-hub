@@ -1,0 +1,16 @@
+{
+  "modelName": "duration-estimator",
+  "version": "heterogeneous-synthetic-dev-probe-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "m3a-offline-duration-v1",
+  "runtime": "json-weights",
+  "trainedAt": "2026-12-24T09:52:17.698Z",
+  "sha256": "ab86d124e3cd3f7da5b4fc387efb1ac80cba661031c913face9b11719ccfafaa",
+  "metrics": {
+    "devEligibleMaeMinutes": 6.289997982237685,
+    "devEligibleCurrentMaeMinutes": 7.4828027590075425
+  },
+  "thresholds": {
+    "minVideoCoverage": 0.7
+  }
+}

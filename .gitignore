@@ -4,6 +4,7 @@ dist/
 .turbo/
 coverage/
 .local/
+.worktrees/
 .playwright-cli/
 *.tsbuildinfo
 .env

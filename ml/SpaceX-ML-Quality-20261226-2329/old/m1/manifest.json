@@ -1,0 +1,17 @@
+{
+  "modelName": "nlu",
+  "version": "0.3.0-synthetic",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "nlu-1a-v3",
+  "runtime": "json-weights",
+  "trainedAt": "2026-12-23T11:02:53.129Z",
+  "sha256": "a92f2ae5cfa12dc0278313465bc433e8ad718673852f39931a424281c9930c51",
+  "metrics": {
+    "intentMacroF1": 0.618615,
+    "slotEntityF1": 0.25,
+    "p95CpuMs": 22.155
+  },
+  "thresholds": {
+    "minIntentConfidence": 0.95
+  }
+}

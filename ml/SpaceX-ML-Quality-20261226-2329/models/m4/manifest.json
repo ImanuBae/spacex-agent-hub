@@ -1,0 +1,20 @@
+{
+  "modelName": "course-ranker",
+  "version": "m4-shadow-20261226-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "catalog-overlap-v2",
+  "runtime": "json-weights",
+  "sha256": "df8b5427761153df1930f553185e7c68705aa3944efbd8f5c34cfdebd53b7dca",
+  "trainedAt": "2026-12-26T16:41:08Z",
+  "metrics": {
+    "simTrainingQueries": 4364,
+    "simHoldout": 24,
+    "simCombinedNdcg3": 0.9484108127976215,
+    "simCombinedMrr": 0.9305555555555557,
+    "sqlNdcg3": 0.8179554063988107,
+    "sqlMrr": 0.8125
+  },
+  "thresholds": {
+    "minRelativeGain": 0.08
+  }
+}

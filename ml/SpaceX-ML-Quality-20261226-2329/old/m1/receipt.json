@@ -1,0 +1,46 @@
+{
+  "scope": "offline synthetic timings and OFF/live-context fallback, not quality or service benchmark",
+  "source": {
+    "runner": "fca70a7a5e9cde50d0ef08253c444a67dd912f821f2d4fbfdb432d940db15dd4",
+    "manifest": "8b202a9f0ac1d5b59b86db3e5eb4386e29d9962836e7510fdd5b6b94a48f6c9c",
+    "scorer": "53cc69d64a7bf2daf71bdb979252304ed532ea5410504bc48ada1c7953858be9",
+    "manifestFile": "de55c7bb6965fcc3e547ae727d6a33f4a2b20eac2221857556ecd241c8bb186b",
+    "weights": "a92f2ae5cfa12dc0278313465bc433e8ad718673852f39931a424281c9930c51",
+    "weightsBytes": 849047
+  },
+  "historicalManifestMetrics": {
+    "intentMacroF1": 0.618615,
+    "slotEntityF1": 0.25,
+    "p95CpuMs": 22.155
+  },
+  "requiredQuality": {
+    "intentMacroF1": 0.92,
+    "slotEntityF1": 0.88
+  },
+  "qualityGate": false,
+  "format": "json-weights; not requested ONNX",
+  "loadCompileMs": 35.0514,
+  "checks": {
+    "fallbackCalls": 6,
+    "predictors": 0,
+    "invalidInputsRejected": 4
+  },
+  "short": {
+    "n": 800,
+    "p50Ms": 0.08630000000005111,
+    "p95Ms": 0.226099999999974,
+    "maxMs": 0.444500000000005,
+    "baseline": 700,
+    "viterbi": 100
+  },
+  "boundedLong": {
+    "n": 120,
+    "p50Ms": 1.6984999999999673,
+    "p95Ms": 2.651899999999955,
+    "maxMs": 3.6777000000000157,
+    "baseline": 0,
+    "viterbi": 120
+  },
+  "node": "v24.22.3",
+  "disposition": "OFF only; no artifact promotion, production route or activation"
+}

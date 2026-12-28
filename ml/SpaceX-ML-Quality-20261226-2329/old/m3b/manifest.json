@@ -1,0 +1,15 @@
+{
+  "modelName": "pace-reminder-bandit",
+  "version": "1.0.0-prod-synthetic-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "m3b-offline-logistic-v1",
+  "runtime": "json-weights",
+  "sha256": "b77cc3eb8ec367b17195799e161e1f6b875891aecbe8128c78ff31605fa8c914",
+  "trainedAt": "2026-12-25T00:00:00.000Z",
+  "metrics": {
+    "offlineProbeSchemaValid": 1
+  },
+  "thresholds": {
+    "minUniqueRatio": 0.5
+  }
+}

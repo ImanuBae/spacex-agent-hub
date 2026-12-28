@@ -1,0 +1,48 @@
+{
+  "schema": "ml-off-status-v1",
+  "scope": "synthetic-research-metadata-only",
+  "releaseRuntimeWeights": 0,
+  "modelInvocation": false,
+  "actualVpsLatencyVerified": false,
+  "realData": false,
+  "authority": false,
+  "models": [
+    {
+      "name": "M3A",
+      "mode": "off",
+      "runtimeEligible": false,
+      "artifactBytes": 341719,
+      "artifactSha256": "ab86d124e3cd3f7da5b4fc387efb1ac80cba661031c913face9b11719ccfafaa",
+      "quality": "synthetic development candidate; no true active-duration/consent or live holdout",
+      "fallback": "lesson-count planner unchanged",
+      "historicalSyntheticDev": {
+        "eligibleBaselineMaeMinutes": 7.4828027590075425,
+        "eligibleCandidateMaeMinutes": 6.289997982237685
+      }
+    },
+    {
+      "name": "M3B",
+      "mode": "off",
+      "runtimeEligible": false,
+      "artifactBytes": 1879,
+      "artifactSha256": "b77cc3eb8ec367b17195799e161e1f6b875891aecbe8128c78ff31605fa8c914",
+      "quality": "unique lesson safety guard failed; no causal reminder admission",
+      "fallback": "existing rule and fixed reminder unchanged"
+    },
+    {
+      "name": "M4",
+      "mode": "off",
+      "runtimeEligible": false,
+      "artifactBytes": 53686,
+      "artifactSha256": "c1590dc1eb7a3fcc718c449bfffbfcee1fe76ad1c6981bca4b25eb2b36ee8477",
+      "quality": "synthetic development ranking gate failed; real exposure and outcome authority absent",
+      "fallback": "existing filtered SQL ranking unchanged",
+      "historicalSyntheticDev": {
+        "baselineNdcgAt3": 0.10342697700206667,
+        "candidateNdcgAt3": 0.10146119651492282,
+        "baselineMrr": 0.11909722222222222,
+        "candidateMrr": 0.11916666666666667
+      }
+    }
+  ]
+}

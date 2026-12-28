@@ -1,0 +1,127 @@
+SPACEX AGENT HUB
+Chức năng chính | Bài trình bày khoảng 3 phút
+
+01   Từ câu hỏi đầu tiên đến buổi học đầu tiên
+
+Thưa thầy cô, em xin giới thiệu SpaceX Agent Hub, hệ thống hỗ trợ trung tâm
+đào tạo quản lý việc tư vấn, đăng ký và theo dõi quá trình học.
+
+Em xin lấy ví dụ một bạn muốn học SQL để làm báo cáo. Bạn ấy cần biết lớp
+nào phù hợp, còn chỗ hay không và sau khi chuyển khoản thì vào học ở đâu.
+Em sẽ đi qua từng bước từ góc nhìn của bạn ấy và của nhân viên trung tâm.
+
+02   Tìm khóa học và tư vấn
+
+Bạn ấy có thể xem chương trình học, học phí và lịch lớp trên trang khóa học.
+Nếu chưa biết chọn lớp nào, bạn ấy có thể hỏi chatbot một câu như sau.
+
+    “Em mới bắt đầu học SQL và chỉ rảnh buổi tối. Có lớp nào phù hợp không?”
+
+Hệ thống tra danh mục khóa học và lịch lớp để tư vấn. Nếu bạn ấy đang phân
+vân giữa hai hướng học, chatbot có thể so sánh và gợi ý thứ tự học. Khi cần
+trao đổi trực tiếp, bạn ấy có thể yêu cầu chuyển cuộc trò chuyện cho nhân viên.
+
+03   Đăng ký, thanh toán và xác nhận chỗ
+
+Sau khi bạn ấy chọn lớp, hệ thống kiểm tra chỗ và tạo yêu cầu thanh toán.
+Khi dùng SePay, trang đăng ký hiển thị VietQR, số tiền và mã chuyển khoản.
+
+Ở đây có hai bước riêng. Bộ phận thanh toán ghi nhận giao dịch, sau đó hệ
+thống đăng ký xác nhận chỗ trong lớp. Nếu giao dịch cần kiểm tra, học viên
+thấy trạng thái “Cần đối soát” và kế toán có thể tra cứu để xử lý.
+
+Khi đăng ký thành công, bạn ấy có thể nhận mã xác minh qua email để vào
+cổng học viên. Hệ thống kiểm tra quyền truy cập trước khi mở học liệu.
+
+04   Học tập và theo dõi tiến độ
+
+Trong cổng học viên, bạn ấy xem lịch, mở bài học, làm bài kiểm tra và theo
+dõi tiến độ. Hệ thống lưu bài đã hoàn thành để lần sau bạn ấy học tiếp.
+
+Ví dụ, bạn ấy chọn học thứ Ba và thứ Năm, mỗi buổi hai bài. Nếu còn một
+bài chưa xong từ tuần trước, hệ thống ưu tiên xếp bài học bù trước bài mới.
+Nếu lịch đã chọn không đủ để kịp hạn, hệ thống báo cần thêm bao nhiêu buổi.
+
+05   Vận hành trung tâm
+
+Nhân viên tuyển sinh theo dõi hội thoại và hồ sơ đăng ký. Giáo viên xem
+danh sách lớp, lịch dạy và khai báo giờ rảnh. Kế toán theo dõi giao dịch,
+đối soát và xử lý hoàn tiền. Quản lý xem báo cáo theo quyền được cấp.
+
+Các dịch vụ chia nhau xử lý từng nghiệp vụ. Ví dụ, dịch vụ quản lý lớp
+kiểm tra chỗ, dịch vụ thanh toán kiểm tra giao dịch và dịch vụ đăng ký
+theo dõi trạng thái đơn. Dự án dùng n8n để phối hợp các bước như xác nhận
+đăng ký, gửi thông báo và tổng hợp báo cáo.
+
+06   Phần thử nghiệm học máy
+
+Em đánh giá năm mô hình cho hai nhóm công việc. Khi tư vấn, M1 nhận diện
+ý định và thông tin trong câu hỏi, còn M4 xếp hạng các khóa học. Khi học
+viên bắt đầu học, M2 ước tính khả năng trả lời đúng, M3A ước tính thời gian
+học và M3B đề xuất giờ nhắc.
+
+Kết quả khác nhau tùy dữ liệu. Trên EdNet, M2 mới giảm 14,24% lỗi Brier
+so với bản cũ. Với M4, bản cũ xếp hạng tốt hơn trên bài thử Coursera.
+Vì vậy, em trình bày riêng kết quả từng mô hình và phạm vi của phép thử.
+
+Trở lại ví dụ ban đầu, bạn học SQL có thể theo dõi từ lúc chọn lớp đến
+bài cần học tiếp theo. Nếu có vướng mắc, nhân viên biết cần kiểm tra hồ sơ
+đăng ký, giao dịch hay quyền học của bạn ấy.
+
+
+GHI CHÚ KHI DEMO  |  Phần này để tra nhanh
+
+Trong VS Code, nhấn Ctrl+P rồi gõ tên file. Nhấn Ctrl+G để đến dòng cần xem.
+
+A. Mở mã chức năng theo thứ tự kể chuyện
+
+    local-advisor.ts      dòng 87    Tư vấn dựa trên danh mục và lịch lớp.
+    CheckoutOrder.tsx     dòng 11    Chờ tiền, xác nhận chỗ, xử lý ngoại lệ.
+    wf-05.json            dòng 165   Ví dụ n8n phối hợp tạo đăng ký.
+    study-schedule.ts     dòng 12    Xếp lịch, ưu tiên học bù, kiểm tra hạn.
+    roles.ts              dòng 19    Menu theo vai trò của nhân viên.
+
+B. Khi thầy cô hỏi về mô hình
+
+    train.py              M1 dòng 72, M2 dòng 187, M3A dòng 197, M4 dòng 238.
+    policy.py             Dòng 43 huấn luyện M3B. train.py dòng 227 đóng gói.
+    pipeline.py           Dòng 38 điều phối huấn luyện và kiểm tra.
+    baseline.py           Dòng 6 tổng hợp kết quả so với mốc đối chứng.
+
+    M1   nlu-scorer.ts          M2   knowledge-tracing.ts
+    M3A  scalar-trees.ts        M3B  pace-score.ts
+    M4   offer-ranker.ts
+
+C. Dùng kết quả đã lưu để trình bày
+
+    results.txt                    Kết quả trên dữ liệu mô phỏng.
+    benchmark_ednet.py             So sánh M2 cũ và mới trên EdNet.
+    benchmark_ednet.txt            Kết quả của 99.896 lượt dự đoán.
+    benchmark_public.py            So sánh bốn mô hình còn lại.
+    scores-20261228-063043-746114.json   Kết quả từng phép thử công khai.
+
+    Mô hình   Chỉ số                          Bản cũ      Bản mới
+    M1        Macro F1, ba nhóm ý định        0,5253      0,6363
+    M2        Brier, càng thấp càng tốt       0,2657      0,2279
+    M3A       Sai số xem video, giây           771,45     3.303,57
+    M3B       Trùng khung giờ học              47,50%       47,50%
+    M4        NDCG@3, càng cao càng tốt       0,3684      0,2285
+
+    M1 chỉ có 85 câu tuyển sinh thuộc ba nhóm có thể đối chiếu nhãn.
+    M3A đo thời gian xem video. Hoàn thành cả bài còn có đọc và thực hành.
+    M3B thiếu dữ liệu gửi nhắc nên chưa đo được tác động của thông báo.
+    M4 dùng tên học phần để tìm khóa chứa nó, không có nhật ký tìm kiếm thật.
+
+D. Hai câu dễ gặp khi vấn đáp
+
+    Vì sao đã chuyển tiền mà đơn vẫn đang xác nhận?
+    Giao dịch đã được ghi nhận nhưng lớp còn phải xác nhận chỗ. Có thể mở
+    CheckoutOrder.tsx để chỉ hai trạng thái CONFIRMING và CONFIRMED.
+
+    Nếu chưa dùng mô hình học máy thì có lập được lịch học không?
+    Có. Hàm schedule() dùng ngày rảnh, giới hạn số bài, hạn học và tiến độ.
+    Có thể mở study-schedule.ts để chỉ cách xếp bài bù trước bài mới.
+
+Các kết quả trên thuộc lần chạy cục bộ đã lưu. Muốn xác nhận mô hình nào
+đang phục vụ học viên hay workflow nào đang hoạt động, cần kiểm tra riêng
+trên máy chủ. File xuất n8n trong dự án đang ghi active = false.

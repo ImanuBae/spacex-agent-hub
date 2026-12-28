@@ -1,0 +1,15 @@
+{
+  "modelName": "course-ranker",
+  "version": "1.0.0-prod-synthetic-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "dev-catalog-lexical-v1",
+  "runtime": "json-weights",
+  "sha256": "c1590dc1eb7a3fcc718c449bfffbfcee1fe76ad1c6981bca4b25eb2b36ee8477",
+  "trainedAt": "2026-12-25T00:00:00.000Z",
+  "metrics": {
+    "offlineProbeSchemaValid": 1
+  },
+  "thresholds": {
+    "maxLatencyRatio": 1.0
+  }
+}

@@ -5,6 +5,9 @@
 .playwright-cli
 .vscode
 .worktrees
+ml/**
+!ml/artifacts/
+!ml/artifacts/**
 **/node_modules
 **/dist
 **/.next

@@ -1,0 +1,39 @@
+{
+  "dataset": "synthetic",
+  "enable": false,
+  "item_order": [
+    "synthetic-python.list.index-1",
+    "synthetic-python.list.index-2",
+    "synthetic-python.list.index-3",
+    "synthetic-python.list.index-4",
+    "synthetic-python.condition-1",
+    "synthetic-python.condition-2",
+    "synthetic-python.condition-3",
+    "synthetic-python.condition-4",
+    "synthetic-python.csv-1",
+    "synthetic-python.csv-2",
+    "synthetic-python.csv-3",
+    "synthetic-python.csv-4"
+  ],
+  "other_weight": 0.25,
+  "prior": {
+    "gap": -0.45356542059695754,
+    "items": [
+      0.48059731973870345,
+      -0.05246057251290022,
+      -0.41271430675833615,
+      -0.7893901363241304,
+      0.5223970482587802,
+      0.012665920778350106,
+      -0.2617302598213587,
+      -0.6035029082793377,
+      0.5334679238545741,
+      0.018449913953031794,
+      -0.20728211909999011,
+      -0.6115326995860237
+    ],
+    "progression": 1.2466118091767129
+  },
+  "ridge": 6.0,
+  "schema": "m2-rasch-dev-exploration-v2"
+}

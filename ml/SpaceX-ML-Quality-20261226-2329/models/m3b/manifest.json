@@ -1,0 +1,18 @@
+{
+  "modelName": "pace-reminder-bandit",
+  "version": "m3b-shadow-20261226-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "m3b-offline-logistic-v1",
+  "runtime": "json-weights",
+  "sha256": "636ef8627d258f3f3612e31f98dbd54fa88edb64e6dee2520f430fd63d6ca0fb",
+  "trainedAt": "2026-12-26T16:02:49Z",
+  "metrics": {
+    "simIpsGain": 0.0652189285714286,
+    "simDrGain": 0.0640685717988571,
+    "simHideDelta": -0.03119676752350987,
+    "simUniqueDelta": 0.5345677851134851
+  },
+  "thresholds": {
+    "maxHideIncrease": 0
+  }
+}

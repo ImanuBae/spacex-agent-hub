@@ -242,10 +242,13 @@ it("keeps decisions with the student and does not relabel admin or stale suggest
 it("real Portal-to-Catalog HTTP M2 request preserves rule grade view even when CRM allows but run authority is absent", async () => {
   s.learnerId = randomUUID();
   const m2Tracker=createModelRuntimeTracker("knowledge-tracing","on");
-  vi.spyOn(m2Tracker,"canRunLive").mockReturnValue(true);
+  m2Tracker.setArtifactLoaded({version:"test",sha256:"a".repeat(64),dataset:"synthetic",schemaVersion:"v1"});
   const m2Score=vi.fn(()=>({mastery:.7,ability:0,observations:2}));
   const m3aTracker=createModelRuntimeTracker("duration-estimator","off"),m3bTracker=createModelRuntimeTracker("pace-reminder-bandit","off"),m4Tracker=createModelRuntimeTracker("course-ranker","off");
-  const liveModels:LiveCatalogModels={m2Tracker,m2Score,m3aTracker,m3bTracker,m4Tracker,mlConsentSecret:"synthetic",statusSnapshots:()=>[]};
+  const liveModels:LiveCatalogModels={m2Tracker,m2Score,m3aTracker,m3bTracker,m4Tracker,crmUrl:"https://consent.example.test",mlConsentSecret:"synthetic",statusSnapshots:()=>[]};
+  const originalFetch=globalThis.fetch;
+  vi.stubGlobal("fetch", ((input, init) => String(input).startsWith("https://consent.example.test/")
+    ? Promise.resolve(Response.json({data:{allowed:true}})) : originalFetch(input, init)) as typeof fetch);
   await start(undefined,liveModels);
   expect((await view()).guidance).toEqual(base);
   expect(m2Score).not.toHaveBeenCalled();

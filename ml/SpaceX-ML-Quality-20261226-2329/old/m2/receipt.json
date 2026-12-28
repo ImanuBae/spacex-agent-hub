@@ -1,0 +1,70 @@
+{
+  "schema": "m2-off-package-receipt-v1",
+  "base": "bdbaa088a1e5fe007e6621afe343d20574f5febc",
+  "mode": "off",
+  "artifactDataset": "synthetic",
+  "targetGateMet": false,
+  "trainedAtBasis": "artifact filesystem last-write proxy; training time unverified",
+  "test": {
+    "passed": 4,
+    "failed": 0,
+    "parityCases": 6,
+    "maxAbsoluteError": 1.1102230246251565E-16,
+    "denied": 21,
+    "max64P95Ms": 0.1386,
+    "max64P99Ms": 0.2151,
+    "rssMiB": 63.26953125
+  },
+  "files": [
+    {
+      "path": "artifact/manifest.json",
+      "size": 490,
+      "sha256": "1657705c74fc6ec15fce4e8dc584a38dd5ec56edff95130e07f18cd1bab287af"
+    },
+    {
+      "path": "artifact/weights.json",
+      "size": 1041,
+      "sha256": "99103e40bc8ab84513eb120e9a5b20a0c90a9d5afd7cc0f3f91793c1a3e31f28"
+    },
+    {
+      "path": "package.json",
+      "size": 34,
+      "sha256": "cdaa846ac83a68037e2f78e9d5cef0bbb82dd50fe29ef3cf650b31c3a2011c3b"
+    },
+    {
+      "path": "package.test.ts",
+      "size": 4827,
+      "sha256": "b738cc1c59017a76fe96e3f9fd170188a04d7e923c2f740872d2614fd4cc891e"
+    },
+    {
+      "path": "README.md",
+      "size": 3896,
+      "sha256": "56b88222170460ef61cdfa927b32916c3cb1e03de3137c24f12dfa1d93868df7"
+    },
+    {
+      "path": "src/fixture-off-adapter.ts",
+      "size": 3278,
+      "sha256": "93ea2d64ba1f01750a940372e08c3a7e6b4598adabbc9e9e9881f1b9d50f58cf"
+    },
+    {
+      "path": "src/m2-rasch-v2-probe.ts",
+      "size": 4395,
+      "sha256": "17ad87a1d6d1d18ce74ddda0bab134156a7179174fa4bd36d53ce776de6e86b4"
+    },
+    {
+      "path": "src/manifest.ts",
+      "size": 5713,
+      "sha256": "8b202a9f0ac1d5b59b86db3e5eb4386e29d9962836e7510fdd5b6b94a48f6c9c"
+    },
+    {
+      "path": "src/runner.ts",
+      "size": 4416,
+      "sha256": "fca70a7a5e9cde50d0ef08253c444a67dd912f821f2d4fbfdb432d940db15dd4"
+    },
+    {
+      "path": "synthetic-reference.json",
+      "size": 22272,
+      "sha256": "eec7dcc1f6e7d64fc7684de7d476968bdebc04f4d343027b58c2772660a985f7"
+    }
+  ]
+}

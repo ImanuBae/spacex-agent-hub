@@ -14,6 +14,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: python3 ml/verify_artifacts.py
+      - run: python3 -m compileall -q ml
       - run: npm run check
   catalog:
     runs-on: ubuntu-latest
@@ -168,3 +170,27 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:db --workspace=@spacex/messaging
+  publish-container:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/archive-release-20261228')
+    needs: [check, catalog, stage1, classes, messaging, reliability]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish the verified source
+        env:
+          IMAGE: ghcr.io/imanubae/spacex-agent-hub
+        run: |
+          docker build -f infra/deploy/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:archive-20261228" .
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:archive-20261228"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi

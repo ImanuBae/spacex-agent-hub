@@ -1,0 +1,19 @@
+{
+  "modelName": "duration-estimator",
+  "version": "m3a-pilot-20261227-v1",
+  "dataset": "synthetic",
+  "featureSchemaVersion": "m3a-offline-duration-v1",
+  "runtime": "json-weights",
+  "trainedAt": "2026-12-26T16:35:45Z",
+  "sha256": "cdb9d0fab97a06865631912e166801902be0cf80d8a2ed89d9be9b3dc3198d34",
+  "metrics": {
+    "simMaeMinutes": 2.7182739574559074,
+    "simMeanMaeMinutes": 28.611063653687626,
+    "simVideoMaeMinutes": 6.094169494493767,
+    "heldCourses": 9,
+    "heldLessons": 297
+  },
+  "thresholds": {
+    "minRelativeMaeGain": 0.2
+  }
+}

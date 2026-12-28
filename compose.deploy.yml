@@ -2,7 +2,7 @@ name: spacex-hub
 
 x-app: &app
   image: ${HUB_IMAGE:-spacex-hub:local}
-  pull_policy: never
+  pull_policy: ${HUB_PULL_POLICY:-never}
   init: true
   restart: unless-stopped
   depends_on:

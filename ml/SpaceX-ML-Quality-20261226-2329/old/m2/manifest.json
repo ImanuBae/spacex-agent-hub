@@ -1,0 +1,16 @@
+{
+  "modelName": "knowledge-tracing",
+  "version": "m2-rasch-v2-synthetic-off-package-v1",
+  "dataset": "synthetic",
+  "trainedAt": "2026-12-23T14:27:55.776Z",
+  "sha256": "99103e40bc8ab84513eb120e9a5b20a0c90a9d5afd7cc0f3f91793c1a3e31f28",
+  "featureSchemaVersion": "m2-rasch-dev-exploration-v2",
+  "runtime": "json-weights",
+  "metrics": {
+    "syntheticAuditAucReported": 0.68493,
+    "syntheticAuditBrierReported": 0.21205
+  },
+  "thresholds": {
+    "aucMin": 0.72
+  }
+}

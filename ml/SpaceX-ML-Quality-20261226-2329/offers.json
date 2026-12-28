@@ -1,0 +1,1549 @@
+[
+  {
+    "packageId": "9661962c-f293-4bdc-bd25-86d18bfef37e",
+    "packageCode": "OER-CODE-CICD-ONLINE",
+    "packageName": "Tự học · CI/CD",
+    "courseId": "9041d890-2416-4dad-b451-8efe062090d0",
+    "courseCode": "OER-CODE-CICD",
+    "courseName": "CI/CD với GitHub Actions",
+    "goal": "Thiết kế workflow GitHub Actions để chạy kiểm thử, lưu kết quả build và kiểm soát bước phát hành thử.",
+    "description": "Người đã dùng Git, biết lệnh chạy kiểm thử của dự án. Có thể làm bài bằng tệp YAML và dữ liệu giả, không cần triển khai thật. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "CI/CD",
+        "GitHub Actions",
+        "Workflow YAML"
+      ],
+      "tracks": [
+        {
+          "name": "DevOps",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "ci/cd",
+        "ci cd",
+        "cicd",
+        "github actions",
+        "pipeline",
+        "tích hợp liên tục",
+        "triển khai liên tục",
+        "tự động triển khai",
+        "dev ops",
+        "vận hành ứng dụng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "8645c41b-213f-4c79-87a5-b2c5f24deef3",
+    "packageCode": "OER-CODE-CLOUD-ONLINE",
+    "packageName": "Tự học · Cloud",
+    "courseId": "dd24d838-c176-4869-80fa-92cd9456ce82",
+    "courseCode": "OER-CODE-CLOUD",
+    "courseName": "Cloud cơ bản với tình huống trên Azure",
+    "goal": "So sánh IaaS, PaaS, SaaS và lập phương án tài nguyên, khả năng mở rộng, dự toán giả lập cho một ứng dụng nhỏ.",
+    "description": "Người muốn tìm hiểu điện toán đám mây mà chưa cần mở tài khoản trả phí hoặc thuê máy chủ. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Cloud",
+        "Azure",
+        "IaaS",
+        "PaaS",
+        "SaaS"
+      ],
+      "tracks": [
+        {
+          "name": "DevOps",
+          "order": 4
+        }
+      ],
+      "aliases": [
+        "cloud",
+        "điện toán đám mây",
+        "cloud computing",
+        "azure",
+        "microsoft azure",
+        "dịch vụ đám mây",
+        "hạ tầng cloud",
+        "dev ops",
+        "vận hành ứng dụng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "25798fba-9511-4408-ad82-3c19669a1f27",
+    "packageCode": "OER-DATA-CS50SQL-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "a1990245-94a7-48c4-a7ec-48b46836b6e0",
+    "courseCode": "OER-DATA-CS50SQL",
+    "courseName": "Cơ sở dữ liệu với SQL",
+    "goal": "Thiết kế bảng, truy vấn và tối ưu cơ sở dữ liệu quan hệ.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "SQL"
+      ],
+      "tracks": [
+        {
+          "name": "Data Analyst",
+          "order": 1
+        },
+        {
+          "name": "Web Developer",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "da",
+        "phân tích dữ liệu",
+        "data analysis",
+        "web",
+        "lập trình web",
+        "web dev",
+        "database",
+        "sql cơ bản",
+        "cơ sở dữ liệu",
+        "truy vấn dữ liệu",
+        "thiết kế bảng",
+        "cơ sở dữ liệu quan hệ"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 7,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 2
+  },
+  {
+    "packageId": "8e118428-ab63-4312-a085-b7c206365c75",
+    "packageCode": "OER-CODE-CSS-ONLINE",
+    "packageName": "Tự học · CSS",
+    "courseId": "4aa9c97b-aec1-4e64-a68f-63ba34d8cc1f",
+    "courseCode": "OER-CODE-CSS",
+    "courseName": "CSS thực hành bố cục responsive",
+    "goal": "Dùng CSS, Flexbox, Grid và media query để bố trí danh sách khóa học thích ứng với điện thoại và máy tính.",
+    "description": "Người có thể viết một trang HTML đơn giản và muốn tự tạo bố cục. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "CSS",
+        "Flexbox",
+        "CSS Grid",
+        "Responsive"
+      ],
+      "tracks": [
+        {
+          "name": "Frontend",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "css",
+        "css3",
+        "flexbox",
+        "css grid",
+        "responsive",
+        "bố cục web",
+        "giao diện responsive"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "50267b11-8e0c-45aa-90e5-ac263639e5e0",
+    "packageCode": "OER-MATH-LINEAR-ALGEBRA-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "4db4cec0-afd3-4c2e-b41f-c817ea3300d1",
+    "courseCode": "OER-MATH-LINEAR-ALGEBRA",
+    "courseName": "Đại số tuyến tính",
+    "goal": "Làm việc với ma trận, không gian vector, trị riêng và phân rã ma trận.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Ma trận",
+        "Không gian vector",
+        "Trị riêng",
+        "Phân rã ma trận"
+      ],
+      "tracks": [
+        {
+          "name": "AI Engineer",
+          "order": 2
+        },
+        {
+          "name": "Toán cho AI",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "ai",
+        "trí tuệ nhân tạo",
+        "machine learning",
+        "toán",
+        "math",
+        "linear algebra",
+        "đại số ma trận",
+        "vector"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 78,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "4707b260-1c1e-40c5-80e8-e5e5315d7b05",
+    "packageCode": "OER-CODE-DOCKER-ONLINE",
+    "packageName": "Tự học · Docker",
+    "courseId": "487e5244-4218-44cb-9742-dda1e10512b7",
+    "courseCode": "OER-CODE-DOCKER",
+    "courseName": "Docker thực hành đóng gói ứng dụng web",
+    "goal": "Tạo image từ Dockerfile, chạy container trên máy cá nhân, quản lý volume và mô tả dịch vụ bằng Docker Compose.",
+    "description": "Người biết dùng terminal, đã có Docker và một trang HTML mẫu trên máy. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Docker",
+        "Dockerfile",
+        "Docker Compose"
+      ],
+      "tracks": [
+        {
+          "name": "Backend",
+          "order": 4
+        },
+        {
+          "name": "Backend Java",
+          "order": 3
+        },
+        {
+          "name": "DevOps",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "docker",
+        "dockerfile",
+        "container",
+        "docker compose",
+        "đóng gói ứng dụng",
+        "container hóa",
+        "dev ops",
+        "vận hành ứng dụng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "4d1cab15-b7b0-43af-b153-3b06aa282afb",
+    "packageCode": "OER-DATA-EXCEL-ONLINE",
+    "packageName": "Tự học · Excel",
+    "courseId": "041c61a2-8934-48b9-b4ca-9cead500eddc",
+    "courseCode": "OER-DATA-EXCEL",
+    "courseName": "Excel thực hành báo cáo đơn hàng",
+    "goal": "Tổ chức bảng đơn hàng trong Excel, tính doanh thu bằng công thức, tổng hợp với SUMIF và kiểm tra PivotTable.",
+    "description": "Người mới dùng Excel hoặc cần tự làm báo cáo bán hàng. Cần Excel có chức năng bảng và PivotTable. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Excel",
+        "SUMIF",
+        "PivotTable"
+      ],
+      "tracks": [
+        {
+          "name": "Báo cáo dữ liệu",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "excel",
+        "microsoft excel",
+        "bảng tính",
+        "hàm excel",
+        "excel cơ bản",
+        "pivot table",
+        "pivottable",
+        "sumif",
+        "tin học văn phòng",
+        "báo cáo bán hàng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "52924f82-1448-4148-b71b-660116ae69c5",
+    "packageCode": "OER-MATH-CALCULUS-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "962ae590-fae7-4c5f-8012-bea3edaecf52",
+    "courseCode": "OER-MATH-CALCULUS",
+    "courseName": "Giải tích một biến",
+    "goal": "Vận dụng đạo hàm, tích phân và chuỗi số.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Đạo hàm",
+        "Tích phân",
+        "Chuỗi số"
+      ],
+      "tracks": [
+        {
+          "name": "Toán cho AI",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "toán",
+        "math",
+        "calculus",
+        "giải tích",
+        "vi tích phân"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 120,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "4deb6f2b-fa2d-4444-996a-1cfc20f6957b",
+    "packageCode": "OER-DATA-DEEP-LEARNING-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "6721dca9-4d23-44dc-8fc5-6d09c42705db",
+    "courseCode": "OER-DATA-DEEP-LEARNING",
+    "courseName": "Học sâu",
+    "goal": "Tìm hiểu kiến trúc mạng nơ-ron, huấn luyện và ứng dụng học sâu.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "advanced",
+    "learning": {
+      "skills": [
+        "Mạng nơ-ron",
+        "Huấn luyện mạng nơ-ron"
+      ],
+      "tracks": [
+        {
+          "name": "AI Engineer",
+          "order": 4
+        }
+      ],
+      "aliases": [
+        "ai",
+        "trí tuệ nhân tạo",
+        "machine learning",
+        "deep learning",
+        "neural networks",
+        "mạng nơ ron",
+        "mạng neuron"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 24,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "ff04131f-9d28-49f2-b3de-6c5ffba968b8",
+    "packageCode": "OER-CODE-HTML-ONLINE",
+    "packageName": "Tự học · HTML",
+    "courseId": "54f179b7-4fb2-484a-9c68-3c29e97c4999",
+    "courseCode": "OER-CODE-HTML",
+    "courseName": "HTML từ cấu trúc trang đến biểu mẫu",
+    "goal": "Dựng trang giới thiệu câu lạc bộ bằng HTML có cấu trúc rõ ràng, liên kết nội bộ và biểu mẫu sử dụng được bằng bàn phím.",
+    "description": "Người mới học làm website, cần trình duyệt và trình soạn thảo văn bản. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "HTML",
+        "HTML ngữ nghĩa",
+        "Biểu mẫu"
+      ],
+      "tracks": [
+        {
+          "name": "Frontend",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "html",
+        "html5",
+        "cấu trúc trang web",
+        "biểu mẫu html",
+        "làm trang web"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "260dde29-11ca-4800-b6d2-77ff046cf309",
+    "packageCode": "OER-CODE-JS-ONLINE",
+    "packageName": "Tự học · JavaScript",
+    "courseId": "6c759fd2-c11f-45d1-b474-d1d3493c9664",
+    "courseCode": "OER-CODE-JS",
+    "courseName": "JavaScript cơ bản qua ứng dụng danh sách việc",
+    "goal": "Dùng biến, mảng, hàm và sự kiện JavaScript để xây danh sách công việc có lọc trạng thái trên trình duyệt.",
+    "description": "Người biết HTML cơ bản và muốn thêm hành vi cho giao diện hoặc học JavaScript trước khi lập trình máy chủ. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "JavaScript",
+        "DOM",
+        "Xử lý sự kiện"
+      ],
+      "tracks": [
+        {
+          "name": "Frontend",
+          "order": 3
+        },
+        {
+          "name": "Backend",
+          "order": 1
+        },
+        {
+          "name": "Fullstack",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "js",
+        "javascript",
+        "java script",
+        "javascript căn bản",
+        "lập trình js",
+        "dom",
+        "es6"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "ad10ee70-5196-45f3-a499-cc7ab1d51015",
+    "packageCode": "OER-CODE-SPRING-ONLINE",
+    "packageName": "Tự học · Spring Boot",
+    "courseId": "8cfefa53-a7f6-4272-b89c-981690efbe41",
+    "courseCode": "OER-CODE-SPRING",
+    "courseName": "Java Spring Boot cho dịch vụ quản lý sách",
+    "goal": "Xây dịch vụ Java bằng Spring Boot, ánh xạ yêu cầu, kiểm tra dữ liệu, lưu bằng JPA và kiểm thử tầng web.",
+    "description": "Người biết Java cơ bản, có JDK phù hợp với dự án và biết dùng Maven. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Spring Boot",
+        "Java",
+        "Spring MVC",
+        "JPA"
+      ],
+      "tracks": [
+        {
+          "name": "Backend Java",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "spring",
+        "java",
+        "springboot",
+        "spring boot",
+        "java spring",
+        "java spring boot",
+        "backend java",
+        "spring mvc",
+        "lập trình java"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "da51c41b-86a1-4f86-8c10-60124ceceefa",
+    "packageCode": "OER-BIZ-CS50BUSINESS-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "48d304bd-643e-4db5-b4fa-9202ab62242c",
+    "courseCode": "OER-BIZ-CS50BUSINESS",
+    "courseName": "Khoa học máy tính cho người làm kinh doanh",
+    "goal": "Nắm các khái niệm công nghệ để trao đổi và ra quyết định trong doanh nghiệp.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Ra quyết định trong doanh nghiệp"
+      ],
+      "tracks": [
+        {
+          "name": "Kinh doanh và công nghệ",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "kinh doanh",
+        "công nghệ cho kinh doanh",
+        "công nghệ trong doanh nghiệp"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 9,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "c6fe8714-cc81-46ec-b25e-295bf90e7628",
+    "packageCode": "OER-BIZ-STARTUP-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "f84db1f4-883e-4d1c-ac65-528592fb4c2f",
+    "courseCode": "OER-BIZ-STARTUP",
+    "courseName": "Khởi nghiệp thực hành",
+    "goal": "Xác định khách hàng, chọn mô hình kinh doanh và lập dự báo tài chính.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Mô hình kinh doanh",
+        "Dự báo tài chính"
+      ],
+      "tracks": [
+        {
+          "name": "Kinh doanh và công nghệ",
+          "order": 4
+        }
+      ],
+      "aliases": [
+        "kinh doanh",
+        "startup",
+        "khởi nghiệp",
+        "start up"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 12,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "9b0ed0e4-f5c8-47a8-b188-6aa85de34ad5",
+    "packageCode": "OER-BIZ-MICROECONOMICS-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "6c22298b-d432-4873-b41b-db9034f06dd6",
+    "courseCode": "OER-BIZ-MICROECONOMICS",
+    "courseName": "Kinh tế vi mô",
+    "goal": "Phân tích cung cầu, hành vi người tiêu dùng và cấu trúc thị trường.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Phân tích cung cầu",
+        "Hành vi người tiêu dùng"
+      ],
+      "tracks": [
+        {
+          "name": "Kinh doanh và công nghệ",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "kinh doanh",
+        "microeconomics",
+        "kinh tế học vi mô",
+        "cung cầu"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 26,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "d8f9b360-408b-4f4a-a835-9347f376f6b4",
+    "packageCode": "OER-CODE-CS50P-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "37b1245f-0a03-4f84-9926-988412f24e0c",
+    "courseCode": "OER-CODE-CS50P",
+    "courseName": "Lập trình Python",
+    "goal": "Viết chương trình Python với hàm, kiểm thử, tệp dữ liệu và lớp.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Python"
+      ],
+      "tracks": [
+        {
+          "name": "AI Engineer",
+          "order": 1
+        },
+        {
+          "name": "Data Science",
+          "order": 1
+        },
+        {
+          "name": "Web Developer",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "ai",
+        "trí tuệ nhân tạo",
+        "machine learning",
+        "khoa học dữ liệu",
+        "web",
+        "lập trình web",
+        "web dev",
+        "py",
+        "pyhton",
+        "phyton",
+        "python cơ bản",
+        "lập trình bằng python",
+        "cs50p",
+        "python programming",
+        "lập trình với python"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 10,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "c982bc11-8f05-4c95-8052-f9184291ad9a",
+    "packageCode": "OER-DATA-CS50R-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "214c0b4d-5a03-4b6d-8787-64390da7eccb",
+    "courseCode": "OER-DATA-CS50R",
+    "courseName": "Lập trình và phân tích dữ liệu với R",
+    "goal": "Xử lý, biến đổi và trực quan hóa dữ liệu bằng R.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "R",
+        "Trực quan hóa dữ liệu"
+      ],
+      "tracks": [
+        {
+          "name": "Data Analyst",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "da",
+        "phân tích dữ liệu",
+        "data analysis",
+        "data visualization",
+        "r programming",
+        "xử lý dữ liệu",
+        "phân tích số liệu"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 7,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "c36d9cd9-7343-439f-9734-461f8fe9b520",
+    "packageCode": "OER-CODE-CS50WEB-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "e0c2932a-b64b-4a9f-a534-195649ec37ae",
+    "courseCode": "OER-CODE-CS50WEB",
+    "courseName": "Lập trình web với Python và JavaScript",
+    "goal": "Xây dựng ứng dụng web với Django, JavaScript, SQL và kiểm thử.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Django",
+        "JavaScript"
+      ],
+      "tracks": [
+        {
+          "name": "Web Developer",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "web",
+        "lập trình web",
+        "web dev",
+        "web development",
+        "làm website",
+        "xây dựng trang mạng",
+        "trang mạng",
+        "thiết kế ứng dụng web",
+        "js"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 9,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "0468f159-8347-496e-b31f-3ba8253d17bb",
+    "packageCode": "OER-CODE-LINUX-ONLINE",
+    "packageName": "Tự học · Linux",
+    "courseId": "d83e2f02-0e43-46ab-bfe8-200400140709",
+    "courseCode": "OER-CODE-LINUX",
+    "courseName": "Linux cơ bản cho người vận hành ứng dụng",
+    "goal": "Di chuyển giữa các thư mục Linux, đọc tệp nhật ký giả lập, lọc dòng và tạo báo cáo bằng Bash.",
+    "description": "Người mới dùng terminal trên Linux hoặc WSL. Mọi bài tập chạy trong thư mục cá nhân riêng. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Linux",
+        "Bash",
+        "Xử lý văn bản"
+      ],
+      "tracks": [
+        {
+          "name": "DevOps",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "linux",
+        "ubuntu",
+        "bash",
+        "shell",
+        "terminal",
+        "dòng lệnh",
+        "linux cơ bản",
+        "quản trị linux",
+        "dev ops",
+        "vận hành ứng dụng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "eb2df43f-27d4-4de6-90ae-9c7cb4f16138",
+    "packageCode": "OER-BIZ-FINANCE-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "03af1fb8-dd34-4724-b87f-ae2832945bae",
+    "courseCode": "OER-BIZ-FINANCE",
+    "courseName": "Lý thuyết tài chính",
+    "goal": "Phân tích dòng tiền, định giá và quản lý rủi ro đầu tư.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "advanced",
+    "learning": {
+      "skills": [
+        "Phân tích dòng tiền",
+        "Định giá",
+        "Quản lý rủi ro đầu tư"
+      ],
+      "tracks": [
+        {
+          "name": "Kinh doanh và công nghệ",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "kinh doanh",
+        "finance",
+        "tài chính",
+        "dòng tiền",
+        "tài chính doanh nghiệp"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 20,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "525b86c0-1f12-498c-ad76-3be398f35e2d",
+    "packageCode": "OER-DATA-CS50AI-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "6d9ee68f-653b-4ced-bfdf-d8a6fd2a63c7",
+    "courseCode": "OER-DATA-CS50AI",
+    "courseName": "Nhập môn AI với Python",
+    "goal": "Ứng dụng tìm kiếm, xác suất, tối ưu và học máy với Python.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Tìm kiếm",
+        "Học máy"
+      ],
+      "tracks": [
+        {
+          "name": "AI Engineer",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "ai",
+        "trí tuệ nhân tạo",
+        "machine learning",
+        "artificial intelligence",
+        "ai với python",
+        "cs50ai",
+        "máy học"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 7,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "0d0919e4-9e0d-4d84-963f-991edf582def",
+    "packageCode": "OER-CODE-CS50CYBER-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "8cb2eb17-14c2-46cc-9cfe-a99083e2c486",
+    "courseCode": "OER-CODE-CS50CYBER",
+    "courseName": "Nhập môn an ninh mạng",
+    "goal": "Hiểu cách bảo vệ tài khoản, dữ liệu và hệ thống.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Bảo vệ tài khoản",
+        "Bảo vệ dữ liệu"
+      ],
+      "tracks": [
+        {
+          "name": "An ninh mạng",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "cybersecurity",
+        "bảo mật",
+        "cyber security",
+        "an toàn thông tin",
+        "bảo mật tài khoản",
+        "an toàn mạng"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "c97126e4-95e9-4fa7-8f33-9f8292affcf2",
+    "packageCode": "OER-CODE-CS50X-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "a8713452-b2e3-469f-ae91-3c42ab5dfa58",
+    "courseCode": "OER-CODE-CS50X",
+    "courseName": "Nhập môn khoa học máy tính",
+    "goal": "Học tư duy thuật toán và những bước đầu với C, Python, SQL và web.",
+    "description": "Video và tài liệu tiếng Anh từ Harvard CS50.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "Tư duy thuật toán"
+      ],
+      "tracks": [
+        {
+          "name": "Computer Science",
+          "order": 1
+        }
+      ],
+      "aliases": [
+        "it",
+        "khoa học máy tính",
+        "lập trình",
+        "cs50",
+        "cs50x",
+        "computer science basics",
+        "nhập môn máy tính"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 11,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "6a9756c1-dbc8-470f-bb4d-4f2050a012d1",
+    "packageCode": "OER-CODE-ALGORITHMS-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "53a314d4-83a7-4f5b-8877-1c8d466edf0e",
+    "courseCode": "OER-CODE-ALGORITHMS",
+    "courseName": "Nhập môn thuật toán",
+    "goal": "Vận dụng cấu trúc dữ liệu, sắp xếp, đồ thị và quy hoạch động.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Cấu trúc dữ liệu",
+        "Sắp xếp",
+        "Đồ thị",
+        "Quy hoạch động"
+      ],
+      "tracks": [
+        {
+          "name": "Computer Science",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "it",
+        "khoa học máy tính",
+        "lập trình",
+        "algorithms",
+        "dsa",
+        "thuật toán cơ bản"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 32,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "14c346bd-2d07-4692-98cd-5be0691b033c",
+    "packageCode": "OER-CODE-NODE-ONLINE",
+    "packageName": "Tự học · Node.js",
+    "courseId": "ad9874c6-bda0-47ad-93f1-a288abda3582",
+    "courseCode": "OER-CODE-NODE",
+    "courseName": "Node.js thực hành với máy chủ HTTP",
+    "goal": "Viết máy chủ Node.js đọc dữ liệu JSON, xử lý bất đồng bộ, trả kết quả theo đường dẫn và chạy kiểm thử tự động.",
+    "description": "Người biết hàm và mảng JavaScript, có thể chạy Node.js trên máy cá nhân. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Node.js",
+        "Bất đồng bộ",
+        "HTTP server"
+      ],
+      "tracks": [
+        {
+          "name": "Backend",
+          "order": 2
+        },
+        {
+          "name": "Fullstack",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "node",
+        "nodejs",
+        "node js",
+        "node.js",
+        "backend javascript",
+        "lập trình node",
+        "máy chủ javascript"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "f9c77f18-26e7-4c7e-ad36-003ce9df8889",
+    "packageCode": "OER-DATA-PANDAS-ONLINE",
+    "packageName": "Tự học · pandas",
+    "courseId": "e6f730ec-888c-4cce-9fdc-a7ced3597bdf",
+    "courseCode": "OER-DATA-PANDAS",
+    "courseName": "Phân tích dữ liệu bằng pandas trong Python",
+    "goal": "Đọc CSV vào DataFrame, chọn dòng, tạo cột, tổng hợp và ghép bảng bằng pandas để kiểm tra báo cáo bán hàng.",
+    "description": "Người đã biết Python cơ bản và có môi trường Python cài pandas. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "pandas",
+        "DataFrame",
+        "groupby",
+        "Ghép bảng"
+      ],
+      "tracks": [
+        {
+          "name": "Báo cáo dữ liệu",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "pandas",
+        "python pandas",
+        "pandas python",
+        "dataframe",
+        "thư viện pandas",
+        "phân tích dữ liệu bằng python",
+        "phân tích csv",
+        "báo cáo bán hàng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "420dfb9d-a931-44f3-956b-8cb664235874",
+    "packageCode": "OER-DATA-POWERBI-ONLINE",
+    "packageName": "Tự học · Power BI",
+    "courseId": "ca275579-806e-4072-9c23-931308201a60",
+    "courseCode": "OER-DATA-POWERBI",
+    "courseName": "Power BI từ bảng thô đến báo cáo tương tác",
+    "goal": "Làm sạch bảng bán hàng với Power Query, viết thước đo DAX và dựng báo cáo Power BI có bộ lọc kiểm chứng được.",
+    "description": "Người đã quen dữ liệu dạng bảng và có Power BI Desktop trên Windows. Bài thực hành lưu cục bộ. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Power BI",
+        "Power Query",
+        "DAX",
+        "Trực quan hóa"
+      ],
+      "tracks": [
+        {
+          "name": "Báo cáo dữ liệu",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "power bi",
+        "powerbi",
+        "microsoft power bi",
+        "pbi",
+        "power query",
+        "dax",
+        "báo cáo tương tác",
+        "dashboard power bi",
+        "báo cáo bán hàng"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "c44fee10-47ce-4f19-9f6c-9034f61b95d9",
+    "packageCode": "OER-CODE-REACT-ONLINE",
+    "packageName": "Tự học · React",
+    "courseId": "0726fe33-625c-487b-bfc8-93ee5f56ef77",
+    "courseCode": "OER-CODE-REACT",
+    "courseName": "React thực hành xây giao diện tìm kiếm",
+    "goal": "Tách giao diện thành component React, truyền props và đồng bộ trạng thái cho bộ lọc danh sách sản phẩm.",
+    "description": "Người đã biết hàm, đối tượng và các phương thức xử lý mảng JavaScript. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "React",
+        "JSX",
+        "Props",
+        "State"
+      ],
+      "tracks": [
+        {
+          "name": "Frontend",
+          "order": 4
+        },
+        {
+          "name": "Fullstack",
+          "order": 2
+        }
+      ],
+      "aliases": [
+        "react",
+        "reactjs",
+        "react.js",
+        "react js",
+        "component react",
+        "hooks",
+        "useState"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "4ab1ed07-31c6-46c6-bdb6-71ba0600ae0f",
+    "packageCode": "OER-CODE-REST-ONLINE",
+    "packageName": "Tự học · REST API",
+    "courseId": "64e85cf7-42c4-426f-b448-c1b858744746",
+    "courseCode": "OER-CODE-REST",
+    "courseName": "Thiết kế REST API cho ứng dụng quản lý công việc",
+    "goal": "Thiết kế tài nguyên, chọn phương thức HTTP, mô tả lỗi và kiểm tra hợp đồng API cho danh sách công việc.",
+    "description": "Người đã hiểu JSON và muốn thiết kế giao tiếp giữa ứng dụng web với máy chủ. Khóa tự học gồm 5 bài thực hành tiếng Việt với tiêu chí tự kiểm tra và liên kết đọc thêm bằng tiếng Anh. Tài liệu tham khảo gốc được truy cập miễn phí.",
+    "level": "beginner",
+    "learning": {
+      "skills": [
+        "REST API",
+        "HTTP",
+        "JSON"
+      ],
+      "tracks": [
+        {
+          "name": "Backend",
+          "order": 3
+        },
+        {
+          "name": "Backend Java",
+          "order": 2
+        },
+        {
+          "name": "Fullstack",
+          "order": 4
+        }
+      ],
+      "aliases": [
+        "rest",
+        "restful",
+        "restful api",
+        "api",
+        "api design",
+        "thiết kế api",
+        "viết api",
+        "xây dựng api",
+        "http api",
+        "lập trình api"
+      ],
+      "language": "Tiếng Việt"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 5,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "e28fdb23-9ac9-47ca-8d66-d9ccfd1a2989",
+    "packageCode": "OER-CODE-ALGORITHMS-ADV-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "08b24f90-d1b2-4ae8-8ff5-c9a5716f3a0e",
+    "courseCode": "OER-CODE-ALGORITHMS-ADV",
+    "courseName": "Thiết kế và phân tích thuật toán",
+    "goal": "Phân tích độ phức tạp và thiết kế thuật toán cho bài toán nâng cao.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "advanced",
+    "learning": {
+      "skills": [
+        "Phân tích độ phức tạp",
+        "Thiết kế thuật toán"
+      ],
+      "tracks": [
+        {
+          "name": "Computer Science",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "it",
+        "khoa học máy tính",
+        "lập trình",
+        "thuật toán nâng cao",
+        "algorithm design"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 34,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "b73e15f4-eab6-4f7e-b1db-bf1abd6a4c74",
+    "packageCode": "OER-DATA-STATISTICS-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "68763f6b-7ea4-4a4a-8990-f46cc3cd204c",
+    "courseCode": "OER-DATA-STATISTICS",
+    "courseName": "Thống kê ứng dụng",
+    "goal": "Ước lượng, kiểm định giả thuyết và xây dựng mô hình hồi quy.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Ước lượng",
+        "Kiểm định giả thuyết",
+        "Hồi quy"
+      ],
+      "tracks": [
+        {
+          "name": "Data Analyst",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "da",
+        "phân tích dữ liệu",
+        "data analysis",
+        "statistics",
+        "thống kê",
+        "regression",
+        "mô hình hồi quy",
+        "dự đoán bằng dữ liệu",
+        "kỹ thuật dự đoán bằng dữ liệu"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 22,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "f43ef69e-c4d7-427c-beb5-f5d09b678eb6",
+    "packageCode": "OER-DATA-COMPUTATIONAL-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "792e070b-f073-4a7f-855a-90a030e95452",
+    "courseCode": "OER-DATA-COMPUTATIONAL",
+    "courseName": "Tư duy tính toán và khoa học dữ liệu",
+    "goal": "Mô hình hóa dữ liệu và giải quyết bài toán thực tế với Python.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Mô hình hóa dữ liệu",
+        "Tư duy tính toán"
+      ],
+      "tracks": [
+        {
+          "name": "Data Science",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "khoa học dữ liệu",
+        "computational thinking",
+        "mô hình dữ liệu với python"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 15,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "4ded3337-271e-4136-937d-50760bdd7d37",
+    "packageCode": "OER-MATH-PROBABILITY-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "531bce83-5bb1-49f2-8a7f-7e7c5d0ac3c7",
+    "courseCode": "OER-MATH-PROBABILITY",
+    "courseName": "Xác suất ứng dụng",
+    "goal": "Mô hình hóa biến ngẫu nhiên và suy luận từ dữ liệu có bất định.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Biến ngẫu nhiên",
+        "Suy luận xác suất"
+      ],
+      "tracks": [
+        {
+          "name": "Data Science",
+          "order": 2
+        },
+        {
+          "name": "Toán cho AI",
+          "order": 3
+        }
+      ],
+      "aliases": [
+        "khoa học dữ liệu",
+        "toán",
+        "math",
+        "probability",
+        "xác suất"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 76,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  },
+  {
+    "packageId": "b3fc2dca-64d1-4ecb-a7d1-9bb694bfbcb6",
+    "packageCode": "OER-BIZ-VENTURES-ONLINE",
+    "packageName": "Gói tự học online",
+    "courseId": "ef30c238-8812-4c07-a450-a0954475537f",
+    "courseCode": "OER-BIZ-VENTURES",
+    "courseName": "Xây dựng doanh nghiệp mới",
+    "goal": "Phát triển ý tưởng, phân khúc khách hàng và lập kế hoạch kinh doanh.",
+    "description": "Video và tài liệu tiếng Anh từ MIT OpenCourseWare.",
+    "level": "intermediate",
+    "learning": {
+      "skills": [
+        "Phân khúc khách hàng",
+        "Lập kế hoạch kinh doanh"
+      ],
+      "tracks": [
+        {
+          "name": "Kinh doanh và công nghệ",
+          "order": 5
+        }
+      ],
+      "aliases": [
+        "kinh doanh",
+        "business plan",
+        "kế hoạch kinh doanh",
+        "mở doanh nghiệp"
+      ],
+      "language": "Tiếng Anh"
+    },
+    "deliveryModes": [
+      "online"
+    ],
+    "branchIds": [],
+    "priceVnd": 2000,
+    "sessionCount": 12,
+    "selfStudy": true,
+    "sellable": true,
+    "ratingAverage": 5,
+    "ratingCount": 0
+  }
+]
