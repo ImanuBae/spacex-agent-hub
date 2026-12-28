@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { z } from "zod";
 import {
   compileKnowledgeTracingRaschV2,
   compileSyntheticDurationSecondsArtifact,
@@ -17,6 +18,9 @@ export type LiveCatalogModels = {
   m3bTracker: ModelRuntimeTracker;
   m4Tracker: ModelRuntimeTracker;
   m2Score?: ReturnType<typeof compileKnowledgeTracingRaschV2>;
+  // Deliberately not installed by loadLiveCatalogModels. A real owner-issued
+  // render/grade proof and independently reviewed model question map are required.
+  m2HistoryAuthority?: M2HistoryAuthority;
   m3aScore?: ReturnType<typeof compileSyntheticDurationSecondsArtifact>;
   m3bScore?: ReturnType<typeof compileSyntheticPaceScorer>;
   m4Ranker?: OfferRanker;
@@ -158,33 +162,92 @@ export async function checkCrmMlConsent(
   }
 }
 
+// No legacy quiz row can supply a run scope. The authority is server-only;
+// absent a verified issuer and artifact-specific mapping, return no evidence.
+const M2Run = z.strictObject({
+  accountId: z.uuid(), courseId: z.uuid(), personId: z.uuid(),
+  enrollmentId: z.uuid(), classId: z.uuid(), branchId: z.uuid(),
+  edition: z.int().positive(), curriculum: z.int().nonnegative(),
+});
+export type M2RunScope = z.infer<typeof M2Run>;
+export type M2ScopeRequest = Omit<M2RunScope, "edition">;
+const M2Quiz = z.object({
+  quizId: z.literal("python-practice"), version: z.int().positive(),
+  renderRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  attempt: z.uuid(),
+  questions: z.array(z.strictObject({ id: z.string().min(1).max(60),
+    skill: z.string().min(1).max(80), correct: z.boolean() })).min(1).max(100),
+  m2Evidence: z.strictObject({ scope: M2Run, receipt: z.string().min(1).max(2048) }),
+});
+export type M2QuizProof = z.infer<typeof M2Quiz>;
+export type M2HistoryAuthority = {
+  resolve(request: M2ScopeRequest): Promise<M2RunScope | undefined>;
+  // Must verify immutable server-issued proof including the whole grade and the
+  // scope, and resolve every exact quiz/version/question/skill to artifact item.
+  verify(grade: M2QuizProof): Promise<readonly number[] | undefined>;
+  targetIndex(skill: string): number | undefined;
+};
+
+const knownM2Skills = new Set(["python.list.index", "python.condition", "python.csv"]);
+export const isKnownM2Skill = (skill: string) => knownM2Skills.has(skill);
+const exactScope = (a: M2RunScope, b: M2RunScope) =>
+  a.accountId === b.accountId && a.courseId === b.courseId &&
+  a.personId === b.personId && a.enrollmentId === b.enrollmentId &&
+  a.classId === b.classId && a.branchId === b.branchId &&
+  a.edition === b.edition && a.curriculum === b.curriculum;
+const sameRequest = (grant: M2RunScope, request: M2ScopeRequest) =>
+  exactScope(grant, { ...request, edition: grant.edition });
+const instant = (value: Date | string) => value instanceof Date ? value.getTime() : Date.parse(value);
+const MAX_OBSERVATIONS = 64;
+
 export async function loadLearnerQuizHistoryForM2(
-  pool: Pool,
-  accountId: string,
-  courseId: string,
-): Promise<{ skill: string; correct: boolean; at: string }[]> {
-  const { rows } = await pool.query<{ payload: { questions?: { skill?: string; correct?: boolean }[] }; received_at: Date }>(`
+  pool: Pick<Pool, "query">,
+  request: M2ScopeRequest,
+  authority?: M2HistoryAuthority,
+): Promise<{ skill: string; correct: boolean; at: string; questionIndex: number }[]> {
+  if (!authority) return [];
+  const resolved = M2Run.safeParse(await authority.resolve(request));
+  if (!resolved.success || !sameRequest(resolved.data, request)) return [];
+  const scope = resolved.data;
+  const { rows } = await pool.query<{ payload: unknown; received_at: Date }>(`
     SELECT payload, received_at
     FROM study_events
     WHERE account_id = $1 AND course_id = $2 AND kind = 'quiz'
-    ORDER BY received_at ASC, seq ASC
-    LIMIT 64
-  `, [accountId, courseId]);
-  const events: { skill: string; correct: boolean; at: string }[] = [];
-  for (const row of rows) {
-    const baseMs = row.received_at instanceof Date ? row.received_at.getTime() : Date.parse(String(row.received_at));
-    if (!Number.isFinite(baseMs)) continue;
-    const questions = Array.isArray(row.payload?.questions) ? row.payload.questions : [];
-    questions.forEach((q, idx) => {
-      if (typeof q?.skill === "string" && q.skill.trim() && typeof q.correct === "boolean") {
-        // Offset duplicate timestamps inside one quiz attempt by 1ms to keep strict ordering.
-        events.push({
-          skill: q.skill.trim(),
-          correct: q.correct,
-          at: new Date(baseMs + idx).toISOString(),
-        });
-      }
-    });
+      AND payload->'m2Evidence'->'scope' = $3::jsonb
+      AND NOT EXISTS (SELECT 1 FROM study_erased_accounts WHERE account_id = $1)
+    ORDER BY received_at DESC, seq DESC
+    LIMIT 65
+  `, [scope.accountId, scope.courseId, JSON.stringify(scope)]);
+  if (rows.length > MAX_OBSERVATIONS) {
+    // The sentinel proves the oldest retained timestamp is complete. Drop any
+    // timestamp tied to the omitted row (including DB microseconds rounded by pg).
+    const cutoff = instant(rows[MAX_OBSERVATIONS].received_at);
+    rows.splice(MAX_OBSERVATIONS);
+    while (rows.length && instant(rows.at(-1)!.received_at) === cutoff) rows.pop();
   }
-  return events.slice(-64);
+  const groups = new Map<number, { skill: string; correct: boolean; at: string; questionIndex: number }[]>();
+  for (const row of rows) {
+    const time = instant(row.received_at);
+    if (!Number.isFinite(time) || time >= Date.now()) continue;
+    const parsed = M2Quiz.safeParse(row.payload);
+    if (!parsed.success || !exactScope(parsed.data.m2Evidence.scope, scope)) continue;
+    const grade = parsed.data;
+    if (new Set(grade.questions.map(q => q.id)).size !== grade.questions.length ||
+        grade.questions.some(q => !isKnownM2Skill(q.skill))) continue;
+    const indices = await authority.verify(grade);
+    if (!indices || indices.length !== grade.questions.length ||
+        Array.from(indices).some(index => !Number.isInteger(index) || index < 0 || index > 3)) continue;
+    const group = groups.get(time) ?? [];
+    group.push(...grade.questions.map((q, i) => ({ skill: q.skill, correct: q.correct,
+      at: new Date(time).toISOString(), questionIndex: indices[i] })));
+    groups.set(time, group);
+  }
+  const events: { skill: string; correct: boolean; at: string; questionIndex: number }[] = [];
+  // Whole timestamp/submission batches, newest first until the observation
+  // budget is exhausted. Never split a batch or invent +1 ms ordering.
+  for (const [, group] of groups) {
+    if (events.length + group.length > MAX_OBSERVATIONS) break;
+    events.unshift(...group);
+  }
+  return events;
 }

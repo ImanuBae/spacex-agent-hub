@@ -66,4 +66,21 @@ describe("compileKnowledgeTracingRaschV2", () => {
     expect(out.mastery).toBeLessThanOrEqual(0.99);
     expect(out.observations).toBe(3);
   });
+
+  it("rejects unmapped skills and keeps simultaneous sibling observations at one time", () => {
+    const skills = ["python.list.index", "python.condition", "python.csv"];
+    const item_order = skills.flatMap(skill => [1, 2, 3, 4].map(i => "synthetic-" + skill + "-" + i));
+    const score = compileKnowledgeTracingRaschV2({
+      dataset:"synthetic", enable:false, schema:"m2-rasch-dev-exploration-v2",item_order,
+      other_weight:.25,ridge:1,prior:{gap:0,items:item_order.map(()=>0),progression:.15},
+    });
+    const at="2026-12-25T12:00:00.000Z", prior="2026-12-24T10:00:00.000Z";
+    const valid={skill:"python.condition",correct:true,at:prior,questionIndex:0};
+    expect(()=>score({targetSkill:"security.data",at,history:[valid]})).toThrow("Unmapped M2 skill");
+    expect(()=>score({targetSkill:"python.condition",at,history:[{...valid,skill:"unknown-condition"}]})).toThrow("Unmapped M2 skill");
+    const equal=[valid,{...valid,correct:false,questionIndex:1}];
+    const result=score({targetSkill:"python.condition",at,history:equal});
+    expect(result.observations).toBe(2);
+    expect(score({targetSkill:"python.condition",at,history:[...equal].reverse()})).toEqual(result);
+  });
 });
