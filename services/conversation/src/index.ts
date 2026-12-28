@@ -33,7 +33,7 @@ if (zalo && zaloPersonalPath) throw new Error("Configure either Zalo OA (ZALO_OA
 const zaloPersonal = zaloPersonalPath ? await connectZaloPersonal(zaloPersonalPath) : undefined;
 const m1Tracker = createModelRuntimeTracker("nlu", process.env.ML_MODE_NLU ?? (process.env.WEB_CHAT_PUBLIC_NLU_BETA === "true" ? "on" : "off"));
 const liveNlu = webCatalogReplies ? await createLiveAdvisorNlu(process.env, m1Tracker) : undefined;
-const publicNluBeta = webCatalogReplies && !liveNlu
+const publicNluBeta = webCatalogReplies && !liveNlu && !process.env.ML_MODE_NLU
   ? await createPinnedPublicCatalogNluBeta(process.env.WEB_CHAT_PUBLIC_NLU_BETA === "true", process.env.WEB_CHAT_PUBLIC_NLU_ARTIFACT_DIR, m1Tracker)
   : undefined;
 const server = createConversationApp(pool, authConfig(), {

@@ -45,7 +45,12 @@ function scoreGoal(stage: Pick<AdvisorNlu, "mode" | "predict" | "allowProduction
     const elapsed = performance.now() - start;
     if (!result) { tracker?.recordFallback("EMPTY_PREDICTION", elapsed); return; }
     if (elapsed >= 80) { tracker?.recordFallback("TIMEOUT_80MS", elapsed); return; }
-    if (stage.mode !== "on") { tracker?.recordFallback("SHADOW_ONLY", elapsed); return; }
+    if (stage.mode === "shadow") {
+      // Compare intent only. Never return even a high-confidence shadow goal.
+      tracker?.recordShadow(elapsed, result.intent !== intent);
+      return;
+    }
+    if (stage.mode !== "on") return;
     if (result.handoffGuard !== "none") { tracker?.recordFallback("HANDOFF_GUARD", elapsed); return; }
     if (!Number.isFinite(result.rawIntentConfidence) || result.rawIntentConfidence < 0.95 || result.rawIntentConfidence > 1) {
       tracker?.recordFallback("LOW_CONFIDENCE", elapsed);

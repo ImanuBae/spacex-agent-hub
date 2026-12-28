@@ -64,8 +64,10 @@ const featureOrders = {
   huber:["video_seconds","video_available","text_words","attachments","difficulty","skill_count","past_active_seconds","past_available"],
   lambdarank:["exact_title","lexical_score","title_hits","price_vnd","has_budget","price_fraction","available","full","direct_branch","single_mode"],
 } as const;
-export function compileSyntheticScalarTreeArtifact(input:unknown, objective:"huber"|"lambdarank") {
-  const artifact=object(input), expected=featureOrders[objective];
+export function compileSyntheticScalarTreeArtifact(input:unknown, objective:"huber"|"lambdarank", catalogOverlap = false) {
+  const artifact=object(input);
+  const expected=objective==="lambdarank" && catalogOverlap
+    ? [...featureOrders.lambdarank,"skill_jaccard","alias_jaccard","metadata_coverage"] : featureOrders[objective];
   if(artifact.dataset!=="synthetic" || (objective==="huber" && artifact.schema!=="m3a-offline-duration-v1"))
     throw new Error("Not an eligible synthetic artifact");
   const names=objective==="huber"?artifact.feature_order:artifact.feature_schema;

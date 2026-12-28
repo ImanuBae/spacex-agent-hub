@@ -20,7 +20,7 @@ export type RankerCandidate = {
     sessionCount?: number;
     sellable: boolean;
     deliveryModes: string[];
-    learning?: { prerequisites?: string[]; requires?: string[] } | null;
+    learning?: { prerequisites?: string[]; requires?: string[]; skills?: string[]; aliases?: string[] } | null;
 };
 
 export type RankingFields = {
@@ -47,8 +47,11 @@ export type OfferRanker = {
     dataset: "synthetic" | "live";
     mode: "off" | "shadow" | "on";
     allowProduction?: boolean;
+    catalogOverlap?: boolean;
+    originalOrder?: readonly string[];
     tracker?: {
         recordApplied: (latencyMs: number) => void;
+        recordShadow?: (latencyMs: number, changed: boolean) => void;
         recordFallback: (reason: string, latencyMs?: number) => void;
         recordError: (reason: string, latencyMs?: number) => void;
         recordIneligible: (reason: string) => void;
@@ -95,6 +98,25 @@ export function validateSlateForRanking<T extends RankerCandidate>(
     return true;
 }
 
+function words(text: string) {
+    return new Set(text.normalize("NFD").toLowerCase().replaceAll("đ", "d").replace(/\p{M}/gu, "").match(/[a-z0-9]+/g) ?? []);
+}
+
+export function catalogOverlapFeatures(query: ReadonlySet<string>, learning: RankerCandidate["learning"]) {
+    const matched = new Set<string>();
+    const best = (labels: string[] = []) => {
+        let score = 0;
+        for (const label of labels) {
+            const terms = words(label);
+            let common = 0;
+            for (const word of terms) if (query.has(word)) { common++; matched.add(word); }
+            if (common) score = Math.max(score, common / (terms.size + query.size - common));
+        }
+        return score;
+    };
+    return [best(learning?.skills), best(learning?.aliases), matched.size / Math.max(1, query.size)];
+}
+
 export function rerank<T extends RankerCandidate>(
     offers: T[], fields: RankingFields[], input: PublicOfferSearch, ranker: OfferRanker,
 ): T[] {
@@ -120,7 +142,8 @@ export function rerank<T extends RankerCandidate>(
         }
         // SQL priority rows have already been validated. Leave that prefix untouched.
         const maxMs = ranker.allowProduction ? 15 : 5;
-        const tail: { offer: T; score: number }[] = [];
+        const query = ranker.catalogOverlap ? words(input.query) : undefined;
+        const tail: { offer: T; score: number; index: number; lexical: number; hits: number }[] = [];
         for (const [i, offer] of offers.entries()) {
             const { keyword_score, title_hits, branch_ids } = fields[i];
             if (protectedRow(fields[i])) {
@@ -143,24 +166,48 @@ export function rerank<T extends RankerCandidate>(
             // LambdaRank feature order. All scored rows are available, non-exact.
             const score = ranker.score([0, lexical, hits, offer.priceVnd, Number(!!budget),
                 budget ? offer.priceVnd / budget.ceiling : 0, 1, 0, Number(branch_ids.length > 0),
-                Number(offer.deliveryModes.length === 1)]);
+                Number(offer.deliveryModes.length === 1), ...(query ? catalogOverlapFeatures(query, offer.learning) : [])]);
             if (!Number.isFinite(score)) {
                 ranker.tracker?.recordError("NON_FINITE_SCORE", performance.now() - start);
                 return offers;
             }
-            tail.push({ offer, score });
+            // Preserve the SQL leader on small margins. Coefficients selected on the development queries.
+            const prior = query ? .25 * lexical + (i === 0 ? 2 : 0) : 0;
+            tail.push({ offer, score: score + prior, index: i, lexical, hits });
         }
         const elapsed = performance.now() - start;
-        if (ranker.mode !== "on" || elapsed >= maxMs) {
-            ranker.tracker?.recordFallback("SHADOW_OR_TIMEOUT", elapsed);
+        if (elapsed >= maxMs) {
+            ranker.tracker?.recordFallback("RANKER_TIMEOUT", elapsed);
             return offers;
         }
         if (!tail.length) {
             ranker.tracker?.recordIneligible("ALL_ROWS_PROTECTED_EXACT_PREFIX");
             return offers;
         }
+        const offset = offers.length - tail.length;
+        if (ranker.allowProduction && ranker.catalogOverlap && ranker.mode === "on") {
+            // Pilot: preserve the rule leader and only break contiguous equal lexical/title ties.
+            for (let i = 0; i < tail.length;) {
+                let j = i + 1;
+                if (tail[i].index !== 0) {
+                    while (j < tail.length && tail[j].lexical === tail[i].lexical && tail[j].hits === tail[i].hits) j++;
+                    tail.splice(i, j - i, ...tail.slice(i, j).sort((a, b) => b.score - a.score));
+                }
+                i = j;
+            }
+            if (tail.every(({offer}, i) => offer === offers[offset+i])) {
+                ranker.tracker?.recordFallback("RULE_ORDER_RETAINED", elapsed);
+                return offers;
+            }
+        } else tail.sort((a, b) => b.score - a.score);
+        if (ranker.mode !== "on") {
+            const before = ranker.originalOrder ?? offers.map(o => o.packageId);
+            ranker.tracker?.recordShadow?.(elapsed, before.length !== offers.length ||
+                tail.some(({ offer }, i) => before[offset+i] !== offer.packageId));
+            return offers;
+        }
         ranker.tracker?.recordApplied(elapsed);
-        return [...offers.slice(0, offers.length - tail.length), ...tail.sort((a, b) => b.score - a.score).map(x => x.offer)];
+        return [...offers.slice(0, offset), ...tail.map(x => x.offer)];
     } catch {
         ranker.tracker?.recordError("RANKER_EXCEPTION", performance.now() - start);
         return offers;

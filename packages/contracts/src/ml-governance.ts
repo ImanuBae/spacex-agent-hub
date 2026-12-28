@@ -285,6 +285,11 @@ export const ModelLiveStatusView = z.strictObject({
   schemaVersion: z.string().nullable(),
   invocations: z.int().nonnegative(),
   modelApplied: z.int().nonnegative(),
+  shadow: z.strictObject({
+    evaluated: z.int().nonnegative(),
+    changed: z.int().nonnegative(),
+    notCompared: z.int().nonnegative(),
+  }).optional(),
   fallbacks: z.int().nonnegative(),
   errors: z.int().nonnegative(),
   deniedNoConsent: z.int().nonnegative(),

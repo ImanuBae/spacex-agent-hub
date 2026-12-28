@@ -43,8 +43,8 @@ export async function event(client: PoolClient, state: State, kind: string, payl
 async function loadCourses(client: PoolClient, account: string, grants: StudyGrant[], asOf?: string) {
   if (!grants.length) return [];
   const { rows } = await client.query<Pick<Course, "id" | "code" | "name" | "learning" | "version"> & {
-    modules: CurriculumModule[]; progress: LearningProgress | null;
-  }>(`SELECT s.id,s.code,s.name,s.learning,coalesce(c.version,0) AS version,c.modules,p.progress
+    level: string; modules: CurriculumModule[]; progress: LearningProgress | null;
+  }>(`SELECT s.id,s.code,s.name,s.learning,s.level,coalesce(c.version,0) AS version,c.modules,p.progress
     FROM courses s LEFT JOIN LATERAL (
       SELECT published_version AS version,published_modules AS modules FROM course_curricula
         WHERE course_id=s.id AND $3::timestamptz IS NULL
@@ -53,7 +53,7 @@ async function loadCourses(client: PoolClient, account: string, grants: StudyGra
     ) c ON true LEFT JOIN course_learning_progress p ON p.course_id=s.id AND p.account_id=$1
     WHERE s.id=ANY($2::uuid[]) ORDER BY s.name,s.id`, [account, grants.map(g => g.courseId), asOf]);
   const courses: Course[] = [];
-  for (const { modules, progress, ...c } of rows) {
+  for (const { modules, progress, level, ...c } of rows) {
     if (!hasManagedLearning(c.code)) continue;
     const grant = grants.find(g => g.courseId === c.id)!;
     const legacy = c.code === pythonCourseCode ? pythonLegacyLessons.map(id => ({ id, title: pythonLessonTitles[id] })) : [];
@@ -68,11 +68,20 @@ async function loadCourses(client: PoolClient, account: string, grants: StudyGra
     const reviews = (asOf ? rows : rows.filter(r => r.skill && mappedStudyReviewLesson({ ...c, lessons }, r.skill, r.lessonId)))
       .map(({ id, lessonId, after }) => ({ id, lessonId, after }));
     const videoSeconds = new Map<string, number>();
+    const lessonMeta: NonNullable<Course["lessonMeta"]> = new Map();
+    const difficulty = ["beginner", "intermediate", "advanced"].indexOf(level) + 1;
     for (const m of modules ?? []) for (const lesson of m.lessons) {
+      if (!asOf && difficulty && m.published && lesson.published && lesson.body?.trim()) {
+        lessonMeta.set(lesson.id, {
+          words: lesson.body.trim().split(/\s+/u).length,
+          links: lesson.materials.filter(media => media.published && media.kind === "link").length,
+          difficulty,
+        });
+      }
       const seconds = lesson.materials?.find(media => media.kind === "video" && media.published)?.durationSeconds;
       if (m.published && lesson.published && seconds && seconds > 0 && seconds <= 86400) videoSeconds.set(lesson.id, seconds);
     }
-    courses.push({ ...c, lessons, grant, reviews, videoSeconds, expiresAt: grant.expiresAt });
+    courses.push({ ...c, lessons, grant, reviews, videoSeconds, lessonMeta, expiresAt: grant.expiresAt });
   }
   return courses;
 }

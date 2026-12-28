@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {lstat,open} from "node:fs/promises";
 import {join} from "node:path";
 import {
-  compileNluV03Scorer, loadJsonArtifact, loadVerifiedProductionArtifact,
+  compileNluV03Scorer, compileNluV04Scorer, NLU_V04_SCHEMA, loadJsonArtifact, loadVerifiedProductionArtifact,
   NLU_V03_MAX_BYTES, NLU_V03_SCHEMA, type ModelRuntimeTracker,
 } from "@spacex/ml-runtime";
 import {createPublicCatalogNluBeta, type AdvisorNlu, type PublicCatalogNluBeta} from "./advisor-nlu.js";
@@ -38,7 +38,8 @@ export async function createLiveAdvisorNlu(
   env: NodeJS.ProcessEnv,
   tracker: ModelRuntimeTracker,
 ): Promise<AdvisorNlu | undefined> {
-  if (tracker.snapshot().configuredMode !== "on" && env.WEB_CHAT_PUBLIC_NLU_BETA !== "true") {
+  const mode = tracker.snapshot().configuredMode;
+  if (mode === "off") {
     return undefined;
   }
   const artifactDir = env.ML_ARTIFACT_DIR_M1 || env.WEB_CHAT_PUBLIC_NLU_ARTIFACT_DIR;
@@ -49,8 +50,14 @@ export async function createLiveAdvisorNlu(
   try {
     const loaded = await loadVerifiedProductionArtifact(
       artifactDir,
-      { modelName: "nlu", featureSchemaVersion: NLU_V03_SCHEMA, maxBytes: NLU_V03_MAX_BYTES },
-      (weights, manifest) => compileNluV03Scorer(manifest, weights),
+      { modelName: "nlu", maxBytes: NLU_V03_MAX_BYTES },
+      (weights, manifest) => {
+        if (manifest.featureSchemaVersion !== NLU_V04_SCHEMA) return compileNluV03Scorer(manifest, weights);
+        if (mode === "on" && (manifest.version !== "m1-pilot-20261227-v1" ||
+            manifest.sha256 !== "e9ed98bc1714920de01dd2d2093bc7dd26c1fa1d836192f75938ebed878b4655"))
+          throw new Error("Unapproved M1 release");
+        return compileNluV04Scorer(manifest, weights);
+      },
     );
     tracker.setArtifactLoaded({
       version: loaded.version,
@@ -60,7 +67,7 @@ export async function createLiveAdvisorNlu(
     });
     return Object.freeze({
       dataset: loaded.dataset,
-      mode: "on" as const,
+      mode,
       allowProduction: true,
       tracker,
       predict: (text: string) => loaded.artifact.weights(text),
