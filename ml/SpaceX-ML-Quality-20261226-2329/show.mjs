@@ -65,4 +65,3 @@ console.log(globalThis.k, results[2],outputs.filter(x=>x.ranks[2]!==x.ranks[0]).
 
 for(let k of [.25]) {globalThis.k=k;evalQueries('expanded.json')}
 write('parity-result.json',{duration,counts:[100,samples.length,300],modes:['off','shadow','on']});
-

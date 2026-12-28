@@ -68,4 +68,3 @@ const checks=[];
  console.log('PASS',checks.length,checks);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1;});
-

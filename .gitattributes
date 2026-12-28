@@ -1,4 +1,4 @@
 * text=auto
-ml/**/weights.json -text
+ml/**/weights.json binary
 *.sh text eol=lf
 workflows/n8n/*.json text eol=lf
